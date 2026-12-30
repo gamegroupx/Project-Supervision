@@ -43,7 +43,7 @@ supervision start          # 启动看板 + 监听 + 自动开浏览器（http:/
 supervision demo           # 或 supervision start --demo（先建示例再启动）
 ```
 
-在 `~/.supervision/demo/` 生成 2 个示例项目（pixel-quest：default + 策略通道 + 示例豁免；tiny-farm：default + 方法论模板通道，程序已 apply），导入 4 个示例规则包与 4 个方法论模板，跑首次检查；**不动任何外部项目**。重复执行会重置示例区（用户自己的项目/规则包不受影响）。
+在 `~/.supervision/demo/` 生成 2 个示例项目（pixel-quest：default + 策略通道 + 示例豁免；tiny-farm：default + 方法论模板通道，程序已 apply），导入 5 个示例规则包与 4 个方法论模板，跑首次检查；**不动任何外部项目**。重复执行会重置示例区（用户自己的项目/规则包不受影响）。
 
 ## 2. `.supervision/project.json` 全字段
 

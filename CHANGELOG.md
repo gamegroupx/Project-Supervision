@@ -20,9 +20,9 @@
 - **按需喂给 Agent（可选）**：`supervision brief` / MCP `supervision_brief`（一页项目简报）；MCP resources（规则包/方法论/项目简报）与 prompt `project-review`——拉取式，不自动注入上下文。
 - **外部 linter 接入**：`command` 规则新增 `parse: "sarif"`（eslint / semgrep / ruff 等的 SARIF 输出直接变 findings）。
 - **规则包里的提示词规则**：`kind: "prompt"`——写给 AI 的指引（不是检查，不阻断不进统计），需要跟 Agent 互动才写；按需出现在 brief / MCP 资源里。
-- **指导型方法论（「怎么做」的指南，不是门禁）**：方法论新增 `topics` 主题词与按需取用——`supervision guide` / MCP `supervision_guidance`（按主题搜 / 按 id 取 / `--file` 单篇 / `--full` 全文）；自带示例 **`rpg-design`（RPG 游戏设计指南）**并随 demo 导入。
+- **指导型方法论（「怎么做」的指南，不是门禁）**：方法论新增 `topics` 主题词与按需取用——`supervision guide` / MCP `supervision_guidance`（按主题搜 / 按 id 取 / `--file` 单篇 / `--full` 全文）；自带示例 **`rpg-design`（RPG 游戏设计指南）**并随 demo 导入。配套可选底线规则包 **`rpg.design-baseline`**：只把最硬的 5 份设计文档（概念含核心循环 / 世界观 / 地图 / 角色 / 数值）列为提醒（warn，不拦发布）+ 1 条提示词规则（缺文档时对照指南补齐）。
 - **自带通用方法论**：
   - `steel-frame` v1.0.0（通用软件工程 · 架构钢架 + 工程监理：9 条门禁 / 10 条红线 / 零依赖门禁程序，六段 CONFIG）；
   - `game-engineering-methodology` v2.0（通用游戏研发：26 条门禁 / 10 条红线 / 3 个零依赖脚本模板 / 踩坑复盘手册）；
-  - `export-kit` 示例方法论与 4 个示例规则包。
+  - `export-kit` 示例方法论与 5 个示例规则包（含 `rpg.design-baseline`）。
 - **工程**：仅 Python 3.10+ 标准库；三平台 CI（ubuntu 3.10/3.11/3.12 + macos 3.11 + windows 3.11）；CI 门禁：测试矩阵 + 示例校验 + 仓库卫生 + Skill 入口一致。

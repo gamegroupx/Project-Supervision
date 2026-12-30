@@ -116,7 +116,10 @@ def test_quickstart_with_examples_and_idempotent(run_cli, home, tmp_path, exampl
     assert data["check"]["status"] == "yellow"  # 缺 docs/PRD.md → warn（非 block）
     assert (root / ".supervision" / "project.json").is_file()
     ids = [s.get("id") for s in data["steps"] if s["step"] == "import_rulepack"]
-    assert len(ids) == 4 and all(s["status"] == "ok" for s in data["steps"] if s["step"] == "import_rulepack")
+    example_packs = [d for d in (examples_dir / "rulepacks").iterdir() if (d / "rulepack.json").is_file()]
+    assert len(ids) == len(example_packs) and all(
+        s["status"] == "ok" for s in data["steps"] if s["step"] == "import_rulepack"
+    )
     assert any("serve --open" in n for n in data["next"])
     assert any("mcp-config" in n for n in data["next"])
     # 已登记且挂载示例包

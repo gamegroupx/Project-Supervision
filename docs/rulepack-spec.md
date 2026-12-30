@@ -182,7 +182,7 @@ max_calls = 4            # 单次 check 的 LLM 调用预算（按批：每条�
 
 - 所有原子：**零外部依赖、可单测、确定输出**；参数非法直接记该规则 `error`（不产生 fail）。
 - `asset_refs` 缺省 `ref_regex`（不推荐依赖）：`['"]([a-z0-9_./]*[_/][a-z0-9_./]*)['"]`——只统计含 `_` 或 `/` 的引号内小写 key，避免把普通字符串当引用。建议像示例包一样显式给出 `loadAsset\\(\\s*['"]([a-z0-9_/-]+)['"]\\s*\\)` 之类的正则。
-- 示例覆盖：`examples/rulepacks/art.pixel-basics`（naming/png_size/file_size/asset_refs）、`common.anti-patterns`（forbidden_regex/exists）、`art.export-budget`（glob_count/png_palette/manifest_refs）、`prd.docs`（text_contains/exists）。
+- 示例覆盖：`examples/rulepacks/art.pixel-basics`（naming/png_size/file_size/asset_refs）、`common.anti-patterns`（forbidden_regex/exists）、`art.export-budget`（glob_count/png_palette/manifest_refs）、`prd.docs`（text_contains/exists）、`rpg.design-baseline`（exists/text_contains + prompt 提示词，配合指导型方法论 rpg-design）。
 
 ## 6. fixtures 自证（`rulepack test` / `rulepack import`）
 

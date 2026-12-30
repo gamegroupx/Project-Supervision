@@ -34,7 +34,7 @@ Project Supervision 补的就是这一层：**写时自动查 → 按「怎么�
 - **自动监理（不靠人点）**：Agent 钩子（AI 每次写完文件自动检查；有「拦截」→ 退出码 2 把问题 + 怎么改回传给 AI；拦截未清零不让结束回复）· 看板 / 守护进程盯文件（改完几秒内自动复查）· MCP 状态自动补检。支持 Qoder CN / Claude Code / WorkBuddy / CodeBuddy / Trae / Codex，自动识别本机已装的。
 - **三种级别、说人话**：拦截（必须修）/ 提醒 / 待确认（要本人确认）；每条发现都给「怎么改」；临时接受可登记限时豁免；待确认项人工签核。
 - **发布前验收（gate）**：回答「现在能不能交付」——校验最近一次检查是否过期、block 是否清零、要求人工确认的是否签核；CLI 退出码 0/1 可接 pre-push 钩子与 CI。
-- **指导型方法论（不是门禁，是「怎么做」的指南）**：用户说「我想做一个 RPG 但不会」时，AI 调 `supervision_guidance {query: "RPG"}`（或 `supervision guide RPG`）按主题取指南，照着带用户一步步做——按需取用、不占上下文；自带示例 `rpg-design`（世界观 / 地图 / 角色 / 数值…）。检查/拦截仍由规则包负责。
+- **指导型方法论（不是门禁，是「怎么做」的指南）**：用户说「我想做一个 RPG 但不会」时，AI 调 `supervision_guidance {query: "RPG"}`（或 `supervision guide RPG`）按主题取指南，照着带用户一步步做——按需取用、不占上下文；自带示例 `rpg-design`（世界观 / 地图 / 角色 / 数值…）。检查/拦截仍由规则包负责——配套的可选**底线规则包 `rpg.design-baseline`** 只把最硬的 5 份设计文档列为提醒（warn，不拦发布）：跑偏会被点名，补齐即转绿。
 - **存量基线（只减不增）**：老项目的历史问题可一键记成基线（`supervision baseline update`）——基线内不再阻断、**新增照常拦截**；基线只允许收紧（扩大要 `--force` 并写理由）。
 - **项目目录搬走 / 改名**：`supervision relocate <id> <新路径>` 一条命令重新定位；`supervision doctor` 会提示孤儿状态目录。
 - **规则包自证**：导入时自动试跑内附的 fixtures（good 全部通过、bad 至少一条失败），通过才标「已验证」（verified）；没有 fixtures 的会降级为提醒。
@@ -78,8 +78,8 @@ supervision start --demo                        # 生成示例工作区 + 启动
 | [`examples/methodologies/steel-frame/`](examples/methodologies/steel-frame/) | **通用软件开发 · 架构钢架 + 工程监理（`steel-frame` v1.0.0）** | 9 条门禁（G-SF-1~9：文档指针 / 文档治理 / 不变量反模式 / i18n 对齐 / 分层方向 / 模块归属 + 测试 / 真实流程 / 变更分级）、10 条红线、1 个零依赖门禁程序（六段 CONFIG 按项目启用）。详解：[规则与脚本详解](examples/methodologies/steel-frame/docs/规则与脚本详解.md) |
 | [`docs/methodology/`](docs/methodology/) | **通用游戏研发 · 游戏工程与监理方法论（`game-engineering-methodology` v2.0）** | 26 条门禁（G-*，含真实物理可玩性 BFS、确定性回放、旧数据兜底、美术尺寸契约、音频 QA、触屏优先…）、10 条红线（R1–R10）、3 个零依赖脚本模板（`governance-gates.mjs` / `audio-qa.py` / `playability-bfs.mjs`）、踩坑复盘手册。详解：[规则与脚本详解](docs/methodology/规则与脚本详解.md) |
 | [`examples/methodologies/export-kit/`](examples/methodologies/export-kit/) | 示例方法论：导出卫生检查套件 | 2 条门禁 + 1 个检查程序模板（演示「方法论自带程序 → `apply` 复制进项目」） |
-| [`examples/methodologies/rpg-design/`](examples/methodologies/rpg-design/) | **指导型方法论 · RPG 游戏设计指南（不是门禁）** | 不会做 RPG 时照这个来：世界观 / 地图场景 / 角色 / 剧情任务 / 战斗数值 / 经济 / 美术音频 / 引导 / 存档 / 测试发布；AI 用 `supervision_guidance` 按主题取用 |
-| [`examples/rulepacks/`](examples/rulepacks/) | 4 个示例规则包 | 像素美术基础规范 · 导出物预算与色板 · 通用反模式 · 文档与真值表（演示 11 个内置原子与 fixtures 自证） |
+| [`examples/methodologies/rpg-design/`](examples/methodologies/rpg-design/) | **指导型方法论 · RPG 游戏设计指南（不是门禁）** | 不会做 RPG 时照这个来：世界观 / 地图场景 / 角色 / 剧情任务 / 战斗数值 / 经济 / 美术音频 / 引导 / 存档 / 测试发布；AI 用 `supervision_guidance` 按主题取用。配套可选底线规则包 [`rpg.design-baseline`](examples/rulepacks/rpg.design-baseline/)：5 份设计文档（概念含核心循环 / 世界观 / 地图 / 角色 / 数值）做提醒，不拦发布 |
+| [`examples/rulepacks/`](examples/rulepacks/) | 5 个示例规则包 | 像素美术基础规范 · 导出物预算与色板 · 通用反模式 · 文档与真值表 · RPG 设计底线（演示 11 个内置原子与 fixtures 自证） |
 
 导入自带方法论：
 
@@ -136,7 +136,7 @@ supervision mcp / mcp-config / config / keygen
 ```
 supervision/            # Python 包（cli / engine / gate / rulepack / methodology / watcher / server + pages / mcp_server / checks / llm …）
 schemas/                # Rulepack v0 JSON Schema（包里有一份同字节副本）
-examples/               # 示例规则包（4）+ 示例方法论（steel-frame / export-kit / rpg-design 指导）+ 示例项目（pixel-quest / tiny-farm）
+examples/               # 示例规则包（5）+ 示例方法论（steel-frame / export-kit / rpg-design 指导）+ 示例项目（pixel-quest / tiny-farm）
 docs/methodology/       # 通用游戏研发方法论 v2.0（同时是 Agent Skill）
 docs/                   # CONFIGURE / OPERATIONS / mcp / rulepack-spec / screenshots
 skills/supervision/     # supervision Skill 源文件（同步到 .agents / .claude / .codebuddy / .workbuddy）
