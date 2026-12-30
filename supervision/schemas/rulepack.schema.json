@@ -57,7 +57,7 @@
         "kind": {
           "type": "string",
           "minLength": 1,
-          "description": "builtin | command | script | llm；未知 kind 在检查时报 error finding（不崩）"
+          "description": "builtin | command | script | llm | prompt（提示词规则：不是检查，按需交给 Agent 的指引，check.prompt 写正文）；未知 kind 在检查时报 error finding（不崩）"
         },
         "when": { "$ref": "#/$defs/when" },
         "check": {

@@ -245,3 +245,61 @@ def test_brief_and_mcp_resources_and_prompts(home, tmp_path, write_pack, run_cli
 
     with pytest.raises(MethodNotFound):
         handle_request(home, "resources/read", {"uri": "supervision://nope"})
+
+
+# ---------------------------------------------------------------- 提示词规则（kind: prompt）—— 规则包里的「给 Agent 的指引」
+
+
+def test_prompt_rule_is_guidance_not_a_check(home, tmp_path, write_pack, run_cli):
+    from supervision.mcp_server import handle_request
+
+    manifest = {
+        "schema": "rulepack/v0",
+        "id": "t.guide",
+        "name": "带提示词的规则包",
+        "version": "1.0.0",
+        "targets": ["any"],
+        "rules": [
+            {
+                "id": "t.guide.good",
+                "severity": "block",
+                "kind": "builtin",
+                "when": {"include": ["src/*.txt"]},
+                "check": {"type": "forbidden_regex", "pattern": "TODO"},
+                "message": "发现 TODO",
+                "fix": "删掉",
+            },
+            {
+                "id": "t.guide.note",
+                "title": "给 AI 的施工须知",
+                "severity": "warn",
+                "kind": "prompt",
+                "check": {"prompt": "先读 docs/架构.md 再改；不要动 public API。"},
+            },
+        ],
+        "fixtures": {"good": ["fixtures/good"], "bad": ["fixtures/bad"]},
+    }
+    pack = write_pack(
+        tmp_path / "t.guide",
+        manifest,
+        {"fixtures/good/src/ok.txt": "fine\n", "fixtures/bad/src/bad.txt": "TODO x\n"},
+    )
+    assert run_cli("rulepack", "import", str(pack))[0] == 0
+    root = tmp_path / "pr-root"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "a.txt").write_text("ok\n", encoding="utf-8")
+    assert run_cli("add", str(root), "--id", "pr", "--rulepacks", "t.guide")[0] == 0
+
+    # 提示词规则不是检查：不执行、不进统计、不产生 Finding/跳过项
+    code, out, _ = run_cli("check", "--project", "pr", "--json")
+    rep = json.loads(out)
+    assert code == 0 and rep["status"] == "green"
+    assert rep["findings"] == [] and rep["skipped"] == []
+    assert rep["summary"]["pass"] == 1
+
+    # 提示词按需出现在简报 / MCP 资源里（随规则包走）
+    code, out, _ = run_cli("brief", "--project", "pr", "--json")
+    text = json.loads(out)["text"]
+    assert "提示词/指引" in text and "t.guide.note" in text and "先读 docs/架构.md 再改" in text
+    read = handle_request(home, "resources/read", {"uri": "supervision://projects/pr/brief"})["contents"][0]["text"]
+    assert "先读 docs/架构.md 再改" in read

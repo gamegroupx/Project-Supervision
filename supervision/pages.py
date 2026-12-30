@@ -457,6 +457,7 @@ function describeCheck(r) {
   if (kind === "command") return `在项目目录里运行检查程序：${(c.cmd || []).join(" ")}（cwd = 项目根；退出码 0 算通过）`;
   if (kind === "script") return `运行规则包自带的检查脚本：${c.entry || "（未指定）"}`;
   if (kind === "llm") return `交给 AI 按要点给建议（只算「仅参考」，永远不会拦截）：${String(c.rubric || "").split("\\n")[0].slice(0, 60)}`;
+  if (kind === "prompt") return `提示词规则（不是检查）：写给 AI 的指引，需要时随简报交给 Agent —— ${String(c.prompt || r.message || "").slice(0, 60)}`;
   switch (c.type || "") {
     case "naming": return `文件名（不含扩展名）必须完全符合格式 ${c.pattern}`;
     case "forbidden_regex": return `文件内容里出现 ${c.pattern} 就算不合格`;
@@ -1281,6 +1282,7 @@ function packRulesHtml(pid, overrides, showName) {
     if (kind === "command") kindTxt = "命令：" + ((c.cmd || []).join(" "));
     else if (kind === "script") kindTxt = "脚本：" + (c.entry || "");
     else if (kind === "llm") kindTxt = "AI 审阅";
+    else if (kind === "prompt") kindTxt = "提示词（给 AI 的指引）";
     return `<li class="chk-rule"><span class="pill ${cls}">${esc(label)}</span><span class="chk-rule-title">${esc(r.title || r.message || r.id)}${upgraded ? ` <span class="chk-up">已从「${esc(sevLabel(baseSev, false, null))}」升级为「拦截」</span>` : ""}</span>${kindTxt ? `<span class="chk-rule-kind">${esc(kindTxt)}</span>` : ""}</li>`;
   }).join("");
   const cmdN = rules.filter(r => r && r.kind === "command").length;

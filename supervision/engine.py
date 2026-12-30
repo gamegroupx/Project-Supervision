@@ -29,7 +29,7 @@ from .state import (
     waiver_is_active,
 )
 
-KINDS_KNOWN = {"builtin", "command", "script", "llm"}
+KINDS_KNOWN = {"builtin", "command", "script", "llm", "prompt"}
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg", ".tga", ".psd", ".aseprite"}
 DOC_EXT = {".md", ".mdx", ".rst", ".txt", ".adoc"}
@@ -234,6 +234,9 @@ def run_rule(rule, pack_meta, ctx, files=None, overrides=None):
 def execute_rule(rule, pack_meta, ctx, config, llm_ctx=None, overrides=None):
     """Dispatch a rule by kind: builtin / command / script / llm."""
     kind = rule.get("kind")
+    if kind == "prompt":
+        # 提示词规则：不是检查（按需交给 Agent 的指引），不执行、不产生判定
+        return {"status": "skipped", "findings": [], "skip_reason": "提示词规则（不是检查）"}
     if kind == "builtin" or kind not in KINDS_KNOWN:
         return run_rule(rule, pack_meta, ctx, overrides=overrides)
     make = make_finding_factory(rule, pack_meta, overrides)
@@ -396,6 +399,8 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
     for pack in packs:
         try:
             for rule in pack.data.get("rules", []):
+                if rule.get("kind") == "prompt":
+                    continue  # 提示词规则不是检查：不进统计、不执行；按需由 brief / MCP 资源交给 Agent
                 total_rules += 1
                 key = f"{pack.id}::{rule.get('id')}"
                 exec_pack = _rule_exec_pack(rule, pack)

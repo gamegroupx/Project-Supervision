@@ -19,6 +19,7 @@
 - **看板**：项目详情「趋势与规则排行」「上次验收结果」；洞察页纳入顶栏导航。
 - **按需喂给 Agent（可选）**：`supervision brief` / MCP `supervision_brief`（一页项目简报）；MCP resources（规则包/方法论/项目简报）与 prompt `project-review`——拉取式，不自动注入上下文。
 - **外部 linter 接入**：`command` 规则新增 `parse: "sarif"`（eslint / semgrep / ruff 等的 SARIF 输出直接变 findings）。
+- **规则包里的提示词规则**：`kind: "prompt"`——写给 AI 的指引（不是检查，不阻断不进统计），需要跟 Agent 互动才写；按需出现在 brief / MCP 资源里。
 - **自带通用方法论**：
   - `steel-frame` v1.0.0（通用软件工程 · 架构钢架 + 工程监理：9 条门禁 / 10 条红线 / 零依赖门禁程序，六段 CONFIG）；
   - `game-engineering-methodology` v2.0（通用游戏研发：26 条门禁 / 10 条红线 / 3 个零依赖脚本模板 / 踩坑复盘手册）；

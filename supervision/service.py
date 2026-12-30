@@ -643,6 +643,38 @@ def build_brief(home, key, full=False):
     if lg:
         lines.append(f"- 上次验收：{'通过' if lg.get('ok') else '未通过'}（{lg.get('at')}）")
 
+    prompts = []
+    try:
+        from . import methodology as _meth
+        from . import rulepack as _rp
+
+        pack_ids = list(bound_packs)
+        for mid in bound_meths:
+            try:
+                for x in _meth.template_binding(home, mid)["rulepacks"]:
+                    if x not in pack_ids:
+                        pack_ids.append(x)
+            except Exception:  # noqa: BLE001
+                pass
+        for pk in _rp.resolve_project_packs(pack_ids, home, project_id=pid):
+            for rule in pk.data.get("rules") or []:
+                if isinstance(rule, dict) and rule.get("kind") == "prompt":
+                    text_p = str((rule.get("check") or {}).get("prompt") or rule.get("message") or "").strip()
+                    if text_p:
+                        prompts.append(
+                            {"rule_id": rule.get("id"), "rulepack": pk.id, "title": rule.get("title") or "", "prompt": text_p}
+                        )
+    except Exception:  # noqa: BLE001 — 提示词缺了不影响简报
+        pass
+    if prompts:
+        lines.append(f"- 提示词/指引（规则包里写的，共 {len(prompts)} 条，按需看）：")
+        for item in prompts[: (len(prompts) if full else 6)]:
+            head = f"  - [{item['rule_id']}]" + (f" {item['title']}" if item["title"] else "")
+            lines.append(head)
+            lines.append("    " + item["prompt"].replace("\n", "\n    "))
+        if len(prompts) > 6 and not full:
+            lines.append(f"  - …还有 {len(prompts) - 6} 条（full / --full 看全）")
+
     if findings_all:
         limit = len(findings_all) if full else 12
         lines.append(f"- 当前问题（{len(findings_all)} 条；先修拦截）：")

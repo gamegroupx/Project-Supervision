@@ -37,7 +37,7 @@ Project Supervision 补的就是这一层：**写时自动查 → 按「怎么�
 - **存量基线（只减不增）**：老项目的历史问题可一键记成基线（`supervision baseline update`）——基线内不再阻断、**新增照常拦截**；基线只允许收紧（扩大要 `--force` 并写理由）。
 - **项目目录搬走 / 改名**：`supervision relocate <id> <新路径>` 一条命令重新定位；`supervision doctor` 会提示孤儿状态目录。
 - **规则包自证**：导入时自动试跑内附的 fixtures（good 全部通过、bad 至少一条失败），通过才标「已验证」（verified）；没有 fixtures 的会降级为提醒。
-- **规则即数据**：Rulepack v0（JSON + `schemas/rulepack.schema.json`）；11 个内置原子（`naming` `forbidden_regex` `exists` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `text_contains` `asset_refs`）+ `command`（白名单 + 超时 + 输出截断；`parse` 支持 exit_code / json / json_file / **sarif**——eslint、semgrep、ruff 等外部 linter 的 SARIF 输出可直接接入）/ `script`（规则包自带脚本，需信任）/ `llm`（可选，仅建议，默认关）。
+- **规则即数据**：Rulepack v0（JSON + `schemas/rulepack.schema.json`）；11 个内置原子（`naming` `forbidden_regex` `exists` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `text_contains` `asset_refs`）+ `command`（白名单 + 超时 + 输出截断；还能直接读外部检查工具的标准报告格式 SARIF，不用自己写适配）/ `script`（规则包自带脚本，需信任）/ `llm`（可选，仅建议，默认关）/ `prompt`（**提示词规则**：不是检查，是写给 AI 的指引——规则包要跟 AI 互动才写，不写就没有；需要时随简报交给 Agent）。
 - **方法论导入**：解析 Skill 目录 / `methodology.json` / Markdown 表格（`G-*` 门禁、`R*` 红线）/ `scripts/` 程序 / 规则文件 → 生成规则包 + 审计清单。
 - **小白工作台**（localhost 网页，5 页）：我的项目（Agent 连接 + 漏斗：检查次数 / 发现问题 / 已解决 / 验收次数）· 项目详情（当前问题 / 发布前验收 / 自动监理控制台（实时）· 这个项目在查什么 / 历史报告 / 监理日志）· 登记新项目 · 监理库（规则包 / 方法论 两级 tab）· 设置。中文界面，规则详情用大白话解释每条规则。
 - **MCP 30 工具**：平台全部功能都能只靠对话完成（登记、绑规则包 / 方法论、检查、验收、豁免、日志、钩子、导入导出…）；MCP 规则写在 `initialize.instructions`。**可选**：`supervision_brief` 一页项目简报（状态 / 在查什么 / 当前问题与怎么改 / 上次验收）＋ MCP resources / prompts——按需拉取，不自动注入上下文。

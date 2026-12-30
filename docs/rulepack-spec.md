@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | `id` | 是 | 小写点分，包内唯一（建议 `<pack-id>.<rule>`） |
 | `severity` | 是 | `block`（阻断）｜`warn`（警告）｜`review`（需人工签核） |
-| `kind` | 是 | `builtin`｜`command`｜`script`｜`llm`（见 §3） |
+| `kind` | 是 | `builtin`｜`command`｜`script`｜`llm`｜`prompt`（提示词规则：不是检查，见 §3.3） |
 | `check` | 是 | 检查参数对象；`builtin` 时含 `type` |
 | `title` | 否 | 标题 |
 | `when` | 否 | 文件过滤，见 §4；缺省作用于全部受管文件 |
@@ -54,7 +54,7 @@
 - 未知 `kind` 或未知 `check.type`：**不是** schema 错误，加载不崩；检查时该规则输出一条 `status: "error"` 的 Finding（不算 block，但该规则不通过）。
 - 单条规则参数错误（如非法正则、缺参数、路径逃逸、读文件失败）同样记 `error` Finding，不拖垮其它规则。
 
-## 3. 四类规则（可信度分层）
+## 3. 五类规则（可信度分层）
 
 | kind | 执行方式 | 可信度 | 可阻断 | 状态 |
 | --- | --- | --- | --- | --- |
@@ -62,8 +62,21 @@
 | `command` | 在项目根执行白名单命令（`commands.allow`：bin + args 前缀；`shell=False`；超时强杀；输出截断 2 KB）；任意可执行文件/语言；允许命令：`supervision allow-command` / MCP `supervision_allow_command` | 受信 | 是 | 已实现（P1-1） |
 | `script` | 运行规则包自带脚本（`.py/.js/.mjs/.cjs/.sh/.rb/.pl/.php/.lua` 按解释器；其它语言首行 `#!` 或可执行文件直接跑），stdout 输出 JSON Lines（Finding[]） | 受信（创作者代码） | 默认不启用，需 `--trust-script` 或项目 `trust.scripts: true` | 已实现（P1-2） |
 | `llm` | `prompt` + `rubric` + 命中文件文本送模型 | 建议性 | 否（只 `warn`/`review`，Finding 带 `advisory: true`） | 已实现（P2-1） |
+| `prompt` | **不执行**（不是检查）；`check.prompt` 是写给 Agent 的指引正文 | — | 否（不进统计、不产生 Finding） | 已实现：按需出现在 brief / MCP 资源的「提示词/指引」段 |
 
-> `kind: "builtin"` 在 fixtures 试跑中执行；`command/script/llm` 不在 fixtures 试跑中执行（试跑不运行外部命令/模型）。
+> `kind: "builtin"` 在 fixtures 试跑中执行；`command/script/llm` 不在 fixtures 试跑中执行（试跑不运行外部命令/模型）；`prompt` 永远不执行。
+
+### 3.3 `prompt` 规则（提示词：写给 Agent 的指引）
+
+```json
+{ "id": "my-pack.agent-guide", "title": "给 AI 的施工须知", "severity": "warn", "kind": "prompt",
+  "check": { "prompt": "改动前先读 docs/架构.md；不要动 public API；修完跑一遍 npm test。" } }
+```
+
+- **不是检查**：`check` 时跳过（不计入 `pass`/`skipped`，不影响状态，不产生 Finding）；`severity` 只占位（schema 必填，写 `warn` 即可）。
+- **什么时候写**：规则包/方法论需要跟 Agent 互动（交代「怎么做」的规范摘要、注意事项、提示词）时才写；不需要就不写；纯脚本就是 `script` 规则。由规则包作者自行决定。
+- **怎么给到 Agent**：随规则包绑定生效——`supervision brief` / MCP `supervision_brief` / MCP 资源 `supervision://projects/<id>/brief` 的「提示词/指引」段会列出（按需拉取，不自动注入上下文）。
+- 可以被组合规则包 `ref` 引用（同其它规则）。
 
 ### 3.1 `command` 规则（P1-1）
 
