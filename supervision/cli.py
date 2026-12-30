@@ -52,6 +52,16 @@ def _emit_json(obj):
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
 
+def _scope_label(scope):
+    return "通用级" if scope == "generic" else "项目级"
+
+
+def _scope_line(scope, project):
+    if scope == "project":
+        return f"项目级（只属于项目 {project or '未指定'}）"
+    return "通用级（任何项目可绑定）"
+
+
 def _split_ids(value):
     if value is None:
         return None
@@ -1017,11 +1027,14 @@ def cmd_methodology_import(args):
             _emit_json({"ok": False, "errors": e.errors})
             return 2
         raise
-    if args.json:
-        _emit_json({"ok": True, **result})
-        return 0
     m = result["methodology"]
+    sc = {"scope": m.get("scope") or "generic", "project": m.get("project")}
+    m = {**m, "scope_label": _scope_label(sc["scope"])}
+    if args.json:
+        _emit_json({"ok": True, **result, "methodology": m})
+        return 0
     _out(f"已导入方法论 {m['id']}@{m['version']}（{m['name']}）")
+    _out(f"  层级：{_scope_line(sc['scope'], sc['project'])}")
     _out(
         f"  来源：{m['source_kind']} · 门禁 {m['gate_count']} 条 · 红线 {m['redline_count']} 条 · 程序 {m['program_count']} 个"
     )
@@ -1047,18 +1060,19 @@ def cmd_methodology_list(args):
     bound = meth.template_projects(home)["templates"]
     for m in rows:
         m["projects"] = bound.get(m["id"], [])
+        m["scope_label"] = _scope_label(m.get("scope"))
     if args.json:
         _emit_json({"methodologies": rows})
         return 0
     if not rows:
         _out("尚未导入方法论：supervision methodology import <dir|zip|md>")
         return 0
-    _out(f"{'ID':<30} {'VERSION':<8} {'GATES':<6} {'REDLINE':<8} {'PROG':<5} {'RULEPACKS':<44} PROJECTS")
+    _out(f"{'ID':<30} {'VERSION':<8} {'SCOPE':<6} {'GATES':<6} {'REDLINE':<8} {'PROG':<5} {'RULEPACKS':<44} PROJECTS")
     for m in rows:
         _out(
-            f"{m['id']:<30} {m['version']:<8} {m.get('gate_count', 0):<6} {m.get('redline_count', 0):<8} "
-            f"{m.get('program_count', 0):<5} {', '.join(m.get('rulepacks', [])) or '-':<44} "
-            f"{', '.join(m.get('projects', [])) or '-'}"
+            f"{m['id']:<30} {m['version']:<8} {m.get('scope_label', ''):<6} {m.get('gate_count', 0):<6} "
+            f"{m.get('redline_count', 0):<8} {m.get('program_count', 0):<5} "
+            f"{', '.join(m.get('rulepacks', [])) or '-':<44} {', '.join(m.get('projects', [])) or '-'}"
         )
     return 0
 
@@ -1561,12 +1575,21 @@ def cmd_rulepack_import(args):
             _emit_json({"ok": False, "errors": e.errors})
             return 2
         raise
+    home = get_home()
+    sc = rp.installed_pack_scope(home, result["pack"])
     if args.json:
-        _emit_json({"ok": True, **result})
+        scoped_pack = {
+            **result["pack"],
+            "scope": sc["scope"],
+            "project": sc["project"],
+            "scope_label": _scope_label(sc["scope"]),
+        }
+        _emit_json({"ok": True, **result, "pack": scoped_pack})
         return 0
     meta = result["pack"]
     _out(f"已安装规则包 {meta['id']}@{meta['version']}（{meta['name']}，{meta['rule_count']} 条规则）")
-    _out(f"  目录：{rp.packs_dir(get_home()) / meta['dir']}")
+    _out(f"  层级：{_scope_line(sc['scope'], sc['project'])}")
+    _out(f"  目录：{rp.packs_dir(home) / meta['dir']}")
     _out(f"  验证：{'verified' if meta['verified'] else 'unverified（block 将降级为 warn）'}")
     _out(f"  哈希：{meta['hash']}")
     for w in result.get("warnings", []):
@@ -1596,30 +1619,38 @@ def cmd_rulepack_export(args):
 
 
 def cmd_rulepack_list(args):
-    packs = rp.list_installed(get_home())
+    home = get_home()
+    packs = []
+    for meta in rp.list_installed(home):
+        sc = rp.installed_pack_scope(home, meta)
+        packs.append({**meta, "scope": sc["scope"], "project": sc["project"], "scope_label": _scope_label(sc["scope"])})
     if args.json:
         _emit_json({"packs": packs})
         return 0
     if not packs:
         _out("尚未安装规则包：supervision rulepack import <目录|zip>")
         return 0
-    _out(f"{'ID':<24} {'VERSION':<10} {'VERIFIED':<9} {'RULES':<6} HASH")
+    _out(f"{'ID':<24} {'VERSION':<10} {'VERIFIED':<11} {'RULES':<6} {'SCOPE':<6} HASH")
     for p in packs:
         _out(
-            f"{p['id']:<24} {p['version']:<10} {'yes' if p['verified'] else 'unverified':<9} "
-            f"{p.get('rule_count', ''):<6} {p.get('hash', '')[:19]}…"
+            f"{p['id']:<24} {p['version']:<10} {'yes' if p['verified'] else 'unverified':<11} "
+            f"{p.get('rule_count', ''):<6} {p.get('scope_label', ''):<6} {p.get('hash', '')[:19]}…"
         )
     return 0
 
 
 def cmd_rulepack_show(args):
-    meta, data = rp.read_installed_manifest(get_home(), args.id)
+    home = get_home()
+    meta, data = rp.read_installed_manifest(home, args.id)
+    sc = rp.installed_pack_scope(home, meta)
     if args.json:
-        _emit_json({"meta": meta, "rulepack": data})
+        scoped_meta = {**meta, "scope": sc["scope"], "project": sc["project"], "scope_label": _scope_label(sc["scope"])}
+        _emit_json({"meta": scoped_meta, "rulepack": data})
         return 0
     _out(f"{data.get('name')}（{meta['id']}@{meta['version']}）")
     if data.get("description"):
         _out(f"  {data['description']}")
+    _out(f"  层级：{_scope_line(sc['scope'], sc['project'])}")
     _out(f"  目标类型：{', '.join(data.get('targets', []))}")
     _out(f"  验证状态：{'verified' if meta['verified'] else 'unverified — ' + str(meta.get('unverified_reason') or '')}")
     _out(f"  哈希：{meta['hash']}")

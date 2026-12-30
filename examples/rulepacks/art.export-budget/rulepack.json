@@ -1,5 +1,6 @@
 {
   "schema": "rulepack/v0",
+  "scope": "generic",
   "id": "art.export-budget",
   "name": "导出物预算与色板",
   "version": "1.0.0",

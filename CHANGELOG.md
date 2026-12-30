@@ -20,6 +20,8 @@
 - **按需喂给 Agent（可选）**：`supervision brief` / MCP `supervision_brief`（一页项目简报）；MCP resources（规则包/方法论/项目简报）与 prompt `project-review`——拉取式，不自动注入上下文。
 - **外部 linter 接入**：`command` 规则新增 `parse: "sarif"`（eslint / semgrep / ruff 等的 SARIF 输出直接变 findings）。
 - **规则包里的提示词规则**：`kind: "prompt"`——写给 AI 的指引（不是检查，不阻断不进统计），需要跟 Agent 互动才写；按需出现在 brief / MCP 资源里。
+- **通用规则整理与验收**：新增自动生成的 [docs/rules-catalog.md](docs/rules-catalog.md)——全部自带规则包（5 个 · 23 条规则）、方法论（4 个：门禁 / 红线 / 程序 / 文档）、11 个内置原子、5 种规则类型与「怎么选」建议，逐条列出 id / 级别 / 查什么 / 怎么改；`scripts/gen_rules_catalog.py --check` 纳入 CI。全部自带清单显式 `"scope": "generic"`、不含项目信息；`scripts/check_examples.py` 升级为验收门禁（层级干净 / 无 project 字段 / rule id 全局唯一 / 规则字段完整 / fixtures 通过 / 程序模板存在）；发布附件 zip 加入 `rpg-design`。
+- **Agent 接通后主动提议建立门禁**：MCP `initialize.instructions`（5c / 5d）、`supervision` Skill（4 个入口同步）、设置页「复制给 AI 助手」话术都要求 AI 接通后先看项目、主动建议 2-3 条监理门禁规则，并**说清「通用级」还是「项目级」**、经用户确认再导入 / 绑定；MCP 与 CLI 的导入 / 列表 / 详情输出都带 `scope_label`（通用级 / 项目级）；点击导入会打印「层级：通用级 / 项目级」。README 新增「给 AI Agent 的阅读指南」「接通后：Agent 主动提议建立监理门禁规则」「自己立规矩：规则类型、内置原子与项目级规则包」三节。
 - **指导型方法论（「怎么做」的指南，不是门禁）**：方法论新增 `topics` 主题词与按需取用——`supervision guide` / MCP `supervision_guidance`（按主题搜 / 按 id 取 / `--file` 单篇 / `--full` 全文）；自带示例 **`rpg-design`（RPG 游戏设计指南）**并随 demo 导入。配套可选底线规则包 **`rpg.design-baseline`**：只把最硬的 5 份设计文档（概念含核心循环 / 世界观 / 地图 / 角色 / 数值）列为提醒（warn，不拦发布）+ 1 条提示词规则（缺文档时对照指南补齐）。
 - **自带通用方法论**：
   - `steel-frame` v1.0.0（通用软件工程 · 架构钢架 + 工程监理：9 条门禁 / 10 条红线 / 零依赖门禁程序，六段 CONFIG）；

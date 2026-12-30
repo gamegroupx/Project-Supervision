@@ -1,5 +1,6 @@
 {
   "schema": "methodology/v0",
+  "scope": "generic",
   "id": "game-engineering-methodology",
   "name": "游戏研发工程与监理方法论（通用版）",
   "version": "2.0.0",

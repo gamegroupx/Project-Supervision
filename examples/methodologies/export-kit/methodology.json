@@ -1,5 +1,6 @@
 {
   "schema": "methodology/v0",
+  "scope": "generic",
   "id": "export-kit",
   "name": "导出卫生检查套件",
   "version": "1.0.0",

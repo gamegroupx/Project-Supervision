@@ -26,6 +26,7 @@ def build(out_path, include_rulepacks=True):
         add(ROOT / "examples/methodologies/steel-frame", "methodologies/steel-frame")
         add(ROOT / "docs/methodology", "methodologies/game-engineering-methodology")
         add(ROOT / "examples/methodologies/export-kit", "methodologies/export-kit")
+        add(ROOT / "examples/methodologies/rpg-design", "methodologies/rpg-design")
         if include_rulepacks:
             for d in sorted((ROOT / "examples/rulepacks").iterdir()):
                 if (d / "rulepack.json").is_file():

@@ -1,5 +1,6 @@
 {
   "schema": "methodology/v0",
+  "scope": "generic",
   "id": "steel-frame",
   "name": "架构钢架 · 工程监理方法论（通用版）",
   "version": "1.0.0",

@@ -1,5 +1,6 @@
 {
   "schema": "rulepack/v0",
+  "scope": "generic",
   "id": "art.pixel-basics",
   "name": "像素美术基础规范",
   "version": "1.0.0",

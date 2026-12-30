@@ -16,7 +16,8 @@ python -m pytest -q -m "not slow"     # 与 CI 同款（ubuntu 3.10/3.11/3.12 + 
 python -m pytest -q -m "not slow"           # 测试（含示例规则包 / 方法论校验、浏览器走查——缺 Playwright 自动 skip）
 python scripts/check_repo_hygiene.py        # 仓库卫生：无本机绝对路径 / 密钥模式
 python scripts/sync_agent_skills.py --check # 4 个 Agent Skill 入口一致
-python scripts/check_examples.py            # 全部自带规则包 / 方法论可导入、fixtures 通过
+python scripts/check_examples.py            # 自带通用规则包 / 方法论验收（显式通用级 / 规则完整 / id 唯一 / fixtures）
+python scripts/gen_rules_catalog.py --check # docs/rules-catalog.md 与仓库同步（改了自带规则记得重新生成）
 ```
 
 ## 能贡献什么
@@ -25,7 +26,8 @@ python scripts/check_examples.py            # 全部自带规则包 / 方法论�
 
 - `rulepack.json`：`schema: "rulepack/v0"`、`id`（小写点分）、`name`、`version`（semver）、`targets`、`rules`、**`fixtures`**（`fixtures/good` 必须 0 条 block fail、`fixtures/bad` 至少 1 条 fail）。
 - 规则能用内置原子（`exists` / `naming` / `forbidden_regex` / `file_size` / `png_size` / …）就不要写脚本；需要跑命令 / 脚本 / LLM 审阅时遵守 [docs/rulepack-spec.md](docs/rulepack-spec.md)（`command` 需白名单与超时；`script` 需信任；`llm` 只作 advisory）。
-- **层级**：能跨项目复用的写通用级（不写 `scope` 或用 `"scope": "generic"`）；只适合某个项目自己的检查写 `"scope": "project", "project": "<项目 id>"`——**不要把项目专属规则包当作通用示例提交**。
+- **层级**：能跨项目复用的写通用级（**显式** `"scope": "generic"`，仓库自带示例必须显式写）；只适合某个项目自己的检查写 `"scope": "project", "project": "<项目 id>"`——**不要把项目专属规则包当作通用示例提交**（自带清单不能出现 `project` 字段）。
+- **改完重新生成目录**：`python scripts/gen_rules_catalog.py` 更新 [docs/rules-catalog.md](docs/rules-catalog.md)（CI 用 `--check` 校验同步）。
 - 规则变了就升 `version`（semver）；改 schema 字段需同步 `schemas/rulepack.schema.json`、`supervision/schemas/rulepack.schema.json` 两份副本与规范文档。
 
 ### 2) 新方法论（`examples/methodologies/<id>/` 或 `docs/methodology/` 风格）
@@ -33,7 +35,8 @@ python scripts/check_examples.py            # 全部自带规则包 / 方法论�
 - 目录至少包含 `methodology.json`（`schema: "methodology/v0"`，`id` / `name` / `version` / `gates` / `redlines` / `programs`…，见 [docs/rulepack-spec.md](docs/rulepack-spec.md)）或 `SKILL.md` + Markdown 表格（`G-*` 门禁、`R*` 红线）。
 - 自带的检查程序放 `scripts/`（模板脚本把可改项放顶部 `CONFIG`；零依赖优先）；导入后会生成 `<id>.gates` 规则包 + 审计清单。
 - **门禁 / 红线编号只写在列表或 `methodology.json` 里，不要写进带编号表头的 Markdown 表格**——否则会被门禁抽取器重复抓取（`docs/methodology/规则与脚本详解.md` 即按此写法）。
-- 更新规则 / 门禁后升 `version`；改完用 `supervision methodology import <目录>` 验证门禁数、红线数符合预期。
+- 更新规则 / 门禁后升 `version`；改完用 `supervision methodology import <目录>` 验证门禁数、红线数符合预期，并重新生成 `docs/rules-catalog.md`（`python scripts/gen_rules_catalog.py`）。
+- 清单显式写 `"scope": "generic"`（自带通用方法论）；不要带 `project` 字段。
 - 文案要求：中文、说人话；每条门禁写清「怎么查 / 挂了怎么改」。
 
 ### 3) 核心代码（`supervision/`）

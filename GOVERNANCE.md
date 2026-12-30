@@ -24,7 +24,7 @@
 | --- | --- |
 | 正确性 | 改动有测试或可验证方式；不破坏已有协议（Rulepack v0 / finding / report / stamp / gate 退出码） |
 | 门禁 | CI 全绿（三平台测试矩阵 + 示例校验 + 仓库卫生 + Skill 入口一致） |
-| 规则包 / 方法论 | 带 **fixtures**（good 过 / bad 拦）；写清**层级**（通用级 / 项目级）与适用对象；版本号按 semver 升；门禁写「怎么查 / 怎么改」 |
+| 规则包 / 方法论 | 带 **fixtures**（good 过 / bad 拦）；写清**层级**（通用级 / 项目级）与适用对象（进仓库的示例必须显式 `scope: "generic"`）；版本号按 semver 升；门禁写「怎么查 / 怎么改」；重新生成 `docs/rules-catalog.md` |
 | 通用性 | 进仓库的规则包 / 方法论必须**不含任何具体项目 / 业务 / 私人信息**；项目专属检查标 `scope: "project"`，不作为通用示例 |
 | 依赖约束 | 运行期只用 Python 标准库（`dependencies = []` 不新增） |
 | 文档一致 | 行为改动同批更新文档与 `skills/supervision/SKILL.md`（4 个 Agent 入口一致） |
@@ -48,7 +48,7 @@
 
 1. 更新 `CHANGELOG.md`（新增 / 变更 / 修复 / 弃用），确认主程序与内置方法论版本号。
 2. 打 tag：`vX.Y.Z` 并推送。
-3. GitHub Release 由 `.github/workflows/release.yml` 自动创建：附 **`supervision-methodology-packs-vX.Y.Z.zip`**（`steel-frame` + 游戏方法论 v2 + `export-kit` + 示例规则包），供不克隆仓库的人**下载 zip → 监理库拖入导入**。
+3. GitHub Release 由 `.github/workflows/release.yml` 自动创建：附 **`supervision-methodology-packs-vX.Y.Z.zip`**（`steel-frame` + 游戏方法论 v2 + `export-kit` + `rpg-design` 指导 + 示例规则包），供不克隆仓库的人**下载 zip → 监理库拖入导入**。
 4. 源码（规则包 / 方法论 / 脚本）始终以 **Git 仓库为准**：可 diff、可审阅、可提 PR；Release 只是随 tag 的打包快照。
 
 ## 内置内容的质量门
@@ -56,7 +56,8 @@
 以下检查每次 PR 都自动跑（`.github/workflows/ci.yml`）：
 
 - **三平台测试矩阵**：ubuntu 3.10 / 3.11 / 3.12 + macos 3.11 + windows 3.11，`pytest -q -m "not slow"`。
-- **示例校验**：`scripts/check_examples.py`——全部自带规则包导入 + fixtures 试跑通过，全部方法论可解析且门禁 / 红线数量符合预期。
+- **示例验收**：`scripts/check_examples.py`——全部自带规则包 fixtures 试跑通过、方法可解析；自带清单显式 `"scope": "generic"` 且无 `project` 字段；规则 id 全局唯一、每条规则有标题 / 消息 / 修复建议（提示词规则有 `check.prompt`）。
+- **通用规则目录同步**：`scripts/gen_rules_catalog.py --check`——[docs/rules-catalog.md](docs/rules-catalog.md) 与仓库清单一致（改规则 / 方法论后必须重新生成）。
 - **仓库卫生**：`scripts/check_repo_hygiene.py`——禁止把本机用户目录的绝对路径（macOS / Linux 用户主目录、Windows 盘符用户目录）、私钥 / 云密钥、系统临时目录路径写进仓库。
 - **Skill 入口一致**：`scripts/sync_agent_skills.py --check`——4 个 Agent Skill 入口与 `skills/supervision/SKILL.md` 同字节。
 - **CLI 冒烟**：`python -m supervision --version`。

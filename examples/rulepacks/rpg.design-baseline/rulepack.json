@@ -1,5 +1,6 @@
 {
   "schema": "rulepack/v0",
+  "scope": "generic",
   "id": "rpg.design-baseline",
   "name": "RPG 设计底线（配合 rpg-design 指南）",
   "version": "1.0.0",

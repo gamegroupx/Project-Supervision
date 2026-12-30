@@ -43,6 +43,8 @@ jobs:
         run: python scripts/sync_agent_skills.py --check
       - name: Validate bundled examples
         run: python scripts/check_examples.py
+      - name: Generic rules catalog in sync
+        run: python scripts/gen_rules_catalog.py --check
       - name: Test
         env:
           PYTHONUTF8: "1"

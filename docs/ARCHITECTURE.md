@@ -71,7 +71,7 @@ projects/<id>/              # 单个项目的平台状态：
 | **Agent 钩子适配**（新 AI 工具） | `agenthooks.AGENTS` 加一条（配置文件路径、事件名、匹配器） | `_cmd_sub` / `_cmd_targets_home` 兼容识别；`tests/test_auto_loop.py` |
 | **MCP 工具** | `mcp_server.TOOL_DEFS` + `call_tool` 分支 | `docs/mcp.md` 工具表；`scripts/smoke_mcp.py`；`tests/test_mcp.py`（工具数量断言） |
 | **HTTP 接口 / 页面** | `server.py` 路由 + `pages.py` 的 HTML/JS | `tests/test_gui_api.py`、`tests/test_server.py`、`tests/test_gui_browser.py`（真浏览器走查） |
-| **规则包 / 方法论**（内容） | 纯数据，不改代码 —— 见 [CONTRIBUTING.md](../CONTRIBUTING.md) | 带 fixtures；semver 版本号；标明通用级 / 项目级 |
+| **规则包 / 方法论**（内容） | 纯数据，不改代码 —— 见 [CONTRIBUTING.md](../CONTRIBUTING.md) | 带 fixtures；semver 版本号；显式 `scope`（自带示例为 `generic`）；跑 `python scripts/gen_rules_catalog.py` 重新生成 [docs/rules-catalog.md](rules-catalog.md) |
 | **新层级 / 通道语义** | `rulepack.manifest_scope`、`service._assert_packs_usable`、`strategies.resolve_lanes` | 隔离测试在 `tests/test_scope_guard.py` |
 
 ## 6. 约定与不变量（改代码前先看）

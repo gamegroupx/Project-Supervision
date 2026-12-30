@@ -1,5 +1,6 @@
 {
   "schema": "rulepack/v0",
+  "scope": "generic",
   "id": "prd.docs",
   "name": "文档与真值表",
   "version": "1.0.0",

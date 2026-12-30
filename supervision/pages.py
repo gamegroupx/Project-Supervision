@@ -2385,7 +2385,7 @@ SETTINGS_HTML = (
 
   <section id="sec-mcp">
     <h2>AI 助手接入（MCP）</h2>
-    <p class="sec-desc"><b>MCP 是啥：</b>让 AI 助手（Qoder / Claude Code 等对话框）能直接调用这个平台的通道——配好之后，你在对话框里说「检查我的项目、修一下、能不能交付」，AI 就会自己去登记、检查、修复，不用你点页面。没配也不影响其它功能。</p>
+    <p class="sec-desc"><b>MCP 是啥：</b>让 AI 助手（Qoder / Claude Code 等对话框）能直接调用这个平台的通道——配好之后，你在对话框里说「检查我的项目、修一下、能不能交付」，AI 就会自己去登记、检查、修复，不用你点页面；接通后它还会先看项目，<b>主动建议你建立哪些监理门禁规则（并说清是「通用级」还是「项目级」）</b>。没配也不影响其它功能。</p>
     <div id="mcp-status-line" class="meta" style="margin-top:0">检查中…</div>
     <div class="ai-box">
       <div class="step" style="margin-bottom:10px">
@@ -2400,8 +2400,8 @@ SETTINGS_HTML = (
       </div>
       <div class="step">
         <div class="t">第 2 步 · 把这句话发给 AI 助手，它会替你做完</div>
-        <div class="meta" style="margin:0">登记项目、绑定规则包、跑检查、用大白话告诉你问题和改法、做「发布前验收」——不用你点页面或敲命令；「先放过」「人工确认」它也会先问你。每次改完文件它都必须先检查再继续。</div>
-        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：登记我的项目 <把项目路径贴在这里>，绑定规则包 art.pixel-basics 和 common.anti-patterns，并用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 给本机所有 AI 编程工具装好自动监理钩子（再告诉我哪些还需要我在 /hooks 面板确认）。之后每次改完文件都要先调用 supervision_check 检查，有拦截就按每条 fix 修到没有拦截再继续；最后做一次「发布前验收」，告诉我现在能不能交付。</textarea>
+        <div class="meta" style="margin:0">登记项目 → 主动建议该建立哪些监理门禁规则（每条说清查什么、是「通用级」还是「项目级」，你确认后再绑）→ 跑检查、用大白话告诉你问题和改法 → 做「发布前验收」——不用你点页面或敲命令；「先放过」「人工确认」它也会先问你。每次改完文件它都必须先检查再继续。</div>
+        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记我的项目 <把项目路径贴在这里>；再看项目情况，主动建议我该建立哪些监理门禁规则（通用级规则包 / 方法论，或为这个项目建设项目级规则），每条说清查什么、拦还是提醒、是「通用级」还是「项目级」，我确认后你再绑定。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 给本机所有 AI 编程工具装好自动监理钩子（再告诉我哪些还需要我在 /hooks 面板确认）。之后每次改完文件都要先调用 supervision_check 检查，有拦截就按每条 fix 修到没有拦截再继续；最后做一次「发布前验收」，告诉我现在能不能交付。</textarea>
         <div class="row" style="margin-top:8px">
           <button id="ai-copy" class="primary">复制给 AI 助手</button>
           <span id="ai-msg"></span>

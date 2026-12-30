@@ -26,5 +26,5 @@ jobs:
             ## Project Supervision ${{ github.ref_name }}
 
             - 源码、内置规则包与方法论以 **Git 仓库**为准：clone 后 `supervision methodology import <目录>` 导入。
-            - 附件 `supervision-methodology-packs-${{ github.ref_name }}.zip` 是聚合快照（steel-frame、游戏研发方法论 v2、export-kit、4 个示例规则包）——下载解压或直接拖进监理库即可导入。
+            - 附件 `supervision-methodology-packs-${{ github.ref_name }}.zip` 是聚合快照（steel-frame、游戏研发方法论 v2、export-kit、rpg-design 指导、5 个示例规则包）——下载解压或直接拖进监理库即可导入。
             - 详细变更见 [CHANGELOG.md](CHANGELOG.md)。

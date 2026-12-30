@@ -1,6 +1,6 @@
 ---
 name: supervision
-description: 工程监理——当用户要求给项目做监理、跑规范检查、问能不能出包/发布、看违规清单或接入别人的方法论，或你正要/刚刚改完项目文件时，用 Project Supervision（规则包 / 方法论模板）执行 自动检查 → 按 findings 修复 → gate；未豁免 block 清零前不得声称可出包，出口以 gate 为准，review 必须人工签核。触发词：监理、规范检查、门禁、能不能出包、能不能发布、接入方法论、supervision。
+description: 工程监理——当用户要求给项目做监理、跑规范检查、问能不能出包/发布、看违规清单或接入别人的方法论，或你正要/刚刚改完项目文件，或刚接通 MCP/Skill 需要主动提议建立监理门禁规则（并说清通用级 / 项目级）时，用 Project Supervision（规则包 / 方法论模板）执行 主动提议门禁 → 自动检查 → 按 findings 修复 → gate；未豁免 block 清零前不得声称可出包，出口以 gate 为准，review 必须人工签核。触发词：监理、规范检查、门禁、能不能出包、能不能发布、接入方法论、建立规则、supervision。
 ---
 
 # 工程监理：用 Project Supervision 给项目体检、把关出口
@@ -16,6 +16,25 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
   3. **MCP 自动刷新**：`supervision_status` 发现项目有改动会先自动补检再返回（`auto_checked` 列出补检的项目）；`supervision_check` 永远可用。
 - **用户说「把自动监理装上」/ 贴来设置页的「复制安装提示词」**：你自己就能装完，不需要用户点页面或敲命令——调用 `supervision_agent_hooks {action: "install", scope: "global", agent: "all"}`（一次给本机所有 Agent 装全局钩子；没配 MCP 时运行 `supervision agent-hooks install --scope global`）→ 再 `supervision_agent_hooks {action: "status"}` 核对 → 把返回的 `targets` / `next`（还差哪步确认：WorkBuddy、Codex 的 `/hooks` 信任一次，Trae 设「本地自动运行」）用大白话告诉用户。项目级同理：`{action: "install", scope: "project", project: "<id>"}`。
 - 不要等用户说「检查一下」再检查；用户只看结果、确认或放行。
+
+## 接通后先做：主动提议建立监理门禁规则（说清 通用级 / 项目级）
+
+接通（MCP / Skill）后不要等用户自己提「要查什么」：先 `supervision_status` 看项目；对**已登记但一个规则包 / 方法论都没绑**的项目，或用户刚让你给某个项目上监理时，**主动向用户提议建立监理门禁规则**：
+
+1. 先看项目（类型、目录里有什么：docs / 源码 / 素材 / 导出物…），别连环追问；信息不够只问 1-2 个关键的。
+2. 给 **2-3 条具体建议**（每条：名字 + 查什么 + 拦还是提醒 + 层级），例如：
+   - 任意软件：通用级 `common.anti-patterns`（调试输出 / 硬编码密钥 → 拦截；TODO 无主 / 缺 PRD → 提醒）+ 通用级 `prd.docs`（PRD 与真值表 → 提醒）；要整套工程钢架 → 通用级方法论 `steel-frame`。
+   - 游戏：通用级 `art.pixel-basics` / `art.export-budget` + 通用级方法论 `game-engineering-methodology`；想做 RPG 但没头绪 → 指导型 `rpg-design`（不是门禁）± 可选底线规则包 `rpg.design-baseline`。
+   - 只查这个项目自己的文档 / 脚本 / 命令 → 新建**项目级**规则包（`scope: "project"` + `project: "<项目 id>"`）。
+   - 仓库自带的通用规则清单与选用建议见 `docs/rules-catalog.md`（5 个规则包 · 4 个方法论 · 11 个内置原子）。
+3. **每条都必须说清层级**：「通用级（任何项目都能绑）」还是「项目级（只属于项目 <id>）」。此后凡是对用户提到规则包 / 方法论，都要带上层级（工具返回里的 `scope_label` 可直接复述）。
+4. **先问用户要不要，再动手**：用户没确认前不要 import / create / attach；一次别装太多（2-3 条即可）。
+5. 用户同意后：通用级用 `supervision_import_rulepack` / `supervision_import_methodology`（缺省通用级）→ `supervision_attach`；项目级用 `supervision_rulepack_create {manifest, fixtures, scope: "project", project: "<项目id>"}`（或导入时带 scope/project）→ `supervision_attach` → `supervision_check`。
+
+| 规则查什么 | 层级 | 怎么建 |
+| --- | --- | --- |
+| 跨项目可复用的规范（命名 / 禁用词 / 体积 / 文档 / 素材约定…） | **通用级** `scope: "generic"` | 导入自带或已有的；`supervision_rulepack_create` 不传 scope（缺省通用级） |
+| 只查某个项目自己的文档 / 脚本 / 命令 | **项目级** `scope: "project"` + `project: "<项目 id>"` | 创建时传 `scope: "project"` + `project`；别的项目绑定 / 引用会被拒 |
 
 ## 开工（每次会话先确认三件事）
 
@@ -74,5 +93,5 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 - 给用户解释时说人话：block=拦截 / warn=提醒 / review=待确认；界面上的「检查一下」= `supervision check`（备用按钮，正常不用点：自动监理已覆盖）、「发布前验收」= `supervision gate`（网页内部用 `stage=release`）；资源库「删除」= 彻底删除并自动解绑，项目上「解绑」= 只从该项目拿掉。`supervision_rulepack_remove` 遇到被组合规则包复用会返回 409（先删/改组合包）。
 - 自动监理状态：`supervision agent-hooks status`；`/api/v1/auto` 返回看板心跳（watch.alive）+ 钩子安装情况 + 各项目是否「有改动未检查」。
 - `supervision doctor [--project <id>]`：逐项 ✓/!/✗ + 修复命令。
-- 配置项目：`docs/CONFIGURE.md`；全套操作：`docs/OPERATIONS.md`；规则包规范：`docs/rulepack-spec.md`；MCP：`docs/mcp.md`。
+- 配置项目：`docs/CONFIGURE.md`；全套操作：`docs/OPERATIONS.md`；规则包规范：`docs/rulepack-spec.md`；MCP：`docs/mcp.md`；自带通用规则总览：`docs/rules-catalog.md`（导入前先看它）。
 - 网页看板：`supervision start` → `http://127.0.0.1:9211/`；没有项目时可一键生成示例工作区（`supervision demo`）。

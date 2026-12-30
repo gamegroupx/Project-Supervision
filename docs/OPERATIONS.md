@@ -16,6 +16,8 @@ supervision --help                        # 子命令总览
 supervision doctor                        # 环境诊断（✓/!/✗ + 修复命令）
 ```
 
+> 不知道给项目绑哪些规则？先看 **[docs/rules-catalog.md](rules-catalog.md)**——仓库自带的全部通用规则包 / 方法论（每条规则查什么、拦还是提醒、怎么改）与按场景的选用建议。
+
 平台数据在 `~/.supervision/`（可用环境变量 `SUPERVISION_HOME` 隔离，例如多套环境或测试）：
 
 ```

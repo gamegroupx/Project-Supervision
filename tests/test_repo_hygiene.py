@@ -40,6 +40,7 @@ def test_package_methodology_packs_zip(tmp_path):
     assert any(n.startswith("methodologies/steel-frame/") and n.endswith("methodology.json") for n in names)
     assert any(n.endswith("methodologies/game-engineering-methodology/methodology.json") for n in names)
     assert any(n.endswith("methodologies/export-kit/methodology.json") for n in names)
+    assert any(n.endswith("methodologies/rpg-design/methodology.json") for n in names)
     assert any(n.startswith("rulepacks/art.pixel-basics/") for n in names)
     assert not any("__pycache__" in n for n in names)
 

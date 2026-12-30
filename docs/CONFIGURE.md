@@ -11,6 +11,7 @@
 ```bash
 # 自动探测目录 → 生成 .supervision/project.json → 导入示例规则包 → 登记 → 首次检查 → 打印下一步
 supervision quickstart /path/to/your-game --examples
+# 自带通用规则包 / 方法论逐条说明与选用建议：docs/rules-catalog.md
 ```
 
 不带 `--examples` 时：只做「自动探测 + 生成 project.json + 登记 + （已挂规则包才）首次检查」，然后用 `--rulepacks` 或策略/模板挂载。

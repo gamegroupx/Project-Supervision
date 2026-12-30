@@ -1,5 +1,6 @@
 {
   "schema": "methodology/v0",
+  "scope": "generic",
   "id": "rpg-design",
   "name": "RPG 游戏设计指南（通用版）",
   "version": "1.0.0",

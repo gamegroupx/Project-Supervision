@@ -1,5 +1,6 @@
 {
   "schema": "rulepack/v0",
+  "scope": "generic",
   "id": "common.anti-patterns",
   "name": "通用反模式",
   "version": "1.0.0",
