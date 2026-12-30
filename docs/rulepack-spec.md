@@ -80,7 +80,8 @@
   - `exit_code`：退出码 == `expect_exit`（默认 0）→ pass；否则一条 `block/warn`（按规则 severity）`fail` Finding，message 含退出码与输出尾部；
   - `json`：退出码须等于 `expect_exit`，stdout 解析为 `{ "findings": Finding[] }`、单个 Finding 对象或 JSON Lines；逐条校验 `file`(str|null)/`line`(非负 int|null)/`severity`(block|warn|review|null)/`message`/`fix` 后并入报告（rule_id/rulepack 默认取当前规则，`severity` 缺省用规则生效 severity；`block` 在未验证包/llm 仍会被降级）；解析失败 → `error`；
   - `json_file`：从 `json_file` 指定路径（相对项目根，如 `reports/supervision.json`）读取同格式内容。
-- 退出码 ≠ `expect_exit` 且 parse 为 json/json_file → `error` Finding（无法采用其输出）。
+  - `sarif`：退出码须等于 `expect_exit`，stdout 解析为 **SARIF 2.1.0** JSON（`eslint --format @microsoft/eslint-formatter-sarif` / `semgrep --sarif` / `ruff --output-format sarif` 等外部 linter 的标准输出）：`runs[].results[]` 逐条并入报告——`message.text` 作为 message（有 `ruleId` 时加 `[ruleId]` 前缀）、`locations[0].physicalLocation.artifactLocation.uri` 归一为项目相对路径、`region.startLine` 作为行号；`kind=informational/notApplicable` 与带 `suppressions` 的结果跳过；`severity` 用规则生效级别（SARIF level 不参与定级）。解析失败 → `error`。
+- 退出码 ≠ `expect_exit` 且 parse 为 json/json_file/sarif → `error` Finding（无法采用其输出）。
 
 ### 3.2 `script` 规则（P1-2）
 

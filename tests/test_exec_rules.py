@@ -394,3 +394,55 @@ def test_script_remove_cleans_up(run_cli, home, tmp_path):
     index = json.loads((home / "rulepacks" / "index.json").read_text(encoding="utf-8"))
     assert "scr.pack" not in index["packs"]
     assert not install_dir.exists()
+
+
+def test_command_parse_sarif_external_linter_output(run_cli, tmp_path):
+    sarif = {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "demo-linter"}},
+                "results": [
+                    {
+                        "ruleId": "no-console",
+                        "level": "error",
+                        "message": {"text": "不要 console.log"},
+                        "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/a.txt"}, "region": {"startLine": 3}}}],
+                    },
+                    {"ruleId": "note-1", "kind": "informational", "message": {"text": "跳过这条"}},
+                    {"ruleId": "supp", "message": {"text": "已抑制"}, "suppressions": [{"kind": "inSource"}]},
+                    {"ruleId": "global-rule", "level": "warning", "message": {"text": "没有位置"}},
+                ],
+            }
+        ],
+    }
+    script = f"import json; print(json.dumps({sarif!r}))"
+    manifest, files = _base_manifest("cmd.sarif", [_cmd_rule({"cmd": [PY, "-c", script], "parse": "sarif"})])
+    pack = _write_pack(tmp_path, "cmd.sarif", manifest, files)
+    game = _game(tmp_path)
+    code, report = _install_and_check(
+        run_cli, tmp_path, pack, game,
+        project_json={"schema": "project/v0", "rulepacks": ["cmd.sarif"], "commands": {"allow": _allow(["-c"])}},
+    )
+    assert code == 1
+    found = [f for f in report["findings"] if f["rule_id"] == "cmd.test"]
+    assert len(found) == 2
+    assert found[0]["file"] == "src/a.txt" and found[0]["line"] == 3
+    assert "[no-console]" in found[0]["message"] and "console.log" in found[0]["message"]
+    assert found[1]["file"] is None and "没有位置" in found[1]["message"]
+
+    # 空 results → 通过；非 SARIF 输出 → error finding
+    empty = {"version": "2.1.0", "runs": [{"results": []}]}
+    manifest["rules"][1] = _cmd_rule({"cmd": [PY, "-c", f"import json; print(json.dumps({empty!r}))"], "parse": "sarif"})
+    pack2 = _write_pack(tmp_path, "cmd.sarif", manifest, files, name="pack2")
+    assert run_cli("rulepack", "import", str(pack2))[0] == 0
+    code, out, _ = run_cli("check", "--project", str(game), "--json")
+    assert code == 0 and json.loads(out)["findings"] == []
+
+    manifest["rules"][1] = _cmd_rule({"cmd": [PY, "-c", "print('not sarif')"], "parse": "sarif"})
+    pack3 = _write_pack(tmp_path, "cmd.sarif", manifest, files, name="pack3")
+    assert run_cli("rulepack", "import", str(pack3))[0] == 0
+    code, out, _ = run_cli("check", "--project", str(game), "--json")
+    report = json.loads(out)
+    finding = [f for f in report["findings"] if f["rule_id"] == "cmd.test"][0]
+    assert finding["status"] == "error" and "SARIF 输出解析失败" in finding["message"]

@@ -1,6 +1,6 @@
 """MCP server over stdio (newline-delimited JSON-RPC 2.0).
 
-29 tools — every platform capability is reachable from pure conversation:
+30 tools — every platform capability is reachable from pure conversation:
 status/check/report · add/remove project · rulepack list/import/create/export/remove · compose_rulepack ·
 methodology list/import/apply/remove · attach · gate ·
 waive/signoff · config · insights · doctor · demo · set_paused · journal · agent_hooks · allow_command.
@@ -393,6 +393,18 @@ TOOL_DEFS = [
             "required": ["project", "bin"],
         },
     },
+    {
+        "name": "supervision_brief",
+        "description": "可选：生成一页项目监理简报（状态 / 在查什么 / 当前问题与「怎么改」/ 上次验收）。只在你确实需要把上下文整理给用户或别的 Agent 时按需调用——不要每次自动调（上下文要省着用）；默认最多列 12 条问题，full=true 列全部。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "full": {"type": "boolean", "description": "不截断问题列表（默认截到 12 条）"},
+            },
+            "required": ["project"],
+        },
+    },
 ]
 
 
@@ -419,6 +431,7 @@ MCP_INSTRUCTIONS = (
     "全局配置 supervision_config；跨项目洞察 supervision_insights；诊断 supervision_doctor（缺运行环境会列出缺什么；经用户同意后传 fix:true 一键安装）；示例工作区 supervision_demo；"
     "启停与日志 supervision_set_paused（true=暂停 / false=启动，暂停后监听不再自动检查）/ supervision_journal（读监理日志）；"
     "存量基线 supervision_baseline（show / update 只减不增 / clear；旧问题不阻断、新增照常拦）；项目目录搬走用 supervision_relocate_project 重新定位；"
+    "可选（按需，别每次自动调）：需要把项目上下文整理给用户或别的 Agent 时调 supervision_brief（默认精简）；MCP resources（supervision://projects/<id>/brief、supervision://rulepacks、supervision://methodologies）与 prompt project-review 是拉取式的——不拉就不占上下文；"
     "自动监理钩子 supervision_agent_hooks（status / install / uninstall）；"
     "白名单 supervision_allow_command（command 规则报「命令不在 commands.allow 白名单」时，把要放行的 bin + 参数前缀告诉用户、经同意后调用它）。"
     "典型配置链路：import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate。"
@@ -1144,6 +1157,17 @@ def call_tool(home, name, args):
             entry, changed = relocate_project(home, project, path.strip())
             return {"ok": True, "project": entry["id"], "path": entry["path"], "changed": changed}
 
+        if name == "supervision_brief":
+            from .service import build_brief
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, project)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            return {"ok": True, **build_brief(home, entry["id"], full=bool(args.get("full")))}
+
         if name == "supervision_allow_command":
             from .service import allow_project_command
 
@@ -1179,7 +1203,7 @@ def handle_request(home, method, params):
             pass
         return {
             "protocolVersion": params.get("protocolVersion") or "2024-11-05",
-            "capabilities": {"tools": {}},
+            "capabilities": {"tools": {}, "resources": {}, "prompts": {}},
             "serverInfo": {"name": "supervision", "version": __version__},
             "instructions": MCP_INSTRUCTIONS,
         }
@@ -1205,11 +1229,86 @@ def handle_request(home, method, params):
             "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
             "isError": is_error,
         }
-    if method in ("resources/list",):
-        return {"resources": []}
-    if method in ("prompts/list",):
-        return {"prompts": []}
+    if method == "resources/list":
+        from .config import load_registry
+
+        res = [
+            {"uri": "supervision://rulepacks", "name": "rulepacks", "description": "已安装规则包清单", "mimeType": "text/markdown"},
+            {"uri": "supervision://methodologies", "name": "methodologies", "description": "已导入方法论清单", "mimeType": "text/markdown"},
+        ]
+        for e in load_registry(home).get("projects", []):
+            res.append(
+                {
+                    "uri": f"supervision://projects/{e['id']}/brief",
+                    "name": f"{e['id']} · brief",
+                    "description": "项目监理简报（按需读取，不会自动塞进上下文）",
+                    "mimeType": "text/markdown",
+                }
+            )
+        return {"resources": res}
+    if method == "resources/read":
+        uri = params.get("uri")
+        text = _read_resource(home, str(uri or ""))
+        if text is None:
+            raise MethodNotFound(f"resource: {uri}")
+        return {"contents": [{"uri": str(uri), "mimeType": "text/markdown", "text": text}]}
+    if method == "prompts/list":
+        return {
+            "prompts": [
+                {
+                    "name": "project-review",
+                    "description": "按监理流程处理一个项目：看简报 → 修拦截 → 发布前验收（按需选用，不会自动注入）",
+                    "arguments": [{"name": "project", "description": "项目 id 或路径", "required": True}],
+                }
+            ]
+        }
+    if method == "prompts/get":
+        name = params.get("name")
+        arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        if name != "project-review":
+            raise MethodNotFound(f"prompt: {name}")
+        project = str(arguments.get("project") or "<项目>")
+        text = (
+            f"请对项目 {project} 做一轮监理：\n"
+            "1) 调 supervision_brief 看当前问题和每条的「怎么改」；\n"
+            "2) 有拦截就按 fix 逐条修，改完调 supervision_check，直到拦截清零；\n"
+            "3) 不要用豁免掩盖拦截；「待确认」项必须让本人签核；\n"
+            "4) 交付前调 supervision_gate（发布前验收），以它为准。"
+        )
+        return {"description": "项目监理一轮（按需）", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
     raise MethodNotFound(method)
+
+
+def _read_resource(home, uri):
+    """按需读取一个 MCP 资源（只读、按调用方请求生成；不主动推送）。"""
+    if uri == "supervision://rulepacks":
+        rows = []
+        for meta in rp.list_installed(home):
+            sc = rp.installed_pack_scope(home, meta)
+            _d, manifest = rp._read_pack_manifest(home, meta)
+            name = (manifest or {}).get("name") or meta.get("id")
+            rows.append(f"- {meta['id']}@{meta.get('version', '')} — {name}（{meta.get('rule_count', 0)} 条规则 · {sc['scope']}）")
+        return "\n".join(["# 已安装规则包"] + (rows or ["（无）"]))
+    if uri == "supervision://methodologies":
+        from . import methodology as meth
+
+        rows = []
+        for m in meth.list_methodologies(home):
+            rows.append(
+                f"- {m['id']}@{m.get('version', '')} — {m.get('name', '')}"
+                f"（门禁 {m.get('gate_count', 0)} · 红线 {m.get('redline_count', 0)} · {m.get('scope', 'generic')}）"
+            )
+        return "\n".join(["# 已导入方法论"] + (rows or ["（无）"]))
+    if uri.startswith("supervision://projects/") and uri.endswith("/brief"):
+        pid = uri[len("supervision://projects/"):-len("/brief")]
+        from .config import load_registry
+
+        if not any(e.get("id") == pid for e in load_registry(home).get("projects", [])):
+            return None
+        from .service import build_brief
+
+        return build_brief(home, pid)["text"]
+    return None
 
 
 def serve_stdio(home=None, stdin=None, stdout=None):

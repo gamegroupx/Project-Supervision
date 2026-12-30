@@ -577,3 +577,86 @@ def relocate_project(home, key, new_path):
     save_registry(registry, home)
     journal_append(home, entry["id"], "relocated", f"项目目录重新定位：{old} → {resolved}")
     return entry, True
+
+
+# ---------------------------------------------------------------- 一页监理简报（可选、按需生成；不自动喂给 Agent）
+
+
+def build_brief(home, key, full=False):
+    """一页监理简报：状态 / 在查什么 / 当前问题与怎么改 / 上次验收。
+
+    只在显式调用（CLI `brief`、MCP `supervision_brief`、MCP resource）时生成——
+    不会自动注入到 Agent 的上下文；默认截断到 12 条问题（full=True 全部列出）。
+    """
+    from .state import discover_lanes, list_reports, load_stats, read_json_lenient
+
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    pid = entry["id"]
+    lines = [f"# 项目监理简报 — {entry.get('name') or pid}（{pid}）", f"- 路径：{entry.get('path')}"]
+
+    lanes = discover_lanes(home, pid) or ["default"]
+    lane_parts = []
+    findings_all = []
+    for lane in lanes:
+        lane_arg = None if lane == "default" else lane
+        reports = list_reports(home, pid, lane=lane_arg)
+        if not reports:
+            continue
+        data = read_json_lenient(reports[-1])
+        if not isinstance(data, dict):
+            continue
+        sm = data.get("summary") or {}
+        extra = f" · 基线内 {sm.get('baselined', 0)}" if sm.get("baselined") else ""
+        lane_parts.append(
+            f"{lane}：{data.get('status')}（拦截 {sm.get('block', 0)} · 提醒 {sm.get('warn', 0)}"
+            f" · 待确认 {sm.get('review', 0)} · 通过 {sm.get('pass', 0)} · 已豁免 {sm.get('waived', 0)}{extra}）"
+        )
+        findings_all.extend(data.get("findings") or [])
+
+    state_txt = "已暂停监理" if entry.get("paused") else "监理中"
+    lines.append(f"- 状态：{state_txt}" + (f"；{'；'.join(lane_parts)}" if lane_parts else "；还没检查过"))
+
+    bound_packs = list(entry.get("rulepacks") or [])
+    bound_meths = list(entry.get("methodologies") or [])
+    try:
+        cfg = load_project_config(Path(entry.get("path", "")))
+        for x in cfg.rulepacks:
+            if x not in bound_packs:
+                bound_packs.append(x)
+        for x in cfg.methodologies:
+            if x not in bound_meths:
+                bound_meths.append(x)
+    except Exception:  # noqa: BLE001 — 简报不因配置损坏而失败
+        pass
+    probe = []
+    if bound_packs:
+        probe.append("规则包 " + "、".join(bound_packs))
+    if bound_meths:
+        probe.append("方法论 " + "、".join(bound_meths))
+    lines.append("- 在查：" + ("；".join(probe) if probe else "（还没绑定规则包或方法论）"))
+
+    st = load_stats(home, pid)
+    lg = st.get("last_gate") if isinstance(st.get("last_gate"), dict) else None
+    if lg:
+        lines.append(f"- 上次验收：{'通过' if lg.get('ok') else '未通过'}（{lg.get('at')}）")
+
+    if findings_all:
+        limit = len(findings_all) if full else 12
+        lines.append(f"- 当前问题（{len(findings_all)} 条；先修拦截）：")
+        for f in findings_all[:limit]:
+            loc = ""
+            if f.get("file"):
+                loc = f" @{f['file']}" + (f":{f['line']}" if f.get("line") else "")
+            fix = f" → {f.get('fix')}" if f.get("fix") else ""
+            lines.append(f"  - [{f.get('severity')}] {f.get('rule_id')}{loc}：{f.get('message') or ''}{fix}")
+        if len(findings_all) > limit:
+            lines.append(f"  - …还有 {len(findings_all) - limit} 条（勾上 full / --full 看全）")
+    else:
+        lines.append("- 当前问题：无" + ("" if lane_parts else "（还没检查过）"))
+
+    lines.append("- 规矩：改完文件自动检查；拦截（block）未清零前不得声称可交付；发布前用 supervision gate 做发布前验收，review 项须本人签核。")
+    text = "\n".join(lines)
+    return {"project": pid, "name": entry.get("name") or pid, "paused": bool(entry.get("paused")), "text": text}

@@ -105,8 +105,9 @@ def main():
             "supervision_journal",
             "supervision_agent_hooks",
             "supervision_allow_command",
+            "supervision_brief",
         ]
-        check("tools/list → 29 tools", names == expected, names)
+        check("tools/list → 30 tools", names == expected, names)
 
         send(
             {
@@ -155,6 +156,16 @@ def main():
         resp = recv()
         payload = json.loads(resp["result"]["content"][0]["text"])
         check("tools/call check unknown project → isError", resp["result"].get("isError") is True and payload.get("ok") is False, resp)
+
+        send({"jsonrpc": "2.0", "id": 61, "method": "resources/list"})
+        resp = recv()
+        uris = [r.get("uri") for r in (resp.get("result") or {}).get("resources", [])]
+        check("resources/list → 含 rulepacks 资源", "supervision://rulepacks" in uris, uris)
+
+        send({"jsonrpc": "2.0", "id": 62, "method": "prompts/list"})
+        resp = recv()
+        pnames = [p.get("name") for p in (resp.get("result") or {}).get("prompts", [])]
+        check("prompts/list → project-review", "project-review" in pnames, pnames)
 
         send({"jsonrpc": "2.0", "id": 6, "method": "nope/unknown"})
         resp = recv()

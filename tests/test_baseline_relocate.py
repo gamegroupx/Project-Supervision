@@ -202,3 +202,46 @@ def test_trend_section_ui_tokens():
     for token in ('id="trend-sec"', 'id="trend-bars"', 'id="top-rules"', "趋势与规则排行", "条基线内", "loadTrend"):
         assert token in PROJECT_HTML, token
     assert 'href="/insights"' in NAV
+
+
+# ---------------------------------------------------------------- brief / MCP resources / prompts（按需拉取）
+
+
+def test_brief_and_mcp_resources_and_prompts(home, tmp_path, write_pack, run_cli):
+    from supervision.mcp_server import handle_request
+
+    _proj(home, run_cli, write_pack, tmp_path, pid="br")
+    run_cli("check", "--project", "br")
+
+    code, out, _ = run_cli("brief", "--project", "br", "--json")
+    assert code == 0
+    info = json.loads(out)
+    text = info["text"]
+    assert "项目监理简报" in text and "br" in text
+    assert "t.todo.no_todo" in text and "src/a.txt" in text and "在查" in text
+
+    res = call_tool(home, "supervision_brief", {"project": "br"})
+    assert res["ok"] is True and "项目监理简报" in res["text"]
+
+    init = handle_request(home, "initialize", {})
+    assert "resources" in init["capabilities"] and "prompts" in init["capabilities"]
+
+    listing = handle_request(home, "resources/list", {})
+    uris = [r["uri"] for r in listing["resources"]]
+    assert "supervision://rulepacks" in uris and "supervision://methodologies" in uris
+    assert "supervision://projects/br/brief" in uris
+    read = handle_request(home, "resources/read", {"uri": "supervision://projects/br/brief"})
+    assert "项目监理简报" in read["contents"][0]["text"]
+    packs_md = handle_request(home, "resources/read", {"uri": "supervision://rulepacks"})["contents"][0]["text"]
+    assert "t.todo" in packs_md
+
+    plist = handle_request(home, "prompts/list", {})
+    assert any(p["name"] == "project-review" for p in plist["prompts"])
+    got = handle_request(home, "prompts/get", {"name": "project-review", "arguments": {"project": "br"}})
+    body = got["messages"][0]["content"]["text"]
+    assert "supervision_brief" in body and "br" in body and "supervision_gate" in body
+
+    from supervision.mcp_server import MethodNotFound
+
+    with pytest.raises(MethodNotFound):
+        handle_request(home, "resources/read", {"uri": "supervision://nope"})

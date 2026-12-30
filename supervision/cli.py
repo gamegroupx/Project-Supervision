@@ -419,6 +419,18 @@ def cmd_waive(args):
     return 0
 
 
+def cmd_brief(args):
+    from .service import build_brief
+
+    entry, home, _registry = _resolve_project(args.project)
+    info = build_brief(home, entry["id"], full=bool(getattr(args, "full", False)))
+    if args.json:
+        _emit_json({"ok": True, **info})
+        return 0
+    _out(info["text"])
+    return 0
+
+
 def cmd_baseline(args):
     from .service import baseline_info, clear_baseline, update_baseline
 
@@ -1848,6 +1860,12 @@ def build_parser():
             _p.add_argument("--force", action="store_true", help="接受比现有基线更多/更大的问题（需向用户说明理由）")
         _p.add_argument("--json", action="store_true")
         _p.set_defaults(func=cmd_baseline)
+
+    p_brief = sub.add_parser("brief", help="输出一页监理简报（状态 / 在查什么 / 当前问题与怎么改 / 上次验收）——可选，按需喂给 Agent")
+    p_brief.add_argument("--project", help="项目 id 或路径（默认当前目录）")
+    p_brief.add_argument("--full", action="store_true", help="不截断问题列表")
+    p_brief.add_argument("--json", action="store_true")
+    p_brief.set_defaults(func=cmd_brief)
 
     p_rl = sub.add_parser("relocate", help="项目目录搬走后重新定位登记（只改登记路径，不动项目文件）")
     p_rl.add_argument("project", help="项目 id 或旧路径")

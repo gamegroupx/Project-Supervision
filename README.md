@@ -37,10 +37,10 @@ Project Supervision 补的就是这一层：**写时自动查 → 按「怎么�
 - **存量基线（只减不增）**：老项目的历史问题可一键记成基线（`supervision baseline update`）——基线内不再阻断、**新增照常拦截**；基线只允许收紧（扩大要 `--force` 并写理由）。
 - **项目目录搬走 / 改名**：`supervision relocate <id> <新路径>` 一条命令重新定位；`supervision doctor` 会提示孤儿状态目录。
 - **规则包自证**：导入时自动试跑内附的 fixtures（good 全部通过、bad 至少一条失败），通过才标「已验证」（verified）；没有 fixtures 的会降级为提醒。
-- **规则即数据**：Rulepack v0（JSON + `schemas/rulepack.schema.json`）；11 个内置原子（`naming` `forbidden_regex` `exists` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `text_contains` `asset_refs`）+ `command`（白名单 + 超时 + 输出截断）/ `script`（规则包自带脚本，需信任）/ `llm`（可选，仅建议，默认关）。
+- **规则即数据**：Rulepack v0（JSON + `schemas/rulepack.schema.json`）；11 个内置原子（`naming` `forbidden_regex` `exists` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `text_contains` `asset_refs`）+ `command`（白名单 + 超时 + 输出截断；`parse` 支持 exit_code / json / json_file / **sarif**——eslint、semgrep、ruff 等外部 linter 的 SARIF 输出可直接接入）/ `script`（规则包自带脚本，需信任）/ `llm`（可选，仅建议，默认关）。
 - **方法论导入**：解析 Skill 目录 / `methodology.json` / Markdown 表格（`G-*` 门禁、`R*` 红线）/ `scripts/` 程序 / 规则文件 → 生成规则包 + 审计清单。
 - **小白工作台**（localhost 网页，5 页）：我的项目（Agent 连接 + 漏斗：检查次数 / 发现问题 / 已解决 / 验收次数）· 项目详情（当前问题 / 发布前验收 / 自动监理控制台（实时）· 这个项目在查什么 / 历史报告 / 监理日志）· 登记新项目 · 监理库（规则包 / 方法论 两级 tab）· 设置。中文界面，规则详情用大白话解释每条规则。
-- **MCP 29 工具**：平台全部功能都能只靠对话完成（登记、绑规则包 / 方法论、检查、验收、豁免、日志、钩子、导入导出…）；MCP 规则写在 `initialize.instructions`。
+- **MCP 30 工具**：平台全部功能都能只靠对话完成（登记、绑规则包 / 方法论、检查、验收、豁免、日志、钩子、导入导出…）；MCP 规则写在 `initialize.instructions`。**可选**：`supervision_brief` 一页项目简报（状态 / 在查什么 / 当前问题与怎么改 / 上次验收）＋ MCP resources / prompts——按需拉取，不自动注入上下文。
 - **多项目 · 多通道**：`--lane` 独立通道（default + 每个绑定的方法论）；组合规则包；`insights` 跨项目统计；`daemon install` 常驻服务（macOS launchd / Linux systemd）。
 - **零第三方依赖**：纯 Python 标准库；数据都在 `~/.supervision/`，**不修改被监理项目的源码**（只写它自己的 `.supervision/project.json` 与钩子配置）。
 
@@ -99,7 +99,7 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 ## 接入 AI 工具（Skill + MCP）
 
 - **Agent Skill**：仓库内置 `supervision` Skill 的 4 个入口：`.agents/skills/supervision/`（Codex）· `.claude/skills/supervision/`（Claude Code）· `.codebuddy/skills/supervision/`（CodeBuddy）· `.workbuddy/skills/supervision/`（WorkBuddy）——内容同一份，源 `skills/supervision/SKILL.md`，`python3 scripts/sync_agent_skills.py --check` 校验一致。把仓库根目录交给 AI 工具即可发现。
-- **MCP**：网页「设置 → AI 助手接入」两步复制（MCP 配置 + 一句话提示词）；仓库根自带 `.mcp.json`；`supervision mcp-config` 输出其它客户端格式。29 个工具覆盖平台全部功能（项目 / 规则包 / 方法论 / 绑定 / 检查 / 验收 / 豁免签核 / 钩子 / 日志…），详见 [docs/mcp.md](docs/mcp.md)。
+- **MCP**：网页「设置 → AI 助手接入」两步复制（MCP 配置 + 一句话提示词）；仓库根自带 `.mcp.json`；`supervision mcp-config` 输出其它客户端格式。30 个工具覆盖平台全部功能（项目 / 规则包 / 方法论 / 绑定 / 检查 / 验收 / 豁免签核 / 钩子 / 日志…），详见 [docs/mcp.md](docs/mcp.md)。
 - 钩子与 MCP 的自动通道、各 Agent 的确认事项（WorkBuddy / Codex 的 `/hooks` 信任、Trae 的本地自动运行）见 [docs/OPERATIONS.md](docs/OPERATIONS.md)。
 
 ## 界面
@@ -119,7 +119,7 @@ supervision demo                       # 示例工作区（~/.supervision/demo�
 supervision add <path> [--rulepacks a,b] / remove / list / quickstart [--examples]
 supervision check [--project P] [--lane id|--all] [--json]
 supervision gate  [--project P] [--stage pack|release|export] [--verify-only] [--json]
-supervision report / insights / doctor / waive / signoff / journal / baseline show|update|clear / relocate <id> <新路径>
+supervision report / insights / doctor / waive / signoff / journal / baseline show|update|clear / relocate <id> <新路径> / brief [--full]
 supervision rulepack test|import|export|list|show|remove|share|browse|pull
 supervision methodology import|list|show|apply|use|unuse|matrix|remove
 supervision start / serve [--watch] / watch [--all] / daemon install|uninstall|status

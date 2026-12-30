@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+from urllib.parse import unquote
 
 from .snapshot import PathEscapeError, safe_join
 
@@ -142,6 +143,64 @@ def merge_external_findings(items, rule, make):
     return out
 
 
+def _sarif_path(uri, root):
+    """Normalize a SARIF artifactLocation.uri to a project-relative posix path when possible."""
+    u = str(uri or "").strip()
+    if u.startswith("file://"):
+        u = unquote(u[len("file://"):])
+    u = u.replace("\\", "/")
+    is_abs = u.startswith("/") or (len(u) >= 3 and u[1] == ":" and u[2] == "/")
+    if is_abs:
+        try:
+            from pathlib import Path as _P
+
+            return _P(u).resolve().relative_to(_P(root).resolve()).as_posix()
+        except Exception:  # noqa: BLE001 — outside the project root: keep the uri as-is
+            return u
+    return u[2:] if u.startswith("./") else u
+
+
+def parse_sarif_findings(text, root):
+    """Parse SARIF 2.1.0 JSON (e.g. from eslint/semgrep/ruff --format sarif) into finding dicts."""
+    try:
+        data = json.loads(text or "")
+    except json.JSONDecodeError as e:
+        raise ValueError(f"不是合法 JSON：{e.msg}")
+    if not isinstance(data, dict) or not isinstance(data.get("runs"), list):
+        raise ValueError("SARIF 顶层应含 runs 数组")
+    out = []
+    for run in data.get("runs") or []:
+        if not isinstance(run, dict):
+            continue
+        for res in run.get("results") or []:
+            if not isinstance(res, dict):
+                continue
+            if res.get("kind") in ("informational", "notApplicable") or res.get("suppressions"):
+                continue
+            msg_obj = res.get("message")
+            message = (msg_obj.get("text") if isinstance(msg_obj, dict) else str(msg_obj or "")).strip()
+            rule_id = str(res.get("ruleId") or "").strip()
+            if rule_id and message and not message.startswith(rule_id):
+                message = f"[{rule_id}] {message}"
+            if not message:
+                message = rule_id or "外部检查报告了问题"
+            file_v = None
+            line_v = None
+            locs = res.get("locations") or []
+            if isinstance(locs, list) and locs and isinstance(locs[0], dict):
+                pl = locs[0].get("physicalLocation") if isinstance(locs[0].get("physicalLocation"), dict) else {}
+                art = pl.get("artifactLocation") if isinstance(pl.get("artifactLocation"), dict) else {}
+                uri = art.get("uri")
+                if isinstance(uri, str) and uri:
+                    file_v = _sarif_path(uri, root)
+                region = pl.get("region") if isinstance(pl.get("region"), dict) else {}
+                sl = region.get("startLine")
+                if isinstance(sl, int) and not isinstance(sl, bool) and sl >= 0:
+                    line_v = sl
+            out.append({"file": file_v, "line": line_v, "message": message})
+    return out
+
+
 def run_command_rule(rule, make, ctx, config):
     check = rule.get("check") or {}
     cmd = check.get("cmd")
@@ -150,8 +209,8 @@ def run_command_rule(rule, make, ctx, config):
         return _err(make, rule, f"未执行：{why}")
 
     parse = check.get("parse", "exit_code")
-    if parse not in ("exit_code", "json", "json_file"):
-        return _err(make, rule, f"check.parse 非法：{parse!r}（支持 exit_code/json/json_file）")
+    if parse not in ("exit_code", "json", "json_file", "sarif"):
+        return _err(make, rule, f"check.parse 非法：{parse!r}（支持 exit_code/json/json_file/sarif）")
     try:
         timeout = _timeout_of(check, DEFAULT_COMMAND_TIMEOUT)
     except ValueError as e:
@@ -195,6 +254,16 @@ def run_command_rule(rule, make, ctx, config):
         if tail:
             detail += f"：{tail}"
         return _err(make, rule, detail)
+
+    if parse == "sarif":
+        text = proc.stdout.decode("utf-8", errors="replace")
+        try:
+            items = parse_sarif_findings(text, ctx.root)
+            findings = merge_external_findings(items, rule, make)
+        except ValueError as e:
+            return _err(make, rule, f"SARIF 输出解析失败：{e}")
+        status = "fail" if any(f["status"] == "fail" for f in findings) else ("error" if findings else "pass")
+        return {"status": status, "findings": findings}
 
     if parse == "json":
         text = proc.stdout.decode("utf-8", errors="replace")
