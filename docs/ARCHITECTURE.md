@@ -32,8 +32,9 @@
          default 通道：直接绑定的规则包
          方法论通道：每个绑定的方法论模板 → 它生成的规则包（独立 lane）
     → rulepack.resolve_project_packs（未安装 / 项目级归属校验 / ref 展开 / 同 id 规则取最严去重）
-    → engine.run_check：snapshot 快照（增量 cache）→ 逐条规则执行 → findings
+    → engine.run_check：snapshot 快照（增量 cache）+ rulecache（跨进程规则缓存，签名没变直接复用）→ 逐条规则执行 → findings
          builtin（内置原子）| command（白名单 + cwd=项目根 + 超时）| script（包内脚本，需信任）| llm（仅建议）
+         command / script 并发执行（最多 8 路，结果按规则顺序回填）；单条规则异常不拖垮整次检查
     → report.json / report.md（~/.supervision/projects/<id>/reports/）→ state.json（manifest_hash + snapshot）
   → 反馈：journal.jsonl / stats.json / checklog.json（自动检查只在变化或异常时记日志）/ live 面板
   → gate（发布前验收）：stamp.json + 最新 report + 快照是否最新 + 未豁免 block + 未签核 review → ok / 拒绝
@@ -56,7 +57,8 @@ projects/<id>/              # 单个项目的平台状态：
   checklog.json             # 自动检查日志去重状态（与上次记录的结果比较）
   autocheck.json            # 上次检查时的文件签名（判断「改过但没查」）
   checking.json             # 「正在检查」标记（>180s 视为陈旧）
-  filecache.json            # 文件 stat 缓存 + 规则级增量缓存
+  filecache.json            # 文件 stat 缓存
+  rulecache.json            # 规则结果缓存（跨进程：签名没变的规则直接复用；lanes/<id>/ 下每通道一份）
   waivers.json / signoffs.json
 ```
 

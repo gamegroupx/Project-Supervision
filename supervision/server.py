@@ -91,7 +91,7 @@ from .state import (
 )
 from .watcher import WatcherService
 
-MAX_BODY_BYTES = 16 * 1024 * 1024
+MAX_BODY_BYTES = 64 * 1024 * 1024  # 网页上传 zip（base64）上限：够装几百个脚本 / 几十万字方法论
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 

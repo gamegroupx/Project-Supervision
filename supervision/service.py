@@ -271,22 +271,31 @@ def _effective_config(config, spec):
 
 
 def _resolve_single_check(home, entry, spec, write_snapshot=True, previous=None, stat_cache=None):
+    from .state import load_rulecache, save_rulecache
+
     root = Path(entry["path"])
     config = _effective_config(load_project_config(root), spec)
     packs = rp.resolve_project_packs(spec.rulepacks, home, project_id=entry["id"])
     lane = None if spec.lane == "default" else spec.lane
-    return run_check(
+    prev = previous
+    if prev is None and write_snapshot:
+        # 跨进程规则缓存：CLI / 钩子 / MCP 各自的检查也能复用签名没变的规则结果
+        prev = load_rulecache(home, entry["id"], lane)
+    outcome = run_check(
         home,
         entry["id"],
         root,
         config,
         packs,
         write_snapshot=write_snapshot,
-        previous=previous,
+        previous=prev,
         stat_cache=stat_cache,
         lane=lane,
         severity_overrides=spec.severity_overrides,
     )
+    if write_snapshot and outcome.cache is not None:
+        save_rulecache(home, entry["id"], lane, outcome.cache)
+    return outcome
 
 
 def perform_checks(home, entry, rulepacks_override=None, lane_filter=None, write_snapshot=True, previous=None, trigger="manual"):

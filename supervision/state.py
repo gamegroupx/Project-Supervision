@@ -115,6 +115,41 @@ def save_filecache(home, project_id, cache):
     )
 
 
+_RULE_STATUSES = ("pass", "fail", "error", "skipped")
+
+
+def rulecache_file(home, project_id, lane=None):
+    return lane_dir(home, project_id, lane) / "rulecache.json"
+
+
+def load_rulecache(home, project_id, lane=None):
+    """Per-rule result cache persisted across processes (unchanged rules are reused, not re-run)."""
+    data = read_json_lenient(rulecache_file(home, project_id, lane))
+    if not isinstance(data, dict) or not isinstance(data.get("rules"), dict):
+        return None
+    rules = {}
+    for key, entry in data["rules"].items():
+        if (
+            isinstance(key, str)
+            and isinstance(entry, dict)
+            and isinstance(entry.get("sig"), str)
+            and entry.get("status") in _RULE_STATUSES
+            and isinstance(entry.get("findings"), list)
+        ):
+            rules[key] = entry
+    return rules or None
+
+
+def save_rulecache(home, project_id, lane, cache):
+    try:
+        write_json_atomic(
+            rulecache_file(home, project_id, lane),
+            {"schema": "rulecache/v0", "rules": cache or {}},
+        )
+    except OSError:
+        pass
+
+
 def prune_reports(home, project_id, keep, lane=None):
     """Keep only the newest `keep` reports (json + md). Returns removed count."""
     if not keep or keep <= 0:

@@ -407,7 +407,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_guidance",
-        "description": "「指导型方法论」按需取用（不是检查规则，是「怎么做」的指南）：用户说「我想做一个 RPG / 第一次做某类东西，不太会」时用——传 query 按主题搜方法论库（匹配主题/名称/说明/文档标题，返回目录与文档清单；留空=列出全部）；或传 id 取内容（默认截断 6000 字，可用 file 只看某篇 / full 看全）。拿到后照着它一步步给用户建议；检查/拦截仍由规则包负责。",
+        "description": "「指导型方法论」按需取用（不是检查规则，是「怎么做」的指南）：用户说「我想做一个 RPG / 第一次做某类东西，不太会」时用——传 query 按主题搜方法论库（匹配主题/名称/说明/文档标题，返回目录与文档清单；留空=列出全部）；或传 id 取内容（默认截断 6000 字，可用 file 只看某篇 / full 看全；大文档用 offset 翻页——返回 total_chars / next_offset，别一次把几十万字全拉进上下文）。拿到后照着它一步步给用户建议；检查/拦截仍由规则包负责。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -415,6 +415,8 @@ TOOL_DEFS = [
                 "id": {"type": "string", "description": "方法论 id：取它的指导内容"},
                 "file": {"type": "string", "description": "只看其中一篇文档（相对路径，见返回的 docs 列表）"},
                 "full": {"type": "boolean", "description": "不截断（默认最多 6000 字）"},
+                "offset": {"type": "integer", "description": "从第几个字开始读（默认 0；翻页用上次返回的 next_offset）"},
+                "max_chars": {"type": "integer", "description": "本次最多返回多少字（默认 6000）"},
             },
         },
     },
@@ -1210,7 +1212,17 @@ def call_tool(home, name, args):
 
             mid = args.get("id")
             if mid:
-                return {"ok": True, **meth.read_guidance(home, str(mid), file=args.get("file"), full=bool(args.get("full")))}
+                return {
+                    "ok": True,
+                    **meth.read_guidance(
+                        home,
+                        str(mid),
+                        file=args.get("file"),
+                        full=bool(args.get("full")),
+                        max_chars=args.get("max_chars", 6000),
+                        offset=args.get("offset", 0),
+                    ),
+                }
             rows = meth.search_guidance(home, args.get("query"))
             return {
                 "ok": True,

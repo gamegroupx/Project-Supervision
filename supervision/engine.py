@@ -15,7 +15,7 @@ from .checks import CheckContext, RuleError, get_atom
 from .config import ProjectConfig, write_json_atomic, write_text_atomic
 from .globs import glob_match, match_any
 from .reports import render_markdown
-from .snapshot import build_snapshot, build_snapshot_with_cache, entries_to_hashes
+from .snapshot import build_snapshot, build_snapshot_with_cache, entries_to_hashes, safe_join
 from .state import (
     load_baseline,
     load_signoffs,
@@ -272,6 +272,18 @@ def make_dir_context(root):
     return CheckContext(root=root, files=files, sizes=sizes, config=ProjectConfig())
 
 
+_RUNTIME_FINDING_KEYS = ("signed", "signoff", "waiver", "baseline")
+
+
+def _cacheable_findings(findings):
+    """Copy findings without per-run annotation (waiver/signoff/baseline) so cached results stay pure."""
+    out = []
+    for f in findings or []:
+        if isinstance(f, dict):
+            out.append({k: v for k, v in f.items() if k not in _RUNTIME_FINDING_KEYS})
+    return out
+
+
 def _waiver_glob_matches(glob, file_path):
     if file_path is None:
         return glob in ("*", "**", "**/*")
@@ -292,6 +304,18 @@ def _files_sig(hashes):
 def dependency_signature(rule, pack_meta, ctx, snapshot_hashes):
     """Signature of the inputs a rule actually depends on (for incremental reuse)."""
     kind = rule.get("kind")
+    if kind == "script":
+        # 脚本内容也是依赖：同名规则包重新导入 / 换了脚本必须重跑，不能吃旧缓存
+        entry = (rule.get("check") or {}).get("entry")
+        pack_dir = getattr(pack_meta, "dir", None)
+        script_sig = ""
+        if isinstance(entry, str) and entry and pack_dir:
+            try:
+                sp = safe_join(pack_dir, entry)
+                script_sig = ":script:" + (exec_rules.file_sha256(sp) if sp.is_file() else "missing")
+            except Exception:  # noqa: BLE001 — bad entry just falls back to the snapshot-only signature
+                script_sig = ":script:invalid"
+        return "all:" + _files_sig(snapshot_hashes) + script_sig
     if kind != "builtin":
         return "all:" + _files_sig(snapshot_hashes)
     check = rule.get("check") or {}
@@ -387,6 +411,7 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
         "dirty": False,
     }
 
+    parallel_external = min(8, max(2, os.cpu_count() or 2))
     findings = []
     skipped = []
     passes = 0
@@ -396,6 +421,8 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
     reused = 0
     cache = {}
     prev = previous or {}
+    items = []
+    pack_errors = []
     for pack in packs:
         try:
             for rule in pack.data.get("rules", []):
@@ -411,46 +438,29 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
                 except Exception:  # noqa: BLE001 — signature failure just forces re-execution
                     sig = None
                 cached = prev.get(key) if (previous is not None and sig) else None
-                if cached is not None and cached.get("sig") == sig:
+                was_cached = cached is not None and cached.get("sig") == sig
+                res = None
+                if was_cached:
                     res = {
                         "status": cached["status"],
-                        "findings": cached["findings"],
+                        "findings": _cacheable_findings(cached.get("findings")),
                         "skip_reason": cached.get("skip_reason"),
                     }
-                    reused += 1
-                else:
-                    res = execute_rule(rule, exec_pack, ctx, config, llm_ctx, overrides=severity_overrides)
-                    executed += 1
-                    if not isinstance(res, dict) or "status" not in res:
-                        res = {
-                            "status": "error",
-                            "findings": [
-                                make_finding_factory(rule, exec_pack, severity_overrides)(
-                                    "error", message="规则执行返回了非法结果"
-                                )
-                            ],
-                        }
-                cache[key] = {
-                    "sig": sig,
-                    "status": res["status"],
-                    "findings": res["findings"],
-                    "skip_reason": res.get("skip_reason"),
-                }
-                if res["status"] == "skipped":
-                    skipped.append(
-                        {
-                            "rule_id": rule.get("id"),
-                            "rulepack": pack.id,
-                            "reason": res.get("skip_reason") or "跳过",
-                        }
-                    )
-                elif res["status"] == "pass":
-                    passes += 1
-                findings.extend(res["findings"])
+                items.append(
+                    {
+                        "pack": pack,
+                        "rule": rule,
+                        "key": key,
+                        "exec_pack": exec_pack,
+                        "sig": sig,
+                        "cached": was_cached,
+                        "res": res,
+                    }
+                )
         except Exception as e:  # noqa: BLE001 — pack-level isolation, engine continues
             detail = f"规则包 {pack.id} 执行异常：{type(e).__name__}: {e}"
             internal_errors.append(detail)
-            findings.append(
+            pack_errors.append(
                 {
                     "rule_id": f"{pack.id}.engine",
                     "rulepack": pack.id,
@@ -463,6 +473,133 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
                     "fix": None,
                 }
             )
+
+    def _execute_item(item):
+        rule, exec_pack = item["rule"], item["exec_pack"]
+        res = execute_rule(rule, exec_pack, ctx, config, llm_ctx, overrides=severity_overrides)
+        if not isinstance(res, dict) or "status" not in res:
+            res = {
+                "status": "error",
+                "findings": [
+                    make_finding_factory(rule, exec_pack, severity_overrides)(
+                        "error", message="规则执行返回了非法结果"
+                    )
+                ],
+            }
+        return res
+
+    # 外部规则（command / script，各起一个子进程）并发执行（有上限），几百个脚本的规则包不必串行等；
+    # 内置原子（进程内极快）与 llm 规则（共享调用预算）仍按原顺序在当前线程执行。
+    # 结果按规则原始顺序回填：findings / 缓存 / 统计与串行完全一致。
+    external = [
+        it for it in items if it["res"] is None and it["rule"].get("kind") in ("command", "script")
+    ]
+    use_pool = len(external) > 1 and parallel_external > 1
+    executor = None
+    futures = []
+    if use_pool:
+        from concurrent.futures import ThreadPoolExecutor
+
+        executor = ThreadPoolExecutor(max_workers=min(parallel_external, len(external)))
+        for item in external:
+            futures.append((executor.submit(_execute_item, item), item))
+    aborted_packs = set()
+
+    def _abort_pack(pack, failed_item, exc):
+        # 还原「规则包级隔离」：某条规则意外抛异常 → 同包后续规则不再执行，记一条 <pack>.engine error
+        if pack.id in aborted_packs:
+            return
+        aborted_packs.add(pack.id)
+        detail = f"规则包 {pack.id} 执行异常：{type(exc).__name__}: {exc}"
+        internal_errors.append(detail)
+        pack_errors.append(
+            {
+                "rule_id": f"{pack.id}.engine",
+                "rulepack": pack.id,
+                "severity": "warn",
+                "status": "error",
+                "target": (pack.data.get("targets") or ["any"])[0],
+                "file": None,
+                "line": None,
+                "message": detail,
+                "fix": None,
+            }
+        )
+        seen_failed = False
+        for it in items:
+            if it["pack"] is not pack:
+                continue
+            if it is failed_item:
+                seen_failed = True
+                it["aborted"] = True
+                continue
+            if seen_failed:
+                it["aborted"] = True
+
+    for item in items:
+        if item.get("aborted") or item["pack"].id in aborted_packs:
+            continue
+        if item["res"] is not None:
+            continue
+        if use_pool and item["rule"].get("kind") in ("command", "script"):
+            continue
+        try:
+            item["res"] = _execute_item(item)
+        except Exception as e:  # noqa: BLE001 — pack-level isolation, engine continues
+            _abort_pack(item["pack"], item, e)
+    if executor is not None:
+        try:
+            for fut, item in futures:
+                try:
+                    item["res"] = fut.result()
+                except Exception as e:  # noqa: BLE001 — one rule must never break the whole check
+                    rule, exec_pack = item["rule"], item["exec_pack"]
+                    item["res"] = {
+                        "status": "error",
+                        "findings": [
+                            make_finding_factory(rule, exec_pack, severity_overrides)(
+                                "error", message=f"规则执行异常：{type(e).__name__}: {e}"
+                            )
+                        ],
+                    }
+        finally:
+            executor.shutdown(wait=True)
+
+    for item in items:
+        if item.get("aborted"):
+            continue
+        res = item["res"]
+        if res is None:  # 防御：未执行项兜底为 error，不静默丢规则
+            res = {
+                "status": "error",
+                "findings": [
+                    make_finding_factory(item["rule"], item["exec_pack"], severity_overrides)(
+                        "error", message="规则未执行（内部调度异常）"
+                    )
+                ],
+            }
+        if item["cached"]:
+            reused += 1
+        else:
+            executed += 1
+        cache[item["key"]] = {
+            "sig": item["sig"],
+            "status": res["status"],
+            "findings": _cacheable_findings(res["findings"]),
+            "skip_reason": res.get("skip_reason"),
+        }
+        if res["status"] == "skipped":
+            skipped.append(
+                {
+                    "rule_id": item["rule"].get("id"),
+                    "rulepack": item["pack"].id,
+                    "reason": res.get("skip_reason") or "跳过",
+                }
+            )
+        elif res["status"] == "pass":
+            passes += 1
+        findings.extend(res["findings"])
+    findings.extend(pack_errors)
 
     if llm_ctx["dirty"]:
         try:

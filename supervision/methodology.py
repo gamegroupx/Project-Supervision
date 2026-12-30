@@ -1422,8 +1422,8 @@ def search_guidance(home, query=None):
     return matched
 
 
-def read_guidance(home, mid, file=None, full=False, max_chars=6000):
-    """取一套方法论的指导正文（默认截断到 max_chars 字；可指定 file 只看某篇）。"""
+def read_guidance(home, mid, file=None, full=False, max_chars=6000, offset=0):
+    """取一套方法论的指导正文（默认截断到 max_chars 字；可指定 file 只看某篇；大文档用 offset 翻页）。"""
     _meta, data, store = read_methodology_store(home, mid)
     src = store / "source"
     docs = [d.get("path") for d in (data.get("docs") or []) if isinstance(d, dict) and d.get("path")]
@@ -1433,26 +1433,42 @@ def read_guidance(home, mid, file=None, full=False, max_chars=6000):
         targets = [file]
     else:
         targets = docs
-    parts, total, truncated = [], 0, False
+    try:
+        offset = max(0, int(offset or 0))
+    except (TypeError, ValueError):
+        offset = 0
+    try:
+        max_chars = int(max_chars or 6000)
+    except (TypeError, ValueError):
+        max_chars = 6000
+    if max_chars < 1:
+        max_chars = 6000
+    pieces = []
     for rel in targets:
         try:
             text = (src / rel).read_text(encoding="utf-8", errors="replace").strip()
         except OSError:
             continue
-        piece = f"===== {rel} =====\n{text}\n"
-        if not full and total + len(piece) > max_chars:
-            remain = max_chars - total
-            if remain > 80:
-                parts.append(piece[:remain] + "\n…（已截断；用 full 看全文，或用 file 只看某篇）")
-            truncated = True
-            break
-        parts.append(piece)
-        total += len(piece)
+        pieces.append(f"===== {rel} =====\n{text}\n")
+    full_text = "\n".join(pieces)
+    total_chars = len(full_text)
+    chunk = full_text[offset:] if full else full_text[offset : offset + max_chars]
+    end = offset + len(chunk)
+    truncated = end < total_chars
+    text_out = chunk
+    if truncated and not full:
+        text_out = (
+            f"{chunk}\n…（已截断：已读 {offset}–{end} / 共 {total_chars} 字；"
+            f"继续读传 offset={end}，或用 file 只看某篇）"
+        )
     return {
         "id": mid,
         "name": data.get("name") or mid,
         "topics": data.get("topics") or [],
         "docs": docs,
-        "text": "\n".join(parts),
+        "text": text_out,
         "truncated": truncated,
+        "offset": offset,
+        "total_chars": total_chars,
+        "next_offset": end if truncated else None,
     }

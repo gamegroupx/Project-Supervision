@@ -6,7 +6,7 @@
 
 [![状态页](docs/screenshots/home.png)](docs/OPERATIONS.md)
 
-[配置项目](docs/CONFIGURE.md) · [操作手册](docs/OPERATIONS.md) · [架构说明](docs/ARCHITECTURE.md) · [MCP 接入](docs/mcp.md) · [Rulepack 规范](docs/rulepack-spec.md) · [方法论库](docs/methodology/) · [参与贡献](CONTRIBUTING.md) · [治理与发布](GOVERNANCE.md)
+[配置项目](docs/CONFIGURE.md) · [操作手册](docs/OPERATIONS.md) · [架构说明](docs/ARCHITECTURE.md) · [MCP 接入](docs/mcp.md) · [Rulepack 规范](docs/rulepack-spec.md) · [接入你的方法论](docs/authoring-methodology.md) · [方法论库](docs/methodology/) · [参与贡献](CONTRIBUTING.md) · [治理与发布](GOVERNANCE.md)
 
 ---
 
@@ -20,7 +20,7 @@
 4. **主动提议建立监理门禁规则**（不要等用户自己提）：对还没绑任何规则包 / 方法论的项目，先看项目类型，从 [docs/rules-catalog.md](docs/rules-catalog.md) 挑 2-3 条具体建议——每条都要说清**查什么、拦还是提醒、是「通用级」还是「项目级」**；等用户确认后再 import / create / attach。详见下文《接通后：Agent 主动提议建立监理门禁规则（说清通用级 / 项目级）》。
 5. **每次写完 / 改完项目文件**：立刻 `supervision_check` → 按每条 `findings[].fix` 修到没有未豁免的拦截（block）→ 要交付时用 `supervision_gate`（**check 通过 ≠ gate 通过**）。
 6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项由用户本人签核（`supervision signoff`）；`waive` / `signoff` 必须先经用户同意；不要改用户项目的脚本来凑绿，也不要把项目专属规则写成通用级。
-7. **需要更多细节**：下文《核心概念》《自带通用规则与方法论》《接通后：Agent 主动提议建立监理门禁规则》 · [自带通用规则总览](docs/rules-catalog.md) · [MCP 接入](docs/mcp.md) · [操作手册](docs/OPERATIONS.md) · [Rulepack 规范](docs/rulepack-spec.md) · [配置](docs/CONFIGURE.md) · [架构](docs/ARCHITECTURE.md)。
+7. **需要更多细节**：下文《核心概念》《自带通用规则与方法论》《接通后：Agent 主动提议建立监理门禁规则》《接入自己的方法论》 · [自带通用规则总览](docs/rules-catalog.md) · [接入你的方法论与规则包](docs/authoring-methodology.md) · [MCP 接入](docs/mcp.md) · [操作手册](docs/OPERATIONS.md) · [Rulepack 规范](docs/rulepack-spec.md) · [配置](docs/CONFIGURE.md) · [架构](docs/ARCHITECTURE.md)。
 
 ---
 
@@ -200,6 +200,15 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 - **带 fixtures 才会 `verified`**：`fixtures/good` 必须 0 条 block 失败且 0 条 error，`fixtures/bad` 至少 1 条失败；没带 fixtures 的 block 规则导入后会自动降级为提醒。
 - **建与绑**：MCP `supervision_rulepack_create {manifest, fixtures, scope?, project?}`（或写好目录 `supervision rulepack import <目录|zip>`）→ `supervision_attach {project, rulepacks: ["..."]}` → `supervision_check`。要「整套做法跨项目复用」才写方法论（见 [CONTRIBUTING.md](CONTRIBUTING.md) / [docs/rulepack-spec.md](docs/rulepack-spec.md)）。
 
+## 接入自己的方法论（文档 / 脚本 / 几百条规则都行）
+
+平台的价值不在自带多少方法论，而在**支持、文档、运行环境、运行机制**：把你自己的做法、别人的方法论、几十万字文档、几百个脚本接进来，平台负责校验、试跑、打包、检查、拦截、验收。完整指南：**[docs/authoring-methodology.md](docs/authoring-methodology.md)**（输入格式、目录怎么摆、导入产出、排错、给 Agent 的剧本）。
+
+- **四种输入**：`methodology.json` 清单 · `SKILL.md` Skill 目录 · 单个 `.md`（自动从表格抽 `G-*` 门禁 / `R*` 红线）· 任意 zip；规则文件不限量（`rules/*.json`、`*.rulepack.json`、`rulepack.json`），`scripts/` 下每个脚本自动成为检查程序。
+- **能吃多大（实测，Apple arm64 · Python 3.10）**：36 万字 Markdown 导入 0.05–0.06s；32 万字 + 100 门禁 + 40 红线 + **300 个脚本**的方法论导入 0.24–0.4s；**350 条规则**（300 script）的规则包导入 0.1–0.15s、首次检查 ~1.6–2s；950 条外部规则全量重跑 ~2.4–3.1s（并发），无改动再查 ~0.2–0.36s（规则缓存）。
+- **为什么接得住**：外部规则（`command` / `script`）**并发执行**（最多 8 路、结果按规则顺序回填）；**跨进程规则缓存** `rulecache.json`（没变就复用，CLI / 钩子 / MCP / 看板通用）；每条规则独立超时 + 输出截断 + 报错隔离；zip 流式解压带上限（5 万条目 / 512MB）；不把全文塞给模型——指南默认 6000 字，**大文档按 `offset` 翻页**（`supervision guide --offset` / `supervision_guidance {offset, max_chars}`，返回 `total_chars` / `next_offset`）；网页上传 zip 上限 64MB。
+- **给 Agent**：照 [docs/authoring-methodology.md §6](docs/authoring-methodology.md) 的话术做——先 `methodology import --json` 看门禁 / 红线 / 程序 / 规则包 / warnings，再 `apply` → `use` → `check` → `gate`；层级（通用级 / 项目级）说清楚。
+
 ## 界面
 
 | 我的项目 `/`（Agent 连接 + 项目卡片与漏斗） | 项目详情 `/project/<id>`（问题 / 发布前验收 / 控制台 / 在查什么 / 日志） |
@@ -234,7 +243,7 @@ supervision/            # Python 包（cli / engine / gate / rulepack / methodol
 schemas/                # Rulepack v0 JSON Schema（包里有一份同字节副本）
 examples/               # 示例规则包（5）+ 示例方法论（steel-frame / export-kit / rpg-design 指导）+ 示例项目（pixel-quest / tiny-farm）
 docs/methodology/       # 通用游戏研发方法论 v2.0（同时是 Agent Skill）
-docs/                   # rules-catalog（通用规则总览，自动生成）/ CONFIGURE / OPERATIONS / mcp / rulepack-spec / ARCHITECTURE / screenshots
+docs/                   # rules-catalog（通用规则总览，自动生成）/ authoring-methodology（接入你的方法论）/ CONFIGURE / OPERATIONS / mcp / rulepack-spec / ARCHITECTURE / screenshots
 skills/supervision/     # supervision Skill 源文件（同步到 .agents / .claude / .codebuddy / .workbuddy）
 scripts/                # gen_rules_catalog.py · check_examples.py · sync_agent_skills.py · check_repo_hygiene.py · smoke_mcp.py · bench.py
 tests/                  # pytest：原子 / 协议 / 工作台 API / 浏览器走查 / 自动监理 / 端到端

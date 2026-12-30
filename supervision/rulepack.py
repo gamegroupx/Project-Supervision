@@ -252,7 +252,7 @@ def hash_dir(path):
     files.sort(key=lambda x: x[0])
     h = hashlib.sha256()
     for rel, p in files:
-        digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        digest = sha256_file(p)  # 流式读取，大文件不会整块进内存
         h.update(rel.encode("utf-8"))
         h.update(b"\0")
         h.update(digest.encode("ascii"))
@@ -271,8 +271,16 @@ def sha256_file(path):
 # ---------------------------------------------------------------- zip helpers
 
 
-def safe_extract_zip(zip_path, dest):
+MAX_ZIP_ENTRIES = 50000
+MAX_ZIP_TOTAL_BYTES = 512 * 1024 * 1024  # 解压后总大小上限（防 zip 炸弹；正常方法论远小于此）
+
+
+def safe_extract_zip(zip_path, dest, max_entries=None, max_total_bytes=None):
     dest = Path(dest)
+    max_entries = MAX_ZIP_ENTRIES if max_entries is None else int(max_entries)
+    max_total_bytes = MAX_ZIP_TOTAL_BYTES if max_total_bytes is None else int(max_total_bytes)
+    entries = 0
+    total = 0
     with zipfile.ZipFile(zip_path) as zf:
         for info in zf.infolist():
             name = info.filename.replace("\\", "/")
@@ -281,10 +289,23 @@ def safe_extract_zip(zip_path, dest):
             parts = PurePosixPath(name).parts
             if name.startswith("/") or ".." in parts or (parts and ":" in parts[0]):
                 raise PackError([f"zip 条目路径非法（拒绝路径穿越）：{info.filename}"])
+            entries += 1
+            if entries > max_entries:
+                raise PackError([f"zip 条目过多（超过 {max_entries} 个）：拒绝解压"])
+            declared = int(getattr(info, "file_size", 0) or 0)
+            if declared > 0 and total + declared > max_total_bytes:
+                raise PackError([f"zip 解压后总大小超过上限（{max_total_bytes} 字节）：拒绝解压"])
             target = dest / "/".join(parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info) as srcf, open(target, "wb") as out:
-                shutil.copyfileobj(srcf, out)
+                while True:
+                    chunk = srcf.read(65536)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_total_bytes:
+                        raise PackError([f"zip 解压后总大小超过上限（{max_total_bytes} 字节）：拒绝解压"])
+                    out.write(chunk)
 
 
 class _PreparedSource:

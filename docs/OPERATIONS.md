@@ -33,7 +33,7 @@ supervision doctor                        # 环境诊断（✓/!/✗ + 修复命
 └─ projects/<id>/
    ├─ state.json / stamp.json / reports/       # default 通道
    ├─ lanes/<策略或模板id>/{state.json,stamp.json,reports/}   # 各独立通道
-   ├─ filecache.json  waivers.json  signoffs.json  llm-cache.json  llm-usage.json
+   ├─ filecache.json  rulecache.json  waivers.json  signoffs.json  llm-cache.json  llm-usage.json
    └─ logs?（daemon 日志在 ~/.supervision/logs/）
 ```
 

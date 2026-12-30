@@ -22,6 +22,8 @@ python scripts/gen_rules_catalog.py --check # docs/rules-catalog.md 与仓库同
 
 ## 能贡献什么
 
+> 想把自己的方法论 / 一堆脚本 / 长文档接进平台（不一定要贡献到本仓库）？看 **[docs/authoring-methodology.md](docs/authoring-methodology.md)**。
+
 ### 1) 新规则包（`examples/rulepacks/<id>/` 或单独发布）
 
 - `rulepack.json`：`schema: "rulepack/v0"`、`id`（小写点分）、`name`、`version`（semver）、`targets`、`rules`、**`fixtures`**（`fixtures/good` 必须 0 条 block fail、`fixtures/bad` 至少 1 条 fail）。

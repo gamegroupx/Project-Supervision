@@ -434,7 +434,14 @@ def cmd_guide(args):
 
     home = get_home()
     if args.id:
-        res = meth.read_guidance(home, args.id, file=getattr(args, "file", None), full=bool(getattr(args, "full", False)))
+        res = meth.read_guidance(
+            home,
+            args.id,
+            file=getattr(args, "file", None),
+            full=bool(getattr(args, "full", False)),
+            max_chars=getattr(args, "max_chars", 6000),
+            offset=getattr(args, "offset", 0),
+        )
         if args.json:
             _emit_json({"ok": True, **res})
             return 0
@@ -1929,6 +1936,8 @@ def build_parser():
     p_guide.add_argument("--id", help="方法论 id：取它的指导内容")
     p_guide.add_argument("--file", help="只看其中某一篇文档（相对路径）")
     p_guide.add_argument("--full", action="store_true", help="不截断（默认最多 6000 字）")
+    p_guide.add_argument("--offset", type=int, default=0, help="从第几个字开始读（大文档翻页；见返回的 next_offset）")
+    p_guide.add_argument("--max-chars", type=int, default=6000, help="本次最多返回多少字（默认 6000）")
     p_guide.add_argument("--json", action="store_true")
     p_guide.set_defaults(func=cmd_guide)
 

@@ -358,4 +358,4 @@ python -m pytest -q tests/test_generic_catalog.py
 
 ---
 
-相关：[Rulepack 规范](rulepack-spec.md) · [MCP 与 Agent 接入](mcp.md) · [操作手册](OPERATIONS.md) · [README](../README.md)
+相关：[Rulepack 规范](rulepack-spec.md) · [接入你的方法论与规则包](authoring-methodology.md) · [MCP 与 Agent 接入](mcp.md) · [操作手册](OPERATIONS.md) · [README](../README.md)
