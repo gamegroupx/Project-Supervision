@@ -437,6 +437,7 @@ MCP_INSTRUCTIONS = (
     "5b) 你新建或导入规则包/方法论时，自己判断它的层级并在调用里声明：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ scope:\"project\" + project:\"<项目id>\"——项目级只属于那个项目，别的项目不能绑定也不能引用它的规则；跨项目可复用的通用规则（命名/禁用词/体积/文档链接…）→ scope:\"generic\"（缺省即通用级）。supervision_rulepack_create / supervision_import_rulepack / supervision_import_methodology 都接受 scope/project 参数（也可写进 manifest 的 scope/project）。"
     "5c) 接通后的主动引导：先 supervision_status 看清项目；对已登记但还没绑任何规则包 / 方法论的项目，或用户刚让你给某个项目上监理时，先主动向用户提议建立监理门禁规则——按项目类型给 2-3 条具体建议（通用规则包 common.anti-patterns / prd.docs / art.pixel-basics 等、整套方法论 steel-frame / game-engineering-methodology、或为该项目新建项目级规则包；清单与选用建议见仓库 docs/rules-catalog.md / README），每条说清查什么、是拦还是提醒，并说清它是「通用级（任何项目可绑）」还是「项目级（只属于项目 <id>）」；先问用户要不要，同意后再 import/create/attach（一次别装太多，2-3 条即可）。"
     "5d) 对用户说话时只要提到规则包 / 方法论，就带上它的层级（如「《common.anti-patterns》是通用级」「《my-app.checks》是项目级，只属于 my-app」）；工具返回值里的 scope_label 就是「通用级」/「项目级」，可直接复述。"
+    "5e) 写操作必须先经用户明确同意：登记新项目（supervision_add_project）、绑定/解绑（supervision_attach）、导入/创建规则包或方法论（import/create/compose）、装钩子（supervision_agent_hooks install）、放行命令（supervision_allow_command）、豁免/签核、改基线等都会改平台或项目配置——只有用户明确要求、或针对你的提议给了肯定答复才可调用；不得自行扫描磁盘或顺手把别的目录登记成项目（只读的 supervision_status / report / rulepack_list / methodology_list 可按需调用）。"
     "6) 多通道（default + 方法论模板）项目按 lane 逐通道出报告，报告带 lane 字段。"
     "7) 纯对话即可完成平台全部操作——用户只需告诉你目标，不必自己点页面或敲命令："
     "项目 supervision_add_project / supervision_remove_project；"

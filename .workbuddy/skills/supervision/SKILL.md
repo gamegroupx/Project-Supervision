@@ -39,7 +39,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 ## 开工（每次会话先确认三件事）
 
 1. **命令在不在**：`supervision --version`。不在：在 Project Supervision 仓库根目录执行 `pip install -e .`（或 `python3 -m supervision ...` 免安装直接用）。
-2. **目标项目登记了没有**：`supervision list`（或 MCP `supervision_status`）。没有就登记——会写入目标项目的 `.supervision/project.json`、`.qoder/settings.local.json`，**先告诉用户你将写哪些文件**：
+2. **目标项目登记了没有**：`supervision list`（或 MCP `supervision_status`）。没有就登记——**登记前必须先经用户明确同意**（登记会写入目标项目的 `.supervision/project.json`、`.qoder/settings.local.json` 并开始自动检查）；用户只是让你看别的项目 / 改代码时，**不要顺手把没提过的目录登记成项目**：
    - 一条命令：`supervision quickstart <项目路径> --examples`（自动探测 assets/docs/source/ignore → 生成配置 → 导入示例规则包 → 登记 → 装自动监理钩子 → 首次检查）
    - 只登记：`supervision add <路径> --rulepacks a,b`（规则包先 `supervision rulepack import <目录|zip>`）
 3. **MCP 没有就退回 CLI**：MCP 工具 31 个，**平台全部功能都可以只靠对话完成（用户不必自己点页面或敲命令）**——项目：`supervision_add_project`（detect + 首次检查）/ `supervision_remove_project` / `supervision_status`（自动刷新）；规则包：`supervision_rulepack_list` / `supervision_import_rulepack` / `supervision_rulepack_create` / `supervision_rulepack_export` / `supervision_rulepack_remove` / `supervision_compose_rulepack`（组合规则包：规则复用 + 调严 + 要求本人确认）；方法论：`supervision_methodology_list` / `supervision_import_methodology` / `supervision_methodology_apply` / `supervision_methodology_remove`；绑定：`supervision_attach`；检查/报告/门禁：`supervision_check` / `supervision_report` / `supervision_gate`；治理：`supervision_waive` / `supervision_signoff`（需用户确认）/ `supervision_baseline`（存量基线：show / update 只减不增 / clear——旧问题不阻断、新增照常拦；update 扩大/新建要 force 并先向用户说明）/ `supervision_relocate_project`（项目目录搬走重新定位）；启停与日志：`supervision_set_paused` / `supervision_journal`；自动监理钩子：`supervision_agent_hooks`；命令白名单：`supervision_allow_command`（command 规则报「命令不在 commands.allow 白名单」时，把要放行的命令告诉用户，经同意后调它：`{project, bin, args_prefix}`）；其他：`supervision_config` / `supervision_insights` / `supervision_doctor` / `supervision_demo`；可选（按需别每次调）：`supervision_brief`（一页项目简报：状态 / 在查什么 / 当前问题与怎么改 / 上次验收——要汇报或把上下文给别的 Agent 时才用）、`supervision_guidance`（指导型方法论：用户说「我想做一个 RPG / 第一次做某类东西」时按主题取「怎么做」的指南——不是检查规则；默认返回 6000 字，大文档传 `offset` 翻页——见返回的 `next_offset` / `total_chars`，别一次把几十万字全拉进上下文）、MCP resources（`supervision://projects/<id>/brief` 等，拉取式）、prompt `project-review`。未配置 MCP 时用下方等价 CLI。
@@ -82,6 +82,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 
 ## 硬规则
 
+- **写操作必须先经用户明确同意**：登记项目 `add_project`、绑定/解绑 `attach`、导入/创建 `import/create/compose`、装钩子 `agent_hooks install`、放行命令 `allow_command`、豁免 `waive` / 签核 `signoff` / 改基线 `baseline update` 等；只读查看（`status` / `list` / `report`）可按需调用。不得自行扫描磁盘或顺手登记其它目录。
 - **未豁免 block 清零前，不得声称项目"可出包 / 可发布 / 通过"**；引用具体 findings 的 `rule_id` 与 `file`。
 - **check 通过 ≠ gate 通过**；出口结论只引用 `supervision gate` 的结果。
 - **不得用 waive 掩盖 block**；豁免必须由用户确认，且带规则、glob、原因、负责人、到期日。

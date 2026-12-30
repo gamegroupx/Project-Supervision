@@ -19,7 +19,7 @@
 3. **先看现状**：`supervision_status`（或 CLI `supervision list`）；还没有项目就问用户要监理哪个目录。
 4. **主动提议建立监理门禁规则**（不要等用户自己提）：对还没绑任何规则包 / 方法论的项目，先看项目类型，从 [docs/rules-catalog.md](docs/rules-catalog.md) 挑 2-3 条具体建议——每条都要说清**查什么、拦还是提醒、是「通用级」还是「项目级」**；等用户确认后再 import / create / attach。详见下文《接通后：Agent 主动提议建立监理门禁规则（说清通用级 / 项目级）》。
 5. **每次写完 / 改完项目文件**：立刻 `supervision_check` → 按每条 `findings[].fix` 修到没有未豁免的拦截（block）→ 要交付时用 `supervision_gate`（**check 通过 ≠ gate 通过**）。
-6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项由用户本人签核（`supervision signoff`）；`waive` / `signoff` 必须先经用户同意；不要改用户项目的脚本来凑绿，也不要把项目专属规则写成通用级。
+6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项由用户本人签核（`supervision signoff`）；**所有写操作（登记项目 / 绑定 / 导入创建 / 装钩子 / 放行命令 / 豁免签核 / 改基线）必须先经用户明确同意**——不得自行扫描磁盘或顺手把没提过的目录登记成项目；不要改用户项目的脚本来凑绿，也不要把项目专属规则写成通用级。
 7. **需要更多细节**：下文《核心概念》《自带通用规则与方法论》《接通后：Agent 主动提议建立监理门禁规则》《接入自己的方法论》 · [自带通用规则总览](docs/rules-catalog.md) · [接入你的方法论与规则包](docs/authoring-methodology.md) · [MCP 接入](docs/mcp.md) · [操作手册](docs/OPERATIONS.md) · [Rulepack 规范](docs/rulepack-spec.md) · [配置](docs/CONFIGURE.md) · [架构](docs/ARCHITECTURE.md)。
 
 ---
@@ -141,7 +141,7 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 
 1. **看项目**：`supervision_status`（没项目就问用户要监理哪个目录）；看目录里有什么（docs / 源码 / 素材 / 导出物…），信息不够只问 1-2 个关键问题。
 2. **主动给建议**（2-3 条，别一口气全装）：按项目类型从 [docs/rules-catalog.md](docs/rules-catalog.md) 的「怎么选」挑——任意软件默认 `common.anti-patterns` + `prd.docs` 或方法论 `steel-frame`；游戏用 `art.pixel-basics` / `art.export-budget` + `game-engineering-methodology`；做 RPG 没头绪用指导型 `rpg-design`（± `rpg.design-baseline`）；只查这个项目自己的文档 / 脚本 / 命令 → 新建项目级规则包。
-3. **每条建议必须带 4 件事**：名字 · 查什么 · 级别（拦 / 提醒 / 待确认）· **层级：通用级 还是 项目级**（以及为什么）。用户没确认前不要 `import` / `create` / `attach`。
+3. **每条建议必须带 4 件事**：名字 · 查什么 · 级别（拦 / 提醒 / 待确认）· **层级：通用级 还是 项目级**（以及为什么）。用户没确认前不要 `add_project` / `import` / `create` / `attach`——登记新项目本身也要先经用户明确同意，不得顺手把没提过的目录加进来。
 4. **动手时在调用里声明层级**：通用级 `scope: "generic"`（缺省）；项目级 `scope: "project"` + `project: "<项目 id>"`。工具返回里的 `scope_label` 就是「通用级」/「项目级」，回复用户时直接复述。
 5. **绑完、查完也复述层级**：此后凡是提到规则包 / 方法论，都带上「通用级 / 项目级」。
 
