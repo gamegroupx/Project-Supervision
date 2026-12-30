@@ -2125,6 +2125,7 @@ function renderMethodologies() {
   const projNameOf = (m) => m.project_name || ((PROJECTS.find(x => x.id === m.project) || {}).name || m.project || "");
   const card = (m) => {
     const bindable = (m.rulepacks || []).length > 0;
+    const guidanceOnly = !bindable && !(m.gate_count || 0) && !(m.program_count || 0);
     const scBadge = m.scope === "project"
       ? `<span class="pill yellow">项目级 · 只属于 ${esc(projNameOf(m))}</span>`
       : `<span class="pill blue">通用级</span>`;
@@ -2132,13 +2133,15 @@ function renderMethodologies() {
       <div class="lib-main">
         <div class="lib-name">${esc(m.name || m.id)} <span class="pk-meta">${esc(m.id)} · v${esc(m.version)}</span></div>
         <div class="lib-desc">${esc(m.description || "（没有说明）")}</div>
-        <div class="lib-meta">${scBadge}<span>${m.gate_count} 条门禁</span><span>${m.program_count} 个检查程序</span><span>${m.redline_count} 条红线</span>${bindable ? `<span>生成规则包 ${esc((m.rulepacks || []).join("、"))}</span>` : `<span class="pill yellow">只有清单，不能绑定</span>`}</div>
+        <div class="lib-meta">${scBadge}${guidanceOnly
+          ? `<span class="pill blue">指导型 · 不是门禁</span><span>给 AI 或你的「怎么做」指南（让 AI 按主题取用）</span>`
+          : `<span>${m.gate_count} 条门禁</span><span>${m.program_count} 个检查程序</span><span>${m.redline_count} 条红线</span>${bindable ? `<span>生成规则包 ${esc((m.rulepacks || []).join("、"))}</span>` : `<span class="pill yellow">只有清单，不能绑定</span>`}`}</div>
         <div class="lib-bound">${boundChips("methodologies", m.id, "m-detach")}</div>
         ${(m.rulepack_used_by || []).length ? `<div class="meta" style="margin:4px 0 0">它生成的规则包正在用：${(m.rulepack_used_by || []).map(u => u.via === "strategy" ? `${esc(u.project)}（经策略《${esc(u.via_name || u.via_id)}》）` : (u.via === "methodology" ? `${esc(u.project)}（绑定了这个方法论）` : esc(u.project))).join("、")}</div>` : ""}
       </div>
       <div class="lib-actions">
         <button class="m-show" data-id="${esc(m.id)}">看详情</button>
-        <button class="m-bind ${bindable ? "primary" : ""}" data-id="${esc(m.id)}" ${bindable ? "" : "disabled"} title="${bindable ? "可多选项目一次绑好；已绑的会自动勾上" : "只有清单、没有可检查规则，不能绑定"}">绑定到项目…</button>
+        <button class="m-bind ${bindable ? "primary" : ""}" data-id="${esc(m.id)}" ${bindable ? "" : "disabled"} title="${bindable ? "可多选项目一次绑好；已绑的会自动勾上" : (guidanceOnly ? "指导型方法论（不是检查门禁）：不用绑定，让 AI 用 supervision_guidance 按主题取用" : "只有清单、没有可检查规则，不能绑定")}">绑定到项目…</button>
         <button class="m-rm danger" data-id="${esc(m.id)}">删除</button>
       </div>
     </div>`;
@@ -2185,6 +2188,10 @@ async function showMethodology(id) {
   const mScoped = (meta.scope || d.scope) === "project";
   const mProj = meta.project || d.project || "";
   const mScopeNote = mScoped ? `<div class="hint warn" style="margin:8px 0">这是<b>项目级</b>方法论：只属于项目 <b>${esc(mProj)}</b>——其它项目不能绑定它，也不能引用它的规则。</div>` : "";
+  const dIsGuidance = !(d.gates || []).length && !(d.programs || []).length;
+  const guidanceNote = dIsGuidance
+    ? `<div class="hint info" style="margin:8px 0"><b>指导型方法论</b>（不是检查门禁）：它是「怎么做」的指南——让 AI 用 <code>supervision_guidance</code> 按主题取用（如 query: "RPG"），或 <code>supervision guide --id ${esc(id)}</code> 看全文；不会拦截、不产生问题。共 ${(d.docs || []).length} 篇文档。</div>`
+    : "";
   document.getElementById("m-modal-meta").textContent = `${mScoped ? "项目级 · 只属于 " + mProj : "通用级"} · 方法论 · v${meta.version || d.version || ""} · ${(d.gates || []).length} 条门禁 · ${(d.programs || []).length} 个检查程序 · ${(d.redlines || []).length} 条红线`;
   const gates = (d.gates || []).map(g => `<div class="rule-card sev-gray"><div class="rc-head"><span class="pill ${String(g.type || "").toLowerCase() === "block" ? "red" : "yellow"}">${esc(g.type || "门禁")}</span> ${esc(g.name || g.id)} <span class="pk-meta">${esc(g.id)}</span></div>
       ${g.checker ? `<div class="rc-line"><b>怎么查：</b>${esc(g.checker)}</div>` : ""}${g.fix ? `<div class="rc-fix">怎么改：${esc(g.fix)}</div>` : ""}</div>`).join("") || `<div class="meta">这份方法论没有列出可自动检查的门禁。</div>`;
@@ -2195,6 +2202,7 @@ async function showMethodology(id) {
   document.getElementById("m-modal-body").innerHTML = `
     <p>${esc(d.description || "（没有说明）")}</p>
     ${mScopeNote}
+    ${guidanceNote}
     <h3>它会检查什么（门禁 → 规则）</h3>
     <div class="hint info" style="margin:6px 0">门禁 = 方法论作者写的「必须满足的条件」。导入时：能自动判的门禁（带检查程序 / 查文件是否存在）已经变成它生成规则包里的检查规则；没有程序判的门禁只进《检查清单》，不假装能自动判。绑定这个方法论 = 绑上它生成的规则包 + 把下面的检查程序复制进项目并允许运行。</div>
     ${gates}
@@ -2206,7 +2214,7 @@ async function showMethodology(id) {
 function renderMethImportResult(data, fallbackName) {
   if (data.ok) {
     const m = data.methodology || {};
-    const extra = (m.rulepacks || []).length ? `生成 ${m.rulepacks.length} 个规则包` : "只有清单、没有可自动检查的规则（不能绑定）";
+    const extra = (m.rulepacks || []).length ? `生成 ${m.rulepacks.length} 个规则包` : ((m.gate_count || 0) === 0 ? "指导型方法论（给 AI 或你的指南，不用绑定）" : "只有清单、没有可自动检查的规则（不能绑定）");
     return { cls: "ok", text: `已导入方法论《${esc(m.name || m.id || fallbackName)}》：${esc(extra)}${m.program_count ? `，自带 ${m.program_count} 个检查程序` : ""}。` };
   }
   return { cls: "bad", text: `导入失败：${esc(data.error || (data.errors || []).join("；") || "文件格式不对")}` };

@@ -134,6 +134,7 @@ def run_demo(home):
         ("game-engineering-methodology", repo / "docs" / "methodology"),
         ("export-kit", examples / "methodologies" / "export-kit"),
         ("steel-frame", examples / "methodologies" / "steel-frame"),
+        ("rpg-design", examples / "methodologies" / "rpg-design"),
     ]
     existing_meth = {m["id"] for m in meth.list_methodologies(home)}
     meth_status = []

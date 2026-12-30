@@ -1,0 +1,12 @@
+{
+  "schema": "methodology/v0",
+  "id": "rpg-design",
+  "name": "RPG 游戏设计指南（通用版）",
+  "version": "1.0.0",
+  "description": "指导型方法论：不会做 RPG 时照这个来——世界观、地图、场景、角色、剧情任务、战斗数值、经济、美术音频、界面引导、存档、测试发布的做法清单与产物建议。它不是检查门禁。",
+  "topics": ["rpg", "角色扮演", "rpg 游戏", "游戏设计", "游戏", "世界观", "剧情", "地图", "角色"],
+  "gates": [],
+  "redlines": [],
+  "programs": [],
+  "llm_review": false
+}

@@ -38,14 +38,15 @@ def main():
             problems.append(f"methodology {d.name}: {e}")
             continue
         gates, redlines, programs = draft["gates"], draft["redlines"], draft["programs"]
-        ok = bool(gates or programs)
+        kind = "门禁型" if (gates or programs) else "指导型"
+        ok = bool(gates or programs or draft["docs"])
         print(
             ("✓" if ok else "✗"),
             "methodology", draft["id"], f"v{draft['version']}",
-            f"| gates {len(gates)} · redlines {len(redlines)} · programs {len(programs)}",
+            f"| {kind} · gates {len(gates)} · redlines {len(redlines)} · programs {len(programs)} · docs {len(draft['docs'])}",
         )
         if not ok:
-            problems.append(f"methodology {d.name}: 没有解析出门禁 / 程序")
+            problems.append(f"methodology {d.name}: 既没有门禁/程序，也没有文档")
 
     if problems:
         print("失败：")

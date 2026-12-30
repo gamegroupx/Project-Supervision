@@ -106,8 +106,9 @@ def main():
             "supervision_agent_hooks",
             "supervision_allow_command",
             "supervision_brief",
+            "supervision_guidance",
         ]
-        check("tools/list → 30 tools", names == expected, names)
+        check("tools/list → 31 tools", names == expected, names)
 
         send(
             {

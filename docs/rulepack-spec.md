@@ -317,13 +317,14 @@ max_calls = 4            # 单次 check 的 LLM 调用预算（按批：每条�
 
 | 来源 | 识别 | 提取内容 |
 | --- | --- | --- |
-| `methodology.json`（目录/zip 根） | `schema: "methodology/v0"`（必需）；`id`（必填，小写点分）、`name`（必填）、`version?`（semver，缺省 `1.0.0`）、`description?`、`gates?[]`、`redlines?[]`、`programs?[]`、`llm_review?`（bool）、`rulepack_path?`（相对路径，指向自带完整 Rulepack v0 目录） | 以清单为准；同目录 `.md` 仍作为 `docs[]` 收录 |
+| `methodology.json`（目录/zip 根） | `schema: "methodology/v0"`（必需）；`id`（必填，小写点分）、`name`（必填）、`version?`（semver，缺省 `1.0.0`）、`description?`、`topics?[]`（主题词，给指导型方法论按主题检索用，如 `["rpg"]`）、`gates?[]`、`redlines?[]`、`programs?[]`、`llm_review?`（bool）、`rulepack_path?`（相对路径，指向自带完整 Rulepack v0 目录） | 以清单为准；同目录 `.md` 仍作为 `docs[]` 收录 |
 | Skill 目录（含 `SKILL.md`） | frontmatter `name`/`description`；首个 `#` 标题为显示名 | 目录内全部 `*.md` 作为文档 → 从 Markdown 表格提取门禁与红线；`scripts/` 下代码文件 → 自动程序 |
 | 单个 `.md/.markdown/.txt` | 文件名 slug 为 id | 同上（表格提取）；版本从标题/正文 `vX.Y` 推断（`1.2` → `1.2.0`） |
 
 - 表提取规则（确定性）：markdown 表格含 `编号`/`id` 列时，首格匹配 `^G-[A-Z0-9]+(-[A-Z0-9]+)*$` 的行 → 门禁；`类型/级别/level/type` 列取 `Block|Warn|Review|Audit|Redline`（容忍 ✅📋 标记）；`检查/命令`、`失败/怎么改/fix`、`章节` 列对应 `checker/fix/section`。表头含 `红线` 且首格匹配 `^R\d+$` 的行 → 红线（`text`/`why`）。无表头关键字时回退为按行内类型词识别。
 - 程序（`programs[]`）：每个条目 `{name, file（方法论内相对路径，必填）, install_to?（缺省去 .template/.tmpl 后缀）, run?（缺省按扩展名：.py→python3 / .js/.mjs/.cjs→node / .sh→sh / .rb→ruby / .pl→perl / .php→php / .lua→lua；其它语言看首行 `#!` 推导；都不行则必须显式写 run，如 ["go","run","."]）, allow?（缺省 bin=run[0]、args_prefix=run[1:]）}`。`file`/`install_to` 均必须为包内相对路径，`..`/绝对路径直接拒绝。SKILL.md 风格目录的 `scripts/` 自动发现同样支持这些后缀与带 `#!` 的文件。
 - 纯叙述型方法论（无程序、无自带规则包）：不生成规则包（不制造假门禁），模板 = 规范化清单 + `CHECKLIST.md` 审计清单；可传 `--with-llm-review` 生成 1 条 `llm` 审阅规则（`severity: review`、advisory、未配置 LLM 时自动跳过）。
+- **指导型方法论**（没有 gates / programs / 规则文件、只有文档，如 `examples/methodologies/rpg-design`）：「怎么做」的指南，不是检查——不生成规则包、不能绑定；按主题检索与取用：CLI `supervision guide [query]` / `supervision guide --id <id> [--file 某篇] [--full]`，MCP `supervision_guidance {query? | id?, file?, full?}`（默认截断 6000 字，不自动注入上下文）。方法论的 `topics` 参与检索（另按 id/名称/说明/文档标题匹配）。
 
 ### 15.1a 一个模板配套「不限量」规则文件
 

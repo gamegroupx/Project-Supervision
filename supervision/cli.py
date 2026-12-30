@@ -419,6 +419,35 @@ def cmd_waive(args):
     return 0
 
 
+def cmd_guide(args):
+    from . import methodology as meth
+
+    home = get_home()
+    if args.id:
+        res = meth.read_guidance(home, args.id, file=getattr(args, "file", None), full=bool(getattr(args, "full", False)))
+        if args.json:
+            _emit_json({"ok": True, **res})
+            return 0
+        _out(res["text"])
+        return 0
+    rows = meth.search_guidance(home, args.query)
+    if args.json:
+        _emit_json({"ok": True, "query": args.query or "", "count": len(rows), "guidance": rows})
+        return 0
+    if not rows:
+        _out("没有找到匹配的指导方法论——可以先导入（supervision methodology import <目录>），或换个主题词试试。")
+        return 0
+    for r in rows:
+        tag = "指导型" if r["kind"] == "guidance" else f"门禁型（{r['gates']} 条门禁）"
+        _out(f"- {r['id']}（{r['name']}）· {tag}" + (f" · 主题：{'、'.join(r['topics'])}" if r["topics"] else ""))
+        if r["description"]:
+            _out(f"    {r['description'][:110]}")
+        if r["docs"]:
+            _out("    文档：" + "；".join((d["title"] or d["path"]) for d in r["docs"][:6]))
+    _out("看内容：supervision guide --id <id> [--file 某篇] [--full]")
+    return 0
+
+
 def cmd_brief(args):
     from .service import build_brief
 
@@ -1000,10 +1029,13 @@ def cmd_methodology_import(args):
     _out(f"  审计清单：{result['checklist']}")
     for w in result.get("warnings", []):
         _out(f"  提示：{w}")
-    _out(
-        f"下一步：supervision methodology apply {m['id']} --project <path>"
-        " 接入程序与白名单，再 supervision add/check"
-    )
+    if not m.get("gate_count") and not m.get("program_count"):
+        _out(f"下一步：这是「指导型方法论」（不是门禁）——按主题取用：supervision guide <主题>（或 --id {m['id']} 看全文）")
+    else:
+        _out(
+            f"下一步：supervision methodology apply {m['id']} --project <path>"
+            " 接入程序与白名单，再 supervision add/check"
+        )
     return 0
 
 
@@ -1860,6 +1892,14 @@ def build_parser():
             _p.add_argument("--force", action="store_true", help="接受比现有基线更多/更大的问题（需向用户说明理由）")
         _p.add_argument("--json", action="store_true")
         _p.set_defaults(func=cmd_baseline)
+
+    p_guide = sub.add_parser("guide", help="指导型方法论：按主题搜（如 RPG）/ 按 id 取内容——「怎么做」的指南，不是检查")
+    p_guide.add_argument("query", nargs="?", help="主题词（如 RPG、世界观、游戏设计）；留空 = 列出方法论目录")
+    p_guide.add_argument("--id", help="方法论 id：取它的指导内容")
+    p_guide.add_argument("--file", help="只看其中某一篇文档（相对路径）")
+    p_guide.add_argument("--full", action="store_true", help="不截断（默认最多 6000 字）")
+    p_guide.add_argument("--json", action="store_true")
+    p_guide.set_defaults(func=cmd_guide)
 
     p_brief = sub.add_parser("brief", help="输出一页监理简报（状态 / 在查什么 / 当前问题与怎么改 / 上次验收）——可选，按需喂给 Agent")
     p_brief.add_argument("--project", help="项目 id 或路径（默认当前目录）")

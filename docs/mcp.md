@@ -57,7 +57,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 6. 多通道（default + 方法论模板）项目按 `lane` 逐通道出报告，报告带 `lane` 字段。
 7. 纯对话即可完成平台全部操作——用户只需说目标，不必自己点页面或敲命令：项目 `supervision_add_project` / `supervision_remove_project`；规则包 `supervision_rulepack_list` / `supervision_import_rulepack` / `supervision_rulepack_create` / `supervision_rulepack_export` / `supervision_rulepack_remove`；方法论 `supervision_methodology_list` / `supervision_import_methodology` / `supervision_methodology_apply` / `supervision_methodology_remove`；组合规则包（规则复用 + 调严，原「策略」并入这里）`supervision_compose_rulepack`；绑定 `supervision_attach`（rulepacks / methodologies）；检查与报告 `supervision_check` / `supervision_report`；出口 `supervision_gate`；豁免 `supervision_waive`、签核 `supervision_signoff`（两者需用户明确确认后才调用）；全局配置 `supervision_config`；洞察 `supervision_insights`；诊断 `supervision_doctor`；示例 `supervision_demo`；启停与日志 `supervision_set_paused`（true=暂停 / false=启动，暂停后监听不再自动检查）/ `supervision_journal`（读监理日志）。典型配置链路：`import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate`。
 
-## 3. 工具一览（30 个，覆盖平台全部功能）
+## 3. 工具一览（31 个，覆盖平台全部功能）
 
 | 工具 | 参数 | 返回（JSON 文本） |
 | --- | --- | --- |
@@ -91,6 +91,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 | `supervision_agent_hooks` | `action?`（status / install / uninstall，默认 status）、`project?`（id 或路径，不传 = 所有已登记项目）、`agent?`（all / qoder / claude / workbuddy / trae / codex）、`scope?`（project 默认 / global） | 自动监理钩子：查看 / 安装 / 撤掉。支持 Qoder CN（`.qoder/settings.local.json`·`~/.qoder-cn/settings.json`）、Claude Code（`.claude/*`）、WorkBuddy·CodeBuddy（`.codebuddy/settings*.json`）、Trae（`.trae/hooks.json`·`~/.trae-cn/hooks.json`）、Codex（`.codex/hooks.json`·`~/.codex/hooks.json`）；默认按本机在用的 Agent 自动识别。装好后 AI 每写完一次文件自动检查并把拦截回传，拦截未清零不让结束回复 → `targets[{agent,scope,project,path,installed,events}]` + `next`（还需用户一次性确认的 Agent，如 `/hooks` 信任、Trae 本地自动运行；Agent 转告即可）；status 返回 `reminders`。无脑复制：网页「设置 → 自动监理 → 复制安装提示词」 |
 | `supervision_allow_command` | `project`、`bin`、`args_prefix?`（字符串数组；空 = 该 bin 任意参数都允许） | 把 `{bin, args_prefix}` 加进项目的 `commands.allow` 白名单（幂等）→ `added / allow / path`。当 check 报「命令不在 commands.allow 白名单中」（command 类规则 / 检查程序）时，把要放行的命令告诉用户、同意后调用它即可让任意语言的检查程序跑起来 |
 | `supervision_brief` | `project`、`full?` | **可选、按需**：一页项目监理简报（状态 / 在查什么 / 当前问题与「怎么改」/ 上次验收）；默认最多 12 条问题（`full:true` 全部）。只应在需要向用户汇报或把上下文交给别的 Agent 时调用——**不会自动注入上下文** |
+| `supervision_guidance` | `query?`（主题词）、`id?`（方法论 id）、`file?`、`full?` | **可选、按需**：指导型方法论（「怎么做」的指南，不是检查）——`query` 搜（如 RPG）返回目录+文档清单；`id` 取正文（默认截 6000 字，`file` 看单篇、`full` 看全） |
 
 > 自动监理语义（2026-12-29 起）：`supervision_status` 对「文件在上次检查后改过」的项目先自动补检（`autocheck.json` 记录 stat 指纹，`auto_checked` 返回补检项目）；Agent 钩子（`supervision_agent_hooks`）让 AI 写完自动被检查，不依赖用户点页面；`supervision_add_project` 的返回不带钩子（由 Agent 按 instructions 第 0 条 / Skill 顺手 `supervision_agent_hooks {action:"install"}`，网页登记与 `quickstart` 默认已装）。
 >

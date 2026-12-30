@@ -71,7 +71,7 @@ def test_run_demo_seeds_multi_lane_workspace(home):
         "art.pixel-basics", "art.export-budget", "common.anti-patterns", "prd.docs",
     }
     assert {m["id"] for m in res["methodologies"]} == {
-        "game-engineering-methodology", "export-kit", "steel-frame",
+        "game-engineering-methodology", "export-kit", "steel-frame", "rpg-design",
     }
     assert res["composed_rulepack"] == "demo-art-strict"
     assert any(p["id"] == "demo-art-strict" for p in rp.list_installed(home))

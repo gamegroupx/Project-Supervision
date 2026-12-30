@@ -45,7 +45,7 @@ supervision doctor                        # 环境诊断（✓/!/✗ + 修复命
 
 打开浏览器后（默认 `http://127.0.0.1:9211/`）有 5 个页面：`/` 看板 · `/project/<id>` 项目详情 · `/register` 登记新项目 · `/rulepacks` 监理库（规则包 / 方法论 / 策略 三标签；旧链接 `/methodologies`、`/strategies` 仍可用）· `/settings` 设置；另有 `/insights` 跨项目统计（隐藏页，设置页有入口）（详见 §7）。
 
-**第一次使用先看效果**：`supervision demo`（或看板空状态点「一键体验示例」，或 `supervision start --demo`）会在 `~/.supervision/demo/` 生成 2 个示例项目（default/策略/方法论模板多通道 + 示例豁免 + 首次检查报告）、导入 4 个示例规则包与 3 个方法论模板；不动任何外部项目，可重复执行重置示例区。之后在首页「登记项目」点「📁 选择文件夹」选中你的项目 →「登记并检查」即可（默认自动探测配置 + 首次自动检查）；不想点页面就把首页「复制给 AI 助手」那段话发给接好 MCP 的 AI 助手。
+**第一次使用先看效果**：`supervision demo`（或看板空状态点「一键体验示例」，或 `supervision start --demo`）会在 `~/.supervision/demo/` 生成 2 个示例项目（default/策略/方法论模板多通道 + 示例豁免 + 首次检查报告）、导入 4 个示例规则包与 4 个方法论模板；不动任何外部项目，可重复执行重置示例区。之后在首页「登记项目」点「📁 选择文件夹」选中你的项目 →「登记并检查」即可（默认自动探测配置 + 首次自动检查）；不想点页面就把首页「复制给 AI 助手」那段话发给接好 MCP 的 AI 助手。
 
 ## 2. 准备规则 / 模板 / 策略（导入什么就加载什么）
 
@@ -202,4 +202,4 @@ python -m pytest -q                     # 全量测试（慢用例可 -m "not sl
 
 ## 10. 命令索引（全）
 
-`add` `remove` `list` `init [--detect]` `quickstart` `doctor` `start` `serve [--watch] [--open]` `watch [--all]` `daemon install/uninstall/status` `check [--lane|--all|--json]` `gate [--lane|--all|--stage|--format|--verify-only|--require-review]` `report [--lane|--html|--open]` `insights` `waive` `waivers` `signoff` `signoffs` `baseline show/update/clear` `relocate` `brief` `strategy set/list/show/remove` `use` `unuse` `rulepack test/import/export/list/show/remove/share/browse/pull` `keygen` `methodology import/list/show/remove/apply/use/unuse/matrix` `scaffold truth-table` `hooks install/uninstall` `ci-template` `mcp` `mcp-config [--client]` `config`。全部支持 `--json`（除明确标注外）。
+`add` `remove` `list` `init [--detect]` `quickstart` `doctor` `start` `serve [--watch] [--open]` `watch [--all]` `daemon install/uninstall/status` `check [--lane|--all|--json]` `gate [--lane|--all|--stage|--format|--verify-only|--require-review]` `report [--lane|--html|--open]` `insights` `waive` `waivers` `signoff` `signoffs` `baseline show/update/clear` `relocate` `brief` `guide [query|--id]` `strategy set/list/show/remove` `use` `unuse` `rulepack test/import/export/list/show/remove/share/browse/pull` `keygen` `methodology import/list/show/remove/apply/use/unuse/matrix` `scaffold truth-table` `hooks install/uninstall` `ci-template` `mcp` `mcp-config [--client]` `config`。全部支持 `--json`（除明确标注外）。

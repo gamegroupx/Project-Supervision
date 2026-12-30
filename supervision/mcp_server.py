@@ -1,6 +1,6 @@
 """MCP server over stdio (newline-delimited JSON-RPC 2.0).
 
-30 tools — every platform capability is reachable from pure conversation:
+31 tools — every platform capability is reachable from pure conversation:
 status/check/report · add/remove project · rulepack list/import/create/export/remove · compose_rulepack ·
 methodology list/import/apply/remove · attach · gate ·
 waive/signoff · config · insights · doctor · demo · set_paused · journal · agent_hooks · allow_command.
@@ -246,7 +246,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_demo",
-        "description": "一键生成示例工作区（~/.supervision/demo：2 个示例项目 + 4 个示例规则包 + 策略 + 3 个方法论模板 + 示例豁免 + 首次检查）；可重复执行重置示例区，不动外部项目",
+        "description": "一键生成示例工作区（~/.supervision/demo：2 个示例项目 + 4 个示例规则包 + 策略 + 4 个方法论模板 + 示例豁免 + 首次检查）；可重复执行重置示例区，不动外部项目",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
@@ -405,6 +405,19 @@ TOOL_DEFS = [
             "required": ["project"],
         },
     },
+    {
+        "name": "supervision_guidance",
+        "description": "「指导型方法论」按需取用（不是检查规则，是「怎么做」的指南）：用户说「我想做一个 RPG / 第一次做某类东西，不太会」时用——传 query 按主题搜方法论库（匹配主题/名称/说明/文档标题，返回目录与文档清单；留空=列出全部）；或传 id 取内容（默认截断 6000 字，可用 file 只看某篇 / full 看全）。拿到后照着它一步步给用户建议；检查/拦截仍由规则包负责。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "想找的主题，如 RPG、世界观、游戏设计"},
+                "id": {"type": "string", "description": "方法论 id：取它的指导内容"},
+                "file": {"type": "string", "description": "只看其中一篇文档（相对路径，见返回的 docs 列表）"},
+                "full": {"type": "boolean", "description": "不截断（默认最多 6000 字）"},
+            },
+        },
+    },
 ]
 
 
@@ -431,7 +444,7 @@ MCP_INSTRUCTIONS = (
     "全局配置 supervision_config；跨项目洞察 supervision_insights；诊断 supervision_doctor（缺运行环境会列出缺什么；经用户同意后传 fix:true 一键安装）；示例工作区 supervision_demo；"
     "启停与日志 supervision_set_paused（true=暂停 / false=启动，暂停后监听不再自动检查）/ supervision_journal（读监理日志）；"
     "存量基线 supervision_baseline（show / update 只减不增 / clear；旧问题不阻断、新增照常拦）；项目目录搬走用 supervision_relocate_project 重新定位；"
-    "可选（按需，别每次自动调）：需要把项目上下文整理给用户或别的 Agent 时调 supervision_brief（默认精简）；MCP resources（supervision://projects/<id>/brief、supervision://rulepacks、supervision://methodologies）与 prompt project-review 是拉取式的——不拉就不占上下文；"
+    "可选（按需，别每次自动调）：需要把项目上下文整理给用户或别的 Agent 时调 supervision_brief（默认精简）；用户说「我想做 X 但不太会」（如做个 RPG）时调 supervision_guidance 取「指导型方法论」（怎么做，不是检查规则）；MCP resources（supervision://projects/<id>/brief、supervision://rulepacks、supervision://methodologies）与 prompt project-review 是拉取式的——不拉就不占上下文；"
     "自动监理钩子 supervision_agent_hooks（status / install / uninstall）；"
     "白名单 supervision_allow_command（command 规则报「命令不在 commands.allow 白名单」时，把要放行的 bin + 参数前缀告诉用户、经同意后调用它）。"
     "典型配置链路：import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate。"
@@ -1156,6 +1169,21 @@ def call_tool(home, name, args):
                 return {"ok": False, "error": "需要 project 与 path（项目新目录）"}
             entry, changed = relocate_project(home, project, path.strip())
             return {"ok": True, "project": entry["id"], "path": entry["path"], "changed": changed}
+
+        if name == "supervision_guidance":
+            from . import methodology as meth
+
+            mid = args.get("id")
+            if mid:
+                return {"ok": True, **meth.read_guidance(home, str(mid), file=args.get("file"), full=bool(args.get("full")))}
+            rows = meth.search_guidance(home, args.get("query"))
+            return {
+                "ok": True,
+                "query": args.get("query") or "",
+                "count": len(rows),
+                "guidance": rows,
+                "hint": "取内容：supervision_guidance {id: \"...\"}（可加 file 只看某篇 / full 看全）",
+            }
 
         if name == "supervision_brief":
             from .service import build_brief

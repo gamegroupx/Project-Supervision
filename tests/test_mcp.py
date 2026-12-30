@@ -92,6 +92,7 @@ def test_mcp_protocol_and_tools(run_cli, home, tmp_path, examples_dir):
         "supervision_agent_hooks",
         "supervision_allow_command",
         "supervision_brief",
+        "supervision_guidance",
     ]
 
     def tool_payload(msg_id):

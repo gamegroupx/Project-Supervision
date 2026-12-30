@@ -351,6 +351,9 @@ def _validate_manifest(manifest):
     for i, r in enumerate(manifest.get("redlines") or [] if isinstance(manifest.get("redlines"), list) else []):
         if not isinstance(r, dict) or not isinstance(r.get("id"), str) or not REDLINE_ID_RE.match(r["id"]):
             errors.append(f"redlines[{i}].id: 必须形如 R1")
+    topics = manifest.get("topics")
+    if topics is not None and (not isinstance(topics, list) or not all(isinstance(x, str) for x in topics)):
+        errors.append("topics: 必须是字符串数组（给指导方法论按主题检索用，如 [\"rpg\", \"游戏设计\"]）")
     errors.extend(rp._scope_errors(manifest))
     return errors
 
@@ -477,6 +480,7 @@ def parse_methodology(source_dir, source_label=None, id_override=None, version_o
     description = (manifest or {}).get("description") or frontmatter.get("description") or ""
     llm_review = bool((manifest or {}).get("llm_review", False))
     sc = rp.manifest_scope(manifest or {})
+    topics = [str(x).strip() for x in ((manifest or {}).get("topics") or []) if isinstance(x, str) and x.strip()]
 
     return {
         "schema": "methodology/v0",
@@ -493,6 +497,7 @@ def parse_methodology(source_dir, source_label=None, id_override=None, version_o
         "rulepack_path": (manifest or {}).get("rulepack_path"),
         "scope": sc["scope"],
         "project": sc["project"],
+        "topics": topics,
     }
 
 
@@ -1106,10 +1111,16 @@ def import_methodology(src, home, id_override=None, version_override=None, with_
         rule_files = [rel for _d, _m, rel in pack_sources] + [rel for _p, rel in fragment_sources]
 
         if not installed_packs:
-            warnings.append(
-                "未生成任何规则包（未发现可执行程序、规则文件，也未传 --with-llm-review）：本方法论以审计清单形式保存；"
-                "挂载到项目后可手工补充规则包，或用 --with-llm-review 生成 LLM 审阅规则"
-            )
+            if not draft["gates"] and not draft["programs"] and draft["docs"]:
+                warnings.append(
+                    "未生成规则包（没有门禁 / 程序 / 规则文件）：已按「指导型方法论」保存——"
+                    "用 supervision guide <主题>（或 MCP supervision_guidance）按需取用"
+                )
+            else:
+                warnings.append(
+                    "未生成任何规则包（未发现可执行程序、规则文件，也未传 --with-llm-review）：本方法论以审计清单形式保存；"
+                    "挂载到项目后可手工补充规则包，或用 --with-llm-review 生成 LLM 审阅规则"
+                )
 
         # 3) store the template
         meta = dict(draft)
@@ -1157,6 +1168,7 @@ def import_methodology(src, home, id_override=None, version_override=None, with_
             "program_count": len(meta["programs"]),
             "rulepacks": installed_packs,
             "rule_file_count": len(rule_files),
+            "topics": meta.get("topics") or [],
             "scope": meta.get("scope", "generic"),
             "project": meta.get("project"),
             "hash": meta["hash"],
@@ -1183,6 +1195,7 @@ def list_methodologies(home):
         sc = rp.manifest_scope(data if isinstance(data, dict) else meta)
         meta["scope"] = sc["scope"]
         meta["project"] = sc["project"]
+        meta["topics"] = (data.get("topics") if isinstance(data, dict) else None) or meta.get("topics") or []
         out.append(meta)
     return out
 
@@ -1360,3 +1373,86 @@ def apply_methodology(home, mid, project_root):
         shutil.copyfile(checklist_src, checklist_dest)
         actions["checklist"] = {"path": str(checklist_dest), "status": "copied"}
     return actions
+
+
+# ---------------------------------------------------------------- 指导型方法论（按主题检索 / 按需取用，不自动注入）
+
+
+def guidance_index(home):
+    """方法论「指导」目录：把每套方法论当成可检索的指南（含门禁型方法论里的说明文档）。"""
+    out = []
+    for meta in list_methodologies(home):
+        mid = meta["id"]
+        try:
+            _m, data, _store = read_methodology_store(home, mid)
+        except ConfigError:
+            continue
+        docs = data.get("docs") or []
+        gates = len(data.get("gates") or [])
+        programs = len(data.get("programs") or [])
+        out.append(
+            {
+                "id": mid,
+                "name": data.get("name") or meta.get("name") or mid,
+                "description": data.get("description") or meta.get("description") or "",
+                "topics": data.get("topics") or meta.get("topics") or [],
+                "gates": gates,
+                "programs": programs,
+                "kind": "guidance" if not (gates or programs) else "gate",
+                "docs": [{"path": d.get("path"), "title": d.get("title") or ""} for d in docs if isinstance(d, dict)],
+            }
+        )
+    return out
+
+
+def search_guidance(home, query=None):
+    """按主题/名称/说明/文档标题搜方法论（空 query 返回全部目录）。"""
+    rows = guidance_index(home)
+    q = str(query or "").strip().lower()
+    if not q:
+        return rows
+    tokens = [t for t in q.replace("，", " ").replace(",", " ").split() if t]
+    matched = []
+    for r in rows:
+        hay = " ".join(
+            [r["id"], r["name"], r["description"], " ".join(r["topics"]), " ".join(d["title"] for d in r["docs"])]
+        ).lower()
+        if q in hay or any(tok in hay for tok in tokens):
+            matched.append(r)
+    return matched
+
+
+def read_guidance(home, mid, file=None, full=False, max_chars=6000):
+    """取一套方法论的指导正文（默认截断到 max_chars 字；可指定 file 只看某篇）。"""
+    _meta, data, store = read_methodology_store(home, mid)
+    src = store / "source"
+    docs = [d.get("path") for d in (data.get("docs") or []) if isinstance(d, dict) and d.get("path")]
+    if file:
+        if file not in docs:
+            raise ConfigError(f"这篇文档不在方法论 {mid} 里：{file}（可选：{', '.join(docs) or '（无）'}）")
+        targets = [file]
+    else:
+        targets = docs
+    parts, total, truncated = [], 0, False
+    for rel in targets:
+        try:
+            text = (src / rel).read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            continue
+        piece = f"===== {rel} =====\n{text}\n"
+        if not full and total + len(piece) > max_chars:
+            remain = max_chars - total
+            if remain > 80:
+                parts.append(piece[:remain] + "\n…（已截断；用 full 看全文，或用 file 只看某篇）")
+            truncated = True
+            break
+        parts.append(piece)
+        total += len(piece)
+    return {
+        "id": mid,
+        "name": data.get("name") or mid,
+        "topics": data.get("topics") or [],
+        "docs": docs,
+        "text": "\n".join(parts),
+        "truncated": truncated,
+    }
