@@ -23,7 +23,7 @@ from .config import (
     write_json_atomic,
 )
 from .engine import run_check
-from .state import check_log_changed, journal_append, note_check_logged
+from .state import check_log_changed, journal_append, load_baseline, note_check_logged
 
 STATUS_RANK = {"unknown": 0, "green": 1, "yellow": 2, "red": 3}
 
@@ -380,7 +380,7 @@ def perform_checks(home, entry, rulepacks_override=None, lane_filter=None, write
             lane_rows.append(
                 {"lane": o.lane, "status": rep.get("status"), "summary": rep.get("summary") or {}}
             )
-            for f in rep.get("findings") or []:
+            for f in (rep.get("findings") or []) + (rep.get("baselined") or []):
                 if f.get("status") == "fail" and not f.get("advisory"):
                     issues.add(issue_key(f))
         try:
@@ -470,3 +470,110 @@ def perform_check(home, entry, rulepacks_override=None, write_snapshot=True, pre
             except OSError:
                 pass
     return outcome
+
+
+# ---------------------------------------------------------------- 存量基线（只减不增）
+
+
+def baseline_info(home, key):
+    entry = find_project_entry(load_registry(home), key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    entries = load_baseline(home, entry["id"])
+    return {"project": entry["id"], "entries": entries, "count": sum(e["count"] for e in entries)}
+
+
+def _latest_lane_findings(home, entry):
+    """各通道最近一份报告里的失败 findings（含已在基线内的）。"""
+    from .state import discover_lanes, list_reports, read_json_lenient
+
+    pid = entry["id"]
+    out = []
+    for lane in discover_lanes(home, pid):
+        lane_arg = None if lane == "default" else lane
+        reports = list_reports(home, pid, lane=lane_arg)
+        if not reports:
+            continue
+        data = read_json_lenient(reports[-1])
+        if not isinstance(data, dict):
+            continue
+        out.extend(data.get("findings") or [])
+        out.extend(data.get("baselined") or [])
+    return out
+
+
+def update_baseline(home, key, force=False):
+    """用最近一次检查的结果重设基线。只减不增：已有基线时只允许收紧（缩小/去掉已修的）；扩大需 force。"""
+    from .state import baseline_from_findings, journal_append, load_baseline, save_baseline
+
+    entry = find_project_entry(load_registry(home), key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    pid = entry["id"]
+    old = load_baseline(home, pid)
+    findings = _latest_lane_findings(home, entry)
+    if not findings and not old:
+        raise ConfigError("还没有检查结果：先运行一次检查（supervision check 或 看板「检查一下」）再更新基线")
+    proposed = baseline_from_findings(findings)
+    old_map = {(e["rule_id"], e["file"]): e["count"] for e in old}
+    growth = []
+    for e in proposed:
+        k = (e["rule_id"], e["file"])
+        if e["count"] > old_map.get(k, 0):
+            growth.append(f"{e['rule_id']} @ {e['file'] or '(项目级)'}：{old_map.get(k, 0)} → {e['count']}")
+    if old and growth and not force:
+        raise ConfigError(
+            f"基线只减不增：新基线比现在多出/扩大了 {len(growth)} 项（{'；'.join(growth[:5])}）。"
+            "先把这些新问题修掉；确实要接受它们，用 force（CLI: --force）并写明理由。"
+        )
+    save_baseline(home, pid, proposed)
+    new_count = sum(e["count"] for e in proposed)
+    old_count = sum(e["count"] for e in old)
+    journal_append(
+        home, pid, "baseline",
+        f"更新存量基线：{new_count} 条（原 {old_count} 条）" + (f"，接受了 {len(growth)} 项新增" if growth and force else ""),
+    )
+    return {
+        "project": pid,
+        "entries": proposed,
+        "count": new_count,
+        "previous_count": old_count,
+        "forced": bool(force and growth),
+    }
+
+
+def clear_baseline(home, key):
+    from .state import journal_append, load_baseline, save_baseline
+
+    entry = find_project_entry(load_registry(home), key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    old = load_baseline(home, entry["id"])
+    save_baseline(home, entry["id"], [])
+    journal_append(home, entry["id"], "baseline", f"清空存量基线（原 {sum(e['count'] for e in old)} 条）")
+    return {"project": entry["id"], "count": 0, "previous_count": sum(e["count"] for e in old)}
+
+
+# ---------------------------------------------------------------- 目录重新定位
+
+
+def relocate_project(home, key, new_path):
+    """项目目录搬走后重新定位登记（只改登记里的 path，不动任何项目文件）。返回 (entry, changed)。"""
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    p = Path(new_path).expanduser()
+    if not p.is_dir():
+        raise ConfigError(f"新路径不存在或不是目录：{p}")
+    resolved = str(p.resolve())
+    if resolved == entry.get("path"):
+        return entry, False
+    for e in registry["projects"]:
+        if e.get("id") != entry["id"] and e.get("path") == resolved:
+            raise ConfigError(f"该目录已登记为另一个项目：{e['id']}（先 remove 那个，或换个目录）")
+    old = entry.get("path")
+    entry["path"] = resolved
+    save_registry(registry, home)
+    journal_append(home, entry["id"], "relocated", f"项目目录重新定位：{old} → {resolved}")
+    return entry, True

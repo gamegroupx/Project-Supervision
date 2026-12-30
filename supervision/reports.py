@@ -44,7 +44,7 @@ def render_markdown(report):
         f"| 生成时间 | {report['generated_at']} |",
         f"| 快照 | `{report['manifest_hash']}` |",
         f"| 规则包 | {', '.join(p['id'] + '@' + p['version'] for p in report.get('rulepacks', [])) or '（无）'} |",
-        f"| 汇总 | block {s['block']} · warn {s['warn']} · review {s['review']} · pass {s['pass']} · waived {s['waived']} · error {s['error']} |",
+        f"| 汇总 | block {s['block']} · warn {s['warn']} · review {s['review']} · pass {s['pass']} · waived {s['waived']} · 基线内 {s.get('baselined', 0)} · error {s['error']} |",
         "",
     ]
 

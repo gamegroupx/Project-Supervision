@@ -234,11 +234,11 @@ max_calls = 4            # 单次 check 的 LLM 调用预算（按批：每条�
 { "schema": "report/v0", "project": "my-game", "generated_at": "2026-12-28T21:30:00Z",
   "manifest_hash": "sha256:…", "status": "red|yellow|green",
   "rulepacks": [{ "id": "art.pixel-basics", "version": "1.0.0" }],
-  "summary": { "block": 1, "warn": 2, "review": 0, "pass": 18, "waived": 1, "error": 0 },
-  "findings": [ … ], "waived": [ … ], "skipped": [ { "rule_id": "…", "rulepack": "…", "reason": "…" } ] }
+  "summary": { "block": 1, "warn": 2, "review": 0, "pass": 18, "waived": 1, "baselined": 0, "error": 0 },
+  "findings": [ … ], "waived": [ … ], "baselined": [ … ], "skipped": [ { "rule_id": "…", "rulepack": "…", "reason": "…" } ] }
 ```
 
-- `summary.block/warn/review` = 未豁免、`status=fail` 的 Finding 按生效 severity 计数；`error` = `status=error` 计数；`waived` = 已豁免条数；`pass` = 未产生任何 fail/error 的规则数（`skipped` 不计入 pass）。
+- `summary.block/warn/review` = 未豁免且不在基线内、`status=fail` 的 Finding 按生效 severity 计数；`error` = `status=error` 计数；`waived` = 已豁免条数；`baselined` = 存量基线内条数（旧问题，不阻断、不计入 block/warn/review，见 §22.5）；`pass` = 未产生任何 fail/error 的规则数（`skipped` 不计入 pass）。
 - `skipped`（additive，始终存在）：未执行的规则及原因（未受信任的 script、LLM 未配置/未启用的项目 trust、超出 LLM 调用预算）。
 - Finding 可选字段 `advisory: true`（additive）：来自 `llm` 规则的建议性发现，永不 block。
 - `status`：未豁免 block > 0 → `red`；否则有 warn / review / error → `yellow`；否则 `green`。
@@ -532,3 +532,18 @@ max_calls = 4            # 单次 check 的 LLM 调用预算（按批：每条�
 - **项目级只属于那个项目**：`attach_rulepack` / `attach_methodology` / `add_project(rulepacks=...)` / `POST /api/v1/projects/<id>/{rulepacks,methodologies}` 对其它项目报错（错误含「项目级」并点名归属项目）；`resolve_project_packs(pack_ids, home, project_id=)` 在每次检查前兜底——手工改配置也跑不起来；`methodology apply` 到别的项目同样被拒。
 - **组合规则包继承**：引用项目级规则 → 组合包自动带上该项目的 `scope/project`（只能绑那个项目）；同时引用多个项目的项目级规则 → `PackError`。方法论生成的规则包（`author: methodology:<id>`）继承方法论归属。
 - 接口：`GET /api/v1/rulepacks` 每项、`GET /api/v1/rulepacks/<id>` 的 `pack`、`GET /api/v1/methodologies` 每项与详情都带 `scope` / `project`（规则包列表另带 `project_name`）。监理库按「通用级 / 项目级」分段 + 徽标；项目页「绑定检查内容」与登记页不列出其它项目的项目级内容；组合弹窗对项目级来源包标归属并提示组合包随之归该项目。
+
+### 22.5 存量基线（baseline：只减不增）
+
+- 数据：`~/.supervision/projects/<id>/baseline.json`（`{schema:"baseline/v0", entries:[{rule_id, file, count}]}`，按「规则 + 文件」计数）。
+- 匹配：`engine.run_check` 在豁免之后应用——失败（非 advisory）Finding 命中基线条目且未超出计数 → 移入 `report.baselined[]`（每条带 `baseline: true`），`summary.baselined` 计数；不计入 block / warn / review / status，也不触发阻断；超出基线的（新增）照常报并拦截。
+- 更新：`service.update_baseline(home, key, force=False)` 用各通道最近一份报告的失败 findings（含已基线内的）重建基线。**只减不增**：已有基线时，新条目比旧的多或计数扩大且 `force=False` → `ConfigError`（列出新增/扩大项）；修好的条目自然消失（收紧）；`force=True` 才能接受新增。
+- 入口：CLI `supervision baseline show|update [--force]|clear [--project P]`；MCP `supervision_baseline {project, action, force?}`。
+- 统计：`stats.json` 的 issues 集合仍含基线内条目（已发现的问题不会因为进基线而被算成「已解决」）；「当前问题」不计基线内。
+- 界面：项目详情统计条显示「N 条基线内（存量）」，问题列表底部提示「另有 N 条在存量基线内」；日志写入 `journal`（kind `baseline`）。
+
+### 22.6 项目重定位（relocate）
+
+- `service.relocate_project(home, key, new_path)`：把登记的 path 改成新目录（只改 `projects.json`，不动项目文件）；新路径必须存在、且不能是别的已登记项目的目录；写 journal（kind `relocated`）。
+- 入口：CLI `supervision relocate <project> <new_path>`；MCP `supervision_relocate_project {project, path}`。
+- watcher 的 `_sync_projects` 发现项目 path 变化 → 换 root、清旧缓存并重做初始检查；`doctor` 对「项目目录不存在」的修复建议给出 relocate，并提示无对应登记的状态目录（孤儿）。

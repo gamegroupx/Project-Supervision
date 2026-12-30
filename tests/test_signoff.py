@@ -53,7 +53,7 @@ def test_review_finding_signed_flow_and_gate_policy(run_cli, home, tmp_path):
     report = json.loads(out)
     assert code == 0
     assert report["status"] == "yellow"
-    assert set(report["summary"].keys()) == {"block", "warn", "review", "pass", "waived", "error"}
+    assert set(report["summary"].keys()) == {"block", "warn", "review", "pass", "waived", "baselined", "error"}
     assert report["summary"]["review"] == 1
     finding = report["findings"][0]
     assert finding["severity"] == "review" and "signed" not in finding

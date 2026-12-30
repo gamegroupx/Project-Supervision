@@ -125,7 +125,7 @@ class ProjectWatcher:
         if not self.root.is_dir():
             # 目录被删 / 被移走：不要拿空目录当项目去检查（会得出误导结果）。跳过并提示恢复方式。
             self._log(
-                f"{reason}跳过：项目目录不存在（{self.root}）——把目录移回原位，或 supervision remove {self.id} 后重新 add"
+                f"{reason}跳过：项目目录不存在（{self.root}）——把目录移回原位，或 supervision relocate {self.id} <新路径>，或 supervision remove {self.id} 后重新 add"
             )
             return None
         from .state import clear_checking, set_checking
@@ -211,7 +211,7 @@ class ProjectWatcher:
                     auto=True,
                 )
                 note_check_logged(self.home, self.id, o.lane, rep)
-            for f in rep.get("findings") or []:
+            for f in (rep.get("findings") or []) + (rep.get("baselined") or []):
                 if f.get("status") == "fail" and not f.get("advisory"):
                     issues.add(issue_key(f))
         clear_checking(self.home, self.id)
@@ -376,7 +376,15 @@ class WatcherService:
             if w is None:
                 self.add_entry(e)
             else:
+                prev_path = w.entry.get("path")
                 w.entry = dict(e)
+                if e.get("path") and e.get("path") != prev_path:
+                    # 项目被 relocate 到新目录：换 root 并清掉旧目录的缓存，重新做初始检查
+                    w.root = Path(e["path"])
+                    w.caches = {}
+                    w.quick_sig = None
+                    w.pending_sig = None
+                    w.initial_done = False
         # 只移除「上一次在 registry 里、现在没了」的项目（被删除的登记）；手动 add_entry 的不管
         if self._synced_ids is not None:
             for pid in list(self.watchers):

@@ -199,6 +199,11 @@ section > label { margin-bottom:10px; }
 .report-scroll { max-height:460px; overflow:auto; border:1px solid var(--line); border-radius:var(--r-lg); padding:6px 16px; margin-top:12px; background:var(--surface); }
 
 /* ---------- 监理库：层级关系图 ---------- */
+.trend-bars { display:flex; align-items:flex-end; gap:4px; height:56px; padding:4px 2px 0; margin:4px 0 10px; border-bottom:1px solid var(--line); }
+.t-bar { display:inline-block; width:14px; border-radius:3px 3px 0 0; background:#c9d2e3; flex:none; }
+.t-bar.green { background:#8fd3ad; }
+.t-bar.yellow { background:#f0c36a; }
+.t-bar.red { background:#ef8f8f; }
 .lib-lead { font-size:14.5px; color:var(--ink-2); margin:0 0 10px; }
 .scope-tabs { display:inline-flex; background:#eceff4; border-radius:10px; padding:3px; gap:2px; margin:2px 0 8px; }
 .scope-tab { border:none; background:transparent; color:var(--muted); font-size:13.5px; font-weight:550; padding:6px 15px; border-radius:8px; box-shadow:none; }
@@ -389,6 +394,7 @@ section .card { padding:14px 16px; margin-bottom:10px; border-radius:var(--r-lg)
 
 NAV = (
     '<nav><a href="/" class="{home}">看板</a><a href="/rulepacks" class="{packs}">监理库</a>'
+    '<a href="/insights" class="{insights}">洞察</a>'
     '<a href="/settings" class="{settings}">设置</a></nav>'
 )
 
@@ -576,6 +582,7 @@ def _header(active):
         + NAV.format(
             home='class="active"' if active == "home" else "",
             packs='class="active"' if active == "packs" else "",
+            insights='class="active"' if active == "insights" else "",
             settings='class="active"' if active == "settings" else "",
         )
         + '<a class="mcp-chip" id="mcp-chip" href="/settings#sec-mcp">AI 助手对话：…</a></header>'
@@ -1034,6 +1041,13 @@ PROJECT_HTML = (
       <details class="tech" id="gate-raw" hidden><summary>技术细节（给 AI / 技术支持看）</summary><pre id="gate-raw-pre"></pre></details>
     </section>
 
+    <section id="trend-sec">
+      <h2>趋势与规则排行</h2>
+      <p class="sec-desc">最近检查的走向（每条柱 = 一次检查；颜色看有没有拦截 / 提醒）与历次报告里最常出现的规则——命中越多的越值得先修。</p>
+      <div id="trend-bars" class="trend-bars"></div>
+      <div id="top-rules" class="meta"></div>
+    </section>
+
     <section id="live-sec">
       <div class="row" style="align-items:center">
         <h2 style="margin:0">自动监理 · 控制台</h2>
@@ -1454,7 +1468,7 @@ async function load() {
     <span class="stat yellow"><b>${s.warn}</b>条提醒</span>
     <span class="stat blue"><b>${s.review}</b>条待确认</span>
     <span class="stat green"><b>${s.pass}</b>条规则通过</span>
-    <span class="stat gray"><b>${s.waived}</b>条已豁免</span>${s.error ? `<span class="stat gray"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
+    <span class="stat gray"><b>${s.waived}</b>条已豁免</span>${s.baselined ? `<span class="stat gray"><b>${s.baselined}</b>条基线内（存量）</span>` : ""}${s.error ? `<span class="stat gray"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
   const lg = (p.stats && p.stats.last_gate) || null;
   document.getElementById("gate-last").innerHTML = lg
     ? `上次验收：<span class="pill ${lg.ok ? "green" : "red"}">${lg.ok ? "通过" : "未通过"}</span> · ${esc(fmtTime(lg.at))}`
@@ -1467,9 +1481,10 @@ async function load() {
   } else if (!s) {
     document.getElementById("findings").innerHTML = `<div class="hint info" style="margin:0">还没检查过：保持看板运行会自动检查；也可点右上角「检查一下」。</div>`;
   } else if (!findings.length) {
-    document.getElementById("findings").innerHTML = `<div class="hint ok" style="margin:0">这次检查没有发现问题。</div>`;
+    document.getElementById("findings").innerHTML = `<div class="hint ok" style="margin:0">这次检查没有发现问题。${s && s.baselined ? `（另有 ${s.baselined} 条在存量基线内，不阻断）` : ""}</div>`;
   } else {
-    document.getElementById("findings").innerHTML = findings.map(findingCard).join("");
+    const blNote = s && s.baselined ? `<div class="meta" style="margin-top:8px">另有 ${s.baselined} 条在<b>存量基线</b>内（旧问题，不阻断、不计入当前问题；修掉后可用 supervision baseline update 收紧基线）。</div>` : "";
+    document.getElementById("findings").innerHTML = findings.map(findingCard).join("") + blNote;
   }
   document.querySelectorAll(".f-waive").forEach(b => b.onclick = () => openWaive(b.dataset.rule, b.dataset.file));
   document.querySelectorAll(".f-confirm").forEach(b => b.onclick = () => openSign(b.dataset.rule, b.dataset.file));
@@ -1485,7 +1500,31 @@ async function load() {
   await loadJournal(1);
   await loadHistory();
   loadChecks();
+  loadTrend();
   refreshLive();
+}
+
+async function loadTrend() {
+  const bars = document.getElementById("trend-bars"), tr = document.getElementById("top-rules");
+  if (!bars) return;
+  try {
+    const data = await api("GET", "/api/v1/insights");
+    const p = ((data && data.projects) || []).find(x => x.id === PID);
+    if (!p) { bars.innerHTML = `<span class="meta">还没有趋势数据</span>`; tr.textContent = ""; return; }
+    const hist = (p.history || []).slice(-40);
+    bars.innerHTML = hist.length ? hist.map(h => {
+      const bad = (h.block || 0) + (h.warn || 0) + (h.review || 0) + (h.error || 0);
+      const height = Math.max(6, Math.min(50, 8 + bad * 6));
+      const cls = h.block ? "red" : bad ? "yellow" : "green";
+      return `<span class="t-bar ${cls}" style="height:${height}px" title="${esc(fmtTime(h.generated_at))} · 拦截 ${h.block || 0} · 提醒 ${h.warn || 0} · 待确认 ${h.review || 0} · 豁免 ${h.waived || 0}"></span>`;
+    }).join("") : `<span class="meta">还没有检查记录</span>`;
+    const rules = p.top_rules || [];
+    tr.innerHTML = rules.length
+      ? "历次报告里最常命中的规则：" + rules.map(r => `<span class="tag-chip" style="margin:2px 4px 0 0">${esc(r.rule_id)} × ${r.count}</span>`).join(" ")
+      : "还没有命中记录";
+  } catch (e) {
+    bars.innerHTML = `<span class="meta">趋势加载失败</span>`;
+  }
 }
 
 function openWaive(rule, file) {
@@ -2622,7 +2661,7 @@ INSIGHTS_HTML = (
 </head>
 <body>
 """
-    + _header("")
+    + _header("insights")
     + """
 <main>
   <div class="page-head"><div><a class="meta" href="/settings">← 返回设置</a><h1 class="page-title">跨项目统计</h1><p class="page-sub">所有项目的检查历史、高频问题、到期提醒与 AI 用量。</p></div></div>

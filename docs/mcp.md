@@ -57,7 +57,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 6. 多通道（default + 方法论模板）项目按 `lane` 逐通道出报告，报告带 `lane` 字段。
 7. 纯对话即可完成平台全部操作——用户只需说目标，不必自己点页面或敲命令：项目 `supervision_add_project` / `supervision_remove_project`；规则包 `supervision_rulepack_list` / `supervision_import_rulepack` / `supervision_rulepack_create` / `supervision_rulepack_export` / `supervision_rulepack_remove`；方法论 `supervision_methodology_list` / `supervision_import_methodology` / `supervision_methodology_apply` / `supervision_methodology_remove`；组合规则包（规则复用 + 调严，原「策略」并入这里）`supervision_compose_rulepack`；绑定 `supervision_attach`（rulepacks / methodologies）；检查与报告 `supervision_check` / `supervision_report`；出口 `supervision_gate`；豁免 `supervision_waive`、签核 `supervision_signoff`（两者需用户明确确认后才调用）；全局配置 `supervision_config`；洞察 `supervision_insights`；诊断 `supervision_doctor`；示例 `supervision_demo`；启停与日志 `supervision_set_paused`（true=暂停 / false=启动，暂停后监听不再自动检查）/ `supervision_journal`（读监理日志）。典型配置链路：`import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate`。
 
-## 3. 工具一览（27 个，覆盖平台全部功能）
+## 3. 工具一览（29 个，覆盖平台全部功能）
 
 | 工具 | 参数 | 返回（JSON 文本） |
 | --- | --- | --- |
@@ -73,6 +73,8 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 | `supervision_attach` | `project`、`rulepacks?`、`methodologies?`、`remove_rulepacks?`、`remove_methodologies?` | 绑定 / 解绑规则包，或挂上 / 卸下方法论模板（配置即加载：模板成为独立通道 + 接入程序）→ 当前 `rulepacks / methodologies`。**项目级（只属于某个项目）的规则包 / 方法论不能绑到别的项目**（返回 ok:false，报「项目级」） |
 | `supervision_gate` | `project`、`stage?`（pack/release/export，默认 pack）、`lane?`、`require_review?` | 出口门禁（只校验不写戳）：`ok / reasons / lanes`；是否可出包/可发布以此为准 |
 | `supervision_waive` | `project`、`rule`、`glob`、`reason`、`expires`、`owner?` | 登记限时豁免（需用户明确同意）；参数非法返回 `ok:false` |
+| `supervision_baseline` | `project`、`action?`（show / update / clear，默认 show）、`force?` | 存量基线（只减不增）：`update` 用最近一次检查结果重设基线——已有基线时只允许收紧（缩小 / 去掉已修的），要扩大或初次新建传 `force:true`（先向用户说明）；基线内旧问题不阻断、不计入当前问题，新增照常拦截 → `count / entries / previous_count / forced` |
+| `supervision_relocate_project` | `project`（id 或旧路径）、`path`（新目录） | 项目目录搬走 / 改名后重新定位登记（只改登记的 path，不动项目文件）→ `project / path / changed` |
 | `supervision_signoff` | `project`、`rule`、`reason`、`glob?`、`owner?`、`expires?` | 人工签核 review 项（不得代签）；返回 `signoff / status / days` |
 | `supervision_remove_project` | `project` | 移除项目登记（只删平台登记与状态，不动项目文件）→ `removed / removed_state` |
 | `supervision_doctor` | `project?`、`fix?` | 环境 / 项目诊断（逐项 ✓/!/✗ + 修复命令，含检查程序需要的运行环境 node/ruby/python3…）；传 `fix: true` 尝试一键安装缺失的运行环境（用系统包管理器，如 macOS Homebrew——需用户同意后调用）→ `env_fix.results[]` |

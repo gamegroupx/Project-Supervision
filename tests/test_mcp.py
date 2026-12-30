@@ -74,6 +74,8 @@ def test_mcp_protocol_and_tools(run_cli, home, tmp_path, examples_dir):
         "supervision_attach",
         "supervision_gate",
         "supervision_waive",
+        "supervision_baseline",
+        "supervision_relocate_project",
         "supervision_signoff",
         "supervision_remove_project",
         "supervision_doctor",

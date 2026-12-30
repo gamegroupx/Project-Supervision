@@ -1,6 +1,6 @@
 """MCP server over stdio (newline-delimited JSON-RPC 2.0).
 
-27 tools — every platform capability is reachable from pure conversation:
+29 tools — every platform capability is reachable from pure conversation:
 status/check/report · add/remove project · rulepack list/import/create/export/remove · compose_rulepack ·
 methodology list/import/apply/remove · attach · gate ·
 waive/signoff · config · insights · doctor · demo · set_paused · journal · agent_hooks · allow_command.
@@ -176,6 +176,31 @@ TOOL_DEFS = [
                 "owner": {"type": "string"},
             },
             "required": ["project", "rule", "glob", "reason", "expires"],
+        },
+    },
+    {
+        "name": "supervision_baseline",
+        "description": "存量基线（只减不增）：把当前已有的问题记成「基线内旧问题」——不阻断、不计入当前问题；之后新增的问题照常拦截。action=show 查看 / update 用最近一次检查结果更新基线（只允许收紧缩小；要扩大或初次建立需 force=true，并先向用户说明）/ clear 清空。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "action": {"type": "string", "enum": ["show", "update", "clear"], "description": "默认 show"},
+                "force": {"type": "boolean", "description": "action=update 时：接受比现有基线更多/更大的问题（需向用户说明理由）"},
+            },
+            "required": ["project"],
+        },
+    },
+    {
+        "name": "supervision_relocate_project",
+        "description": "项目目录搬走 / 改名后重新定位登记：把登记的 path 改成新目录（只改登记，不动任何项目文件）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或旧路径"},
+                "path": {"type": "string", "description": "新目录路径"},
+            },
+            "required": ["project", "path"],
         },
     },
     {
@@ -393,6 +418,7 @@ MCP_INSTRUCTIONS = (
     "豁免 supervision_waive、签核 supervision_signoff（两者需用户明确确认后才调用）；"
     "全局配置 supervision_config；跨项目洞察 supervision_insights；诊断 supervision_doctor（缺运行环境会列出缺什么；经用户同意后传 fix:true 一键安装）；示例工作区 supervision_demo；"
     "启停与日志 supervision_set_paused（true=暂停 / false=启动，暂停后监听不再自动检查）/ supervision_journal（读监理日志）；"
+    "存量基线 supervision_baseline（show / update 只减不增 / clear；旧问题不阻断、新增照常拦）；项目目录搬走用 supervision_relocate_project 重新定位；"
     "自动监理钩子 supervision_agent_hooks（status / install / uninstall）；"
     "白名单 supervision_allow_command（command 规则报「命令不在 commands.allow 白名单」时，把要放行的 bin + 参数前缀告诉用户、经同意后调用它）。"
     "典型配置链路：import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate。"
@@ -1089,6 +1115,34 @@ def call_tool(home, name, args):
                 scope=scope,
             )
             return res
+
+        if name == "supervision_baseline":
+            from .service import baseline_info, clear_baseline, update_baseline
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, project)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            action = args.get("action") or "show"
+            if action == "show":
+                return {"ok": True, **baseline_info(home, entry["id"])}
+            if action == "update":
+                return {"ok": True, **update_baseline(home, entry["id"], force=bool(args.get("force")))}
+            if action == "clear":
+                return {"ok": True, **clear_baseline(home, entry["id"])}
+            return {"ok": False, "error": "action 必须是 show / update / clear"}
+
+        if name == "supervision_relocate_project":
+            from .service import relocate_project
+
+            project = args.get("project")
+            path = args.get("path")
+            if not project or not isinstance(path, str) or not path.strip():
+                return {"ok": False, "error": "需要 project 与 path（项目新目录）"}
+            entry, changed = relocate_project(home, project, path.strip())
+            return {"ok": True, "project": entry["id"], "path": entry["path"], "changed": changed}
 
         if name == "supervision_allow_command":
             from .service import allow_project_command

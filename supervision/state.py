@@ -595,6 +595,50 @@ def check_log_changed(home, project_id, lane, report):
     return prev != check_log_signature(report)
 
 
+# ---------------------------------------------------------------- 存量基线（baseline：旧问题允许存在、只减不增）
+
+
+def baseline_file(home, project_id):
+    return project_state_dir(home, project_id) / "baseline.json"
+
+
+def load_baseline(home, project_id):
+    """[{rule_id, file, count}] —— 基线内允许存在的旧问题（按 规则 + 文件 计数）。"""
+    data = read_json_lenient(baseline_file(home, project_id))
+    raw = data.get("entries") if isinstance(data, dict) else None
+    out = []
+    for e in raw or []:
+        if not isinstance(e, dict):
+            continue
+        try:
+            n = int(e.get("count") or 0)
+        except (TypeError, ValueError):
+            n = 0
+        if n > 0:
+            out.append({"rule_id": str(e.get("rule_id") or ""), "file": e.get("file") or "", "count": n})
+    return out
+
+
+def save_baseline(home, project_id, entries):
+    data = {"schema": "baseline/v0", "updated_at": now_iso(), "entries": entries}
+    try:
+        write_json_atomic(baseline_file(home, project_id), data)
+    except OSError:
+        pass
+    return data
+
+
+def baseline_from_findings(findings):
+    """把失败 findings 聚合为基线条目 [{rule_id, file, count}]（排除 advisory）。"""
+    counts = {}
+    for f in findings or []:
+        if not isinstance(f, dict) or f.get("status") != "fail" or f.get("advisory"):
+            continue
+        key = (str(f.get("rule_id") or ""), str(f.get("file") or ""))
+        counts[key] = counts.get(key, 0) + 1
+    return [{"rule_id": r, "file": fl, "count": n} for (r, fl), n in sorted(counts.items())]
+
+
 # ---------------------------------------------------------------- per-project stats (checks / issues / gates)
 
 

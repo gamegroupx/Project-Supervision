@@ -52,6 +52,7 @@ projects/<id>/              # 单个项目的平台状态：
   reports/                  # 历史报告（json + md，按数量裁剪）
   journal.jsonl             # 监理日志（事件流，分页读）
   stats.json                # 漏斗统计（检查次数 / 发现问题 / 已解决 / 验收）
+  baseline.json             # 存量基线（旧问题允许存在、只减不增；基线内的不计入当前问题）
   checklog.json             # 自动检查日志去重状态（与上次记录的结果比较）
   autocheck.json            # 上次检查时的文件签名（判断「改过但没查」）
   checking.json             # 「正在检查」标记（>180s 视为陈旧）

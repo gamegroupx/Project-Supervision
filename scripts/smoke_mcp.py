@@ -88,6 +88,8 @@ def main():
             "supervision_attach",
             "supervision_gate",
             "supervision_waive",
+            "supervision_baseline",
+            "supervision_relocate_project",
             "supervision_signoff",
             "supervision_remove_project",
             "supervision_doctor",
@@ -104,7 +106,7 @@ def main():
             "supervision_agent_hooks",
             "supervision_allow_command",
         ]
-        check("tools/list → 27 tools", names == expected, names)
+        check("tools/list → 29 tools", names == expected, names)
 
         send(
             {

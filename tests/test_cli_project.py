@@ -139,7 +139,7 @@ def test_two_example_projects_are_isolated(run_cli, home, tmp_path, examples_dir
     good_report = json.loads(out)
     assert code == 0
     assert good_report["status"] == "green"
-    assert good_report["summary"] == {"block": 0, "warn": 0, "review": 0, "pass": 8, "waived": 0, "error": 0}
+    assert good_report["summary"] == {"block": 0, "warn": 0, "review": 0, "pass": 8, "waived": 0, "baselined": 0, "error": 0}
 
     # state/report 按项目隔离
     bad_state = home / "projects" / "pixel-quest" / "state.json"

@@ -5,8 +5,8 @@ import pytest
 
 from supervision.cli import main
 
-REPORT_KEYS = {"schema", "project", "lane", "generated_at", "manifest_hash", "status", "rulepacks", "summary", "findings", "waived", "skipped"}
-SUMMARY_KEYS = {"block", "warn", "review", "pass", "waived", "error"}
+REPORT_KEYS = {"schema", "project", "lane", "generated_at", "manifest_hash", "status", "rulepacks", "summary", "findings", "waived", "baselined", "skipped"}
+SUMMARY_KEYS = {"block", "warn", "review", "pass", "waived", "baselined", "error"}
 FINDING_KEYS = {"rule_id", "rulepack", "severity", "status", "target", "file", "line", "message", "fix"}
 
 FUTURE = (datetime.date.today() + datetime.timedelta(days=30)).isoformat()

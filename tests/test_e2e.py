@@ -38,7 +38,7 @@ def test_examples_closed_loop_bad_to_fixed(run_cli, home, tmp_path, examples_dir
     assert code == 1
     report = json.loads(out)
     assert report["status"] == "red"
-    assert report["summary"] == {"block": 3, "warn": 3, "review": 0, "pass": 2, "waived": 0, "error": 0}
+    assert report["summary"] == {"block": 3, "warn": 3, "review": 0, "pass": 2, "waived": 0, "baselined": 0, "error": 0}
     blocks = [f for f in report["findings"] if f["severity"] == "block"]
     assert {f["rule_id"] for f in blocks} == {
         "art.naming.snake_case",
@@ -83,7 +83,7 @@ def test_examples_closed_loop_bad_to_fixed(run_cli, home, tmp_path, examples_dir
     assert code == 0
     fixed = json.loads(out)
     assert fixed["status"] == "green"
-    assert fixed["summary"] == {"block": 0, "warn": 0, "review": 0, "pass": 8, "waived": 0, "error": 0}
+    assert fixed["summary"] == {"block": 0, "warn": 0, "review": 0, "pass": 8, "waived": 0, "baselined": 0, "error": 0}
 
     # 6) gate passes and writes the stamp
     code, out, _ = run_cli("gate", "--project", str(game), "--stage", "pack")

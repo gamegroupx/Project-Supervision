@@ -77,6 +77,18 @@ def diagnose_global(home):
             items.append(
                 _item("warn", f"运行环境缺 {m['tool']}（{who} 需要）—— 用到它的检查程序会跑不起来", fix)
             )
+    known_ids = {e.get("id") for e in load_registry(home).get("projects", [])}
+    state_root = Path(home) / "projects"
+    if state_root.is_dir():
+        orphans = sorted(d.name for d in state_root.iterdir() if d.is_dir() and d.name not in known_ids)
+        if orphans:
+            items.append(
+                _item(
+                    "warn",
+                    f"有 {len(orphans)} 个状态目录没有对应的登记项目：{', '.join(orphans)}",
+                    f"确认不再需要后可删除这些目录：{state_root}/<id>（supervision remove <id> 只清有登记的项目）",
+                )
+            )
     return {"items": items, "ok": not any(i["level"] == "error" for i in items)}
 
 
@@ -85,7 +97,13 @@ def diagnose_project(home, entry):
     root = Path(entry["path"])
     items = []
     if not root.is_dir():
-        items.append(_item("error", f"项目目录不存在：{root}", f"supervision remove {pid} 后重新 add"))
+        items.append(
+            _item(
+                "error",
+                f"项目目录不存在：{root}",
+                f"目录被移走 → supervision relocate {pid} <新路径>；目录已删 → supervision remove {pid} 后重新 add",
+            )
+        )
         return {"project": pid, "path": str(root), "items": items, "ok": False}
 
     cfg_path = root / ".supervision" / "project.json"

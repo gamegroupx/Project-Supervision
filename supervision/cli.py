@@ -419,6 +419,59 @@ def cmd_waive(args):
     return 0
 
 
+def cmd_baseline(args):
+    from .service import baseline_info, clear_baseline, update_baseline
+
+    sub = getattr(args, "baseline_command", None)
+    entry, home, _registry = _resolve_project(getattr(args, "project", None))
+    if sub == "update":
+        res = update_baseline(home, entry["id"], force=bool(getattr(args, "force", False)))
+        if getattr(args, "json", False):
+            _emit_json({"ok": True, **res})
+            return 0
+        _out(
+            f"存量基线已更新：{res['count']} 条（原 {res['previous_count']} 条）"
+            + ("——已接受新增项（force）" if res["forced"] else "")
+        )
+        _out("基线内的旧问题不再阻断、也不计入当前问题；新增的问题照常拦截。")
+        return 0
+    if sub == "clear":
+        res = clear_baseline(home, entry["id"])
+        if getattr(args, "json", False):
+            _emit_json({"ok": True, **res})
+            return 0
+        _out(f"已清空存量基线（原 {res['previous_count']} 条），所有问题恢复拦截")
+        return 0
+    if sub == "show":
+        info = baseline_info(home, entry["id"])
+        if getattr(args, "json", False):
+            _emit_json({"ok": True, **info})
+            return 0
+        if not info["entries"]:
+            _out(f"项目 {info['project']} 没有存量基线（基线用来「接受旧问题、只拦新增」）")
+            return 0
+        _out(f"存量基线（{info['project']}）：{info['count']} 条（只减不增）")
+        for e in info["entries"]:
+            _out(f"  - {e['rule_id']} @ {e['file'] or '(项目级)'} × {e['count']}")
+        return 0
+    raise ConfigError("用法：supervision baseline show|update|clear [--project P]")
+
+
+def cmd_relocate(args):
+    from .service import relocate_project
+
+    home = get_home()
+    entry, changed = relocate_project(home, args.project, args.path)
+    if args.json:
+        _emit_json({"ok": True, "project": entry["id"], "path": entry["path"], "changed": changed})
+        return 0
+    if changed:
+        _out(f"项目 {entry['id']} 已重新定位到：{entry['path']}（下次检查/盯盘按新目录生效）")
+    else:
+        _out(f"项目 {entry['id']} 已经在这个目录：{entry['path']}（未改动）")
+    return 0
+
+
 def cmd_waivers(args):
     entry, home, _registry = _resolve_project(args.project)
     root = _project_root(entry)
@@ -1781,6 +1834,26 @@ def build_parser():
     p_waive.add_argument("--project", help="项目 id 或路径（默认当前目录）")
     p_waive.add_argument("--json", action="store_true")
     p_waive.set_defaults(func=cmd_waive)
+
+    p_bl = sub.add_parser("baseline", help="存量基线（只减不增）：基线内的旧问题不阻断，新增的照常拦截")
+    bl_sub = p_bl.add_subparsers(dest="baseline_command")
+    for _name, _h in (
+        ("show", "查看存量基线"),
+        ("update", "用最近一次检查结果更新基线（只允许收紧；扩大/新建需 --force）"),
+        ("clear", "清空基线（所有问题恢复拦截）"),
+    ):
+        _p = bl_sub.add_parser(_name, help=_h)
+        _p.add_argument("--project", help="项目 id 或路径（默认当前目录）")
+        if _name == "update":
+            _p.add_argument("--force", action="store_true", help="接受比现有基线更多/更大的问题（需向用户说明理由）")
+        _p.add_argument("--json", action="store_true")
+        _p.set_defaults(func=cmd_baseline)
+
+    p_rl = sub.add_parser("relocate", help="项目目录搬走后重新定位登记（只改登记路径，不动项目文件）")
+    p_rl.add_argument("project", help="项目 id 或旧路径")
+    p_rl.add_argument("path", help="新目录路径")
+    p_rl.add_argument("--json", action="store_true")
+    p_rl.set_defaults(func=cmd_relocate)
 
     p_waivers = sub.add_parser("waivers", help="豁免台账（含过期提醒）")
     p_waivers.add_argument("--project", help="项目 id 或路径（默认当前目录）")

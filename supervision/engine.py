@@ -17,6 +17,7 @@ from .globs import glob_match, match_any
 from .reports import render_markdown
 from .snapshot import build_snapshot, build_snapshot_with_cache, entries_to_hashes
 from .state import (
+    load_baseline,
     load_signoffs,
     load_waivers,
     new_report_paths,
@@ -496,6 +497,26 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
         else:
             kept.append(f)
 
+    # 存量基线（只减不增）：基线内的旧问题收进 baselined 列表——不计入拦截/提醒、不污染当前问题；新增的照常报
+    baselined = []
+    baseline_entries = load_baseline(home, project_id)
+    if baseline_entries:
+        allowed = {}
+        for e in baseline_entries:
+            k = (e["rule_id"], e["file"])
+            allowed[k] = allowed.get(k, 0) + e["count"]
+        remain = []
+        for f in kept:
+            k = (str(f.get("rule_id") or ""), str(f.get("file") or ""))
+            if f.get("status") == "fail" and not f.get("advisory") and allowed.get(k, 0) > 0:
+                allowed[k] -= 1
+                bf = dict(f)
+                bf["baseline"] = True
+                baselined.append(bf)
+            else:
+                remain.append(f)
+        kept = remain
+
     block = sum(1 for f in kept if f["status"] == "fail" and f["severity"] == "block")
     warn = sum(1 for f in kept if f["status"] == "fail" and f["severity"] == "warn")
     review = sum(1 for f in kept if f["status"] == "fail" and f["severity"] == "review")
@@ -534,10 +555,12 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
             "review": review,
             "pass": passes,
             "waived": len(waived),
+            "baselined": len(baselined),
             "error": error,
         },
         "findings": kept,
         "waived": waived,
+        "baselined": baselined,
         "skipped": skipped,
     }
 
