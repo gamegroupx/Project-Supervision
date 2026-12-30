@@ -697,7 +697,10 @@ def cmd_serve(args):
             notify_enabled=not getattr(args, "no_notify", False),
         )
     except OSError as e:
-        raise ConfigError(f"无法监听 {host}:{port}（{e}）") from None
+        raise ConfigError(
+            f"无法监听 {host}:{port}（{e}）——若看板已在运行，直接打开 http://{host}:{port}/ 即可；"
+            f"否则换一个端口：--port <其它端口>"
+        ) from None
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
     try:

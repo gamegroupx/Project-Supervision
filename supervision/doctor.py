@@ -115,8 +115,8 @@ def diagnose_project(home, entry):
             _item(
                 "error",
                 f"无法加载监理通道：{e}",
-                f"挂规则包（project.json rulepacks / add --rulepacks）、挂策略（supervision use <策略> --project {pid}）"
-                f"或绑定方法论模板（supervision methodology use <模板> --project {pid}）",
+                f"挂规则包（project.json rulepacks / add --rulepacks）或绑定方法论模板"
+                f"（supervision methodology use <模板> --project {pid}）",
             )
         )
         return {"project": pid, "path": str(root), "items": items, "ok": False}

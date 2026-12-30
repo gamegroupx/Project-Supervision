@@ -856,7 +856,7 @@ REGISTER_HTML = (
 
   <section>
     <h2>2 · 选要一起用的检查（可以跳过，登记后也能绑）</h2>
-    <div class="tab-explain"><b>规则包 = 一份检查清单；方法论 = 别人的整套做法（自带的检查程序会自动接入）</b>策略登记后在项目页里绑。<strong>不知道选什么就先留空。</strong></div>
+    <div class="tab-explain"><b>规则包 = 一份检查清单；方法论 = 别人的整套做法（自带的检查程序会自动接入）</b>选好的内容登记后在项目页里绑。<strong>不知道选什么就先留空。</strong></div>
     <div id="pick-list" class="pick-list"><span class="meta">加载中…</span></div>
   </section>
 
@@ -1029,6 +1029,7 @@ PROJECT_HTML = (
         <button class="primary big" id="btn-gate">做一次验收</button>
         <span class="meta" style="margin:0">「检查一下」= 把项目跑一遍看有什么问题；「发布前验收」= 交出去前确认能不能交付。</span>
       </div>
+      <div id="gate-last" class="meta" style="margin:0"></div>
       <div id="gate-result"></div>
       <details class="tech" id="gate-raw" hidden><summary>技术细节（给 AI / 技术支持看）</summary><pre id="gate-raw-pre"></pre></details>
     </section>
@@ -1054,7 +1055,7 @@ PROJECT_HTML = (
         <h2 style="margin:0">这个项目在查什么</h2>
         <button class="primary" id="btn-bind" style="margin-left:auto">＋ 绑定检查内容</button>
       </div>
-      <p class="sec-desc">绑定的策略会带上它包含的规则包；规则包、方法论也可以另外单独绑——全部叠加生效、同一规则包不会重复检查。下面按层级列出这个项目当前在查的每一条规则。</p>
+      <p class="sec-desc">绑定的规则包与方法论全部叠加生效、同一规则包不会重复检查（绑定方法论会带上它生成的规则包）。下面按层级列出这个项目当前在查的每一条规则。</p>
       <div id="checks-tree"><span class="meta">加载中…</span></div>
     </section>
 
@@ -1313,7 +1314,7 @@ async function loadChecks() {
     }
     CHECKS_READY = true;
     if (!groups.length) {
-      tree.innerHTML = `<div class="hint warn" style="margin:0">这个项目还没绑定任何检查内容：点右上「＋ 绑定检查内容」，选一个策略（推荐）或规则包，它才会被检查。</div>`;
+      tree.innerHTML = `<div class="hint warn" style="margin:0">这个项目还没绑定任何检查内容：点右上「＋ 绑定检查内容」，选一个规则包或方法论，它才会被检查。</div>`;
       renderProgs();
       return;
     }
@@ -1454,6 +1455,10 @@ async function load() {
     <span class="stat blue"><b>${s.review}</b>条待确认</span>
     <span class="stat green"><b>${s.pass}</b>条规则通过</span>
     <span class="stat gray"><b>${s.waived}</b>条已豁免</span>${s.error ? `<span class="stat gray"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
+  const lg = (p.stats && p.stats.last_gate) || null;
+  document.getElementById("gate-last").innerHTML = lg
+    ? `上次验收：<span class="pill ${lg.ok ? "green" : "red"}">${lg.ok ? "通过" : "未通过"}</span> · ${esc(fmtTime(lg.at))}`
+    : "还没做过验收——把成果交出去前点一次「做一次验收」。";
   document.getElementById("p-lanes").innerHTML = (p.lanes || []).length > 1 ? "这个项目有 " + p.lanes.length + " 条检查通道：" + p.lanes.map(l => `<span class="pill ${esc(l.status)}" style="margin-right:4px">${esc(l.lane)} · ${esc(statusLabel(l.status))}</span>`).join(" ") : "";
   const findings = (report && report.findings) || p.findings || [];
   const boundAnything = (p.rulepacks || []).length || (p.methodologies || []).length || (p.strategies || []).length;
@@ -1567,6 +1572,7 @@ document.getElementById("btn-gate").onclick = async () => {
   const raw = document.getElementById("gate-raw");
   document.getElementById("gate-raw-pre").textContent = JSON.stringify(data, null, 2);
   raw.hidden = false;
+  load();  // 刷新「上次验收」等统计
 };
 
 async function unbindChip(kind, id) {

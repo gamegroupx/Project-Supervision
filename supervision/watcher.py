@@ -122,6 +122,12 @@ class ProjectWatcher:
 
     def run_check(self, reason, pre_sig=None):
         t0 = time.time()
+        if not self.root.is_dir():
+            # 目录被删 / 被移走：不要拿空目录当项目去检查（会得出误导结果）。跳过并提示恢复方式。
+            self._log(
+                f"{reason}跳过：项目目录不存在（{self.root}）——把目录移回原位，或 supervision remove {self.id} 后重新 add"
+            )
+            return None
         from .state import clear_checking, set_checking
 
         set_checking(self.home, self.id, "watch")

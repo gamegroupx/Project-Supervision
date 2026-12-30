@@ -61,7 +61,7 @@ def test_newbie_pages_have_guided_entries():
                   "发布前验收", "做一次验收", "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
                   'id="live-feed"', 'id="ctl-last"', 'id="ctl-progs"', 'id="checks-sec"', "这个项目在查什么",
                   'id="p-sup-pill"', "监理中", "已暂停监理", "条拦截", "条规则通过",
-                  "chk-path", "在项目里跑命令", "在项目目录里运行检查程序",
+                  "chk-path", "在项目里跑命令", "在项目目录里运行检查程序", 'id="gate-last"', "上次验收",
                   "项目级 · 仅本项目可用", "属于其它项目的项目级内容不在此列出"):
         assert token in PROJECT_HTML, token
     for token in (

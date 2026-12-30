@@ -258,8 +258,8 @@ def resolve_lanes(home, entry, config, rulepacks_override=None, lane_filter=None
             )
     if not lanes:
         raise ConfigError(
-            "项目未挂载任何规则包、策略或方法论模板：用 supervision add --rulepacks / project.json rulepacks，"
-            "或 supervision use <策略id> / methodology use <模板id> --project P（配置即加载）"
+            "项目未挂载任何规则包或方法论模板：用 supervision add --rulepacks / project.json rulepacks，"
+            "或 supervision methodology use <模板id> --project P（规则包 / 方法论 配置即加载）"
         )
     return lanes
 

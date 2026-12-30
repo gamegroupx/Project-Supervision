@@ -256,3 +256,27 @@ def test_auto_check_journal_only_logs_change_or_anomaly(home, tmp_path):
     perform_checks(home, entry)
     perform_checks(home, entry)
     assert len(checks()) == 5
+
+
+def test_watcher_skips_missing_project_dir(home, tmp_path):
+    """项目目录被删 / 移走后 watcher 跳过（不拿空目录当项目检查出假结果），并提示恢复方式。"""
+    import shutil
+
+    from supervision.watcher import ProjectWatcher
+
+    entry, root = _todo_project(home, tmp_path)
+    logs = []
+    w = ProjectWatcher(home, entry, interval=1.0, debounce=1.0, notify_enabled=False, out=lambda s: logs.append(s))
+    assert w.run_check("初始检查") is not None
+    reports_before = list((home / "projects" / entry["id"]).glob("reports/*.json"))
+    assert len(reports_before) == 1
+
+    shutil.rmtree(root)
+    logs.clear()
+    assert w.run_check("改文件") is None
+    assert any("项目目录不存在" in x and "重新 add" in x for x in logs)
+    assert list((home / "projects" / entry["id"]).glob("reports/*.json")) == reports_before
+
+    # 目录移回原位 → 恢复正常检查
+    root.mkdir(); (root / "src").mkdir(); (root / "src" / "a.txt").write_text("hello\n", encoding="utf-8")
+    assert w.run_check("改文件") is not None
