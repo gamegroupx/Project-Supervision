@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://project-supervision.local/schemas/rulepack.schema.json",
+  "title": "Rulepack v0",
+  "description": "Project Supervision 规则包标准 Rulepack v0 的字段约束（规范文档见 docs/rulepack-spec.md）。未知字段保留但不执行；未知 kind / check.type 不属于 schema 错误，检查时记 error 级 finding。",
+  "type": "object",
+  "required": ["schema", "id", "name", "version", "targets", "rules"],
+  "properties": {
+    "schema": { "const": "rulepack/v0", "description": "协议版本，固定 rulepack/v0" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$",
+      "description": "小写点分标识（例：art.pixel-basics）"
+    },
+    "name": { "type": "string", "minLength": 1 },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+      "description": "semver；升级后旧结果不继承"
+    },
+    "author": { "type": "string" },
+    "description": { "type": "string" },
+    "scope": {
+      "enum": ["generic", "project"],
+      "description": "通用级 generic（任何项目可绑）或 项目级 project（只属于 project 指定的项目；其它项目不能绑定或引用）"
+    },
+    "project": {
+      "type": "string",
+      "description": "scope=project 时的归属项目 id（如 my-app）；不写 scope 只写 project 也按项目级处理"
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["art", "prd", "code", "arch", "data", "audio", "any"] }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "fixtures": { "$ref": "#/$defs/fixtures" }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": ["id", "severity", "kind", "check"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$",
+          "description": "规则 id，小写点分，包内唯一（建议 <pack-id>.<rule>）"
+        },
+        "title": { "type": "string", "minLength": 1 },
+        "severity": { "enum": ["block", "warn", "review"] },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "builtin | command | script | llm；未知 kind 在检查时报 error finding（不崩）"
+        },
+        "when": { "$ref": "#/$defs/when" },
+        "check": {
+          "type": "object",
+          "description": "检查参数；builtin 时含 type 字段（见 §4.3 原子表）"
+        },
+        "message": { "type": "string" },
+        "fix": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "when": {
+      "type": "object",
+      "properties": {
+        "include": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "exclude": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "targets": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["art", "prd", "code", "arch", "data", "audio", "any"] }
+        }
+      },
+      "additionalProperties": true
+    },
+    "fixtures": {
+      "type": "object",
+      "required": ["good", "bad"],
+      "properties": {
+        "good": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+        "bad": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      },
+      "additionalProperties": true
+    }
+  }
+}

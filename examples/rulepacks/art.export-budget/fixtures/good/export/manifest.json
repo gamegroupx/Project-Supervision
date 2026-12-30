@@ -1,0 +1,6 @@
+{
+  "sprites": [
+    "sprites/hero.png"
+  ],
+  "atlas": "atlas.json"
+}

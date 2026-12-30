@@ -1,0 +1,61 @@
+{
+  "schema": "rulepack/v0",
+  "id": "prd.docs",
+  "name": "文档与真值表",
+  "version": "1.0.0",
+  "author": "project-supervision",
+  "description": "PRD 必备章节 / 真值表三态（text_contains + exists）",
+  "targets": ["prd"],
+  "rules": [
+    {
+      "id": "prd.docs.has_acceptance",
+      "title": "PRD 必须有验收清单",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["**/PRD.md"] },
+      "check": { "type": "text_contains", "pattern": "## 验收清单", "min_count": 1 },
+      "message": "PRD 缺少「## 验收清单」章节",
+      "fix": "在 PRD 增加「## 验收清单」并逐条列出可验证的验收项"
+    },
+    {
+      "id": "prd.docs.truth_table_exists",
+      "title": "必须存在真值表",
+      "severity": "warn",
+      "kind": "builtin",
+      "check": { "type": "exists", "paths": ["docs/generated/TRUTH-TABLE.md"] },
+      "message": "缺少 docs/generated/TRUTH-TABLE.md",
+      "fix": "运行 supervision scaffold truth-table docs/PRD.md 生成真值表模板并逐条填写"
+    },
+    {
+      "id": "prd.docs.truth_table_implemented",
+      "title": "真值表需包含「已实现」状态条目",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["**/TRUTH-TABLE.md"] },
+      "check": { "type": "text_contains", "pattern": "✅ 已实现", "min_count": 1 },
+      "message": "真值表缺少「✅ 已实现（测试名）」条目",
+      "fix": "已实现的条目写「✅ 已实现（测试名 / 文件）」"
+    },
+    {
+      "id": "prd.docs.truth_table_planned",
+      "title": "真值表需包含「未实现」状态条目",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["**/TRUTH-TABLE.md"] },
+      "check": { "type": "text_contains", "pattern": "⏳ 未实现", "min_count": 1 },
+      "message": "真值表缺少「⏳ 未实现（计划批次）」条目",
+      "fix": "未实现的条目写「⏳ 未实现（计划批次 Px）」"
+    },
+    {
+      "id": "prd.docs.truth_table_deprecated",
+      "title": "真值表需包含「废弃」状态条目",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["**/TRUTH-TABLE.md"] },
+      "check": { "type": "text_contains", "pattern": "❌ 已废弃", "min_count": 1 },
+      "message": "真值表缺少「❌ 已废弃（原因）」条目",
+      "fix": "废弃的条目写「❌ 已废弃（原因）」；确无废弃项可保留示例行并注明"
+    }
+  ],
+  "fixtures": { "good": ["fixtures/good"], "bad": ["fixtures/bad"] }
+}

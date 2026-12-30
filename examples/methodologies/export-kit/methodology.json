@@ -1,0 +1,47 @@
+{
+  "schema": "methodology/v0",
+  "id": "export-kit",
+  "name": "导出卫生检查套件",
+  "version": "1.0.0",
+  "description": "别人的方法论示例：自带检查程序（scripts/check_export.py）+ 门禁表 + 红线",
+  "gates": [
+    {
+      "id": "G-EXP-1",
+      "name": "导出目录无临时文件",
+      "type": "Block",
+      "checker": "scripts/check_export.py（扫描 export/**/*.tmp）",
+      "fix": "删除 export/ 下未清理的 *.tmp 后重跑 supervision check",
+      "section": "§1"
+    },
+    {
+      "id": "G-EXP-2",
+      "name": "导出物命名可发布",
+      "type": "Review",
+      "checker": "人工评审（导出清单与命名规范核对）",
+      "fix": "按发布检查单逐项确认",
+      "section": "§2"
+    }
+  ],
+  "redlines": [
+    {
+      "id": "R1",
+      "text": "导出物包含未授权素材",
+      "why": "版权事故，一票否决"
+    },
+    {
+      "id": "R2",
+      "text": "跳过门禁直接发布",
+      "why": "门禁失效一次就会失效一百次"
+    }
+  ],
+  "programs": [
+    {
+      "name": "check_export",
+      "file": "scripts/check_export.template.py",
+      "install_to": "scripts/check_export.py",
+      "run": ["python3", "scripts/check_export.py"],
+      "allow": { "bin": "python3", "args_prefix": ["scripts/check_export.py"] }
+    }
+  ],
+  "llm_review": false
+}

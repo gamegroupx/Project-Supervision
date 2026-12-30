@@ -1,0 +1,1197 @@
+"""MCP server over stdio (newline-delimited JSON-RPC 2.0).
+
+27 tools — every platform capability is reachable from pure conversation:
+status/check/report · add/remove project · rulepack list/import/create/export/remove · compose_rulepack ·
+methodology list/import/apply/remove · attach · gate ·
+waive/signoff · config · insights · doctor · demo · set_paused · journal · agent_hooks · allow_command.
+（「策略」已并入规则包：想合并规则包 / 调严 / 要求本人确认 → supervision_compose_rulepack。）
+Run with `supervision mcp` (stdin/stdout); diagnostics go to stderr only.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+from . import __version__, rulepack as rp
+from .config import ConfigError, find_project_entry, get_home, load_registry, write_json_atomic
+from .rulepack import PackError
+from .state import now_iso
+from .server import latest_report, project_rows
+from .service import aggregate_exit, perform_check, perform_checks
+
+TOOL_DEFS = [
+    {
+        "name": "supervision_status",
+        "description": "查看监理状态：已登记项目的最近状态 / summary / findings 摘要（传 project 只看单个项目）。文件有改动时会先自动补检再返回最新结果——所以任何时候都可以直接调用它拿最新状态",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project": {"type": "string", "description": "项目 id 或路径（可选）"}},
+        },
+    },
+    {
+        "name": "supervision_check",
+        "description": "对项目立即执行一次检查，返回 status / summary / findings。硬规则：每次写入/修改项目文件后必须立刻调用本工具；有未豁免 block 必须按 findings[].fix 修到没有拦截再继续/结束回复",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "rulepacks": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "可选：临时覆盖 default 通道挂载的规则包 id 列表",
+                },
+                "lane": {"type": "string", "description": "可选：只检查指定监理通道（default 或策略 id）"},
+            },
+            "required": ["project"],
+        },
+    },
+    {
+        "name": "supervision_report",
+        "description": "读取项目最近一次完整 report.json（report/v0 协议）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project": {"type": "string", "description": "项目 id 或路径"}},
+            "required": ["project"],
+        },
+    },
+    {
+        "name": "supervision_rulepack_list",
+        "description": "列出已安装的规则包（id / version / verified / 规则数 / scope 通用级或项目级 / project 归属项目 / 哈希）",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "supervision_methodology_list",
+        "description": "列出已导入的方法论模板（门禁/红线/程序/关联规则包/scope 通用级或项目级/project 归属项目）",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "supervision_methodology_apply",
+        "description": "把已导入的方法论模板接入项目：拷贝其程序脚本、挂载规则包、写命令白名单、写入审计清单（不覆盖已有文件）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "methodology": {"type": "string", "description": "已导入的方法论 id（如 game-engineering-methodology / export-kit）"},
+                "project": {"type": "string", "description": "项目 id 或目录路径"},
+            },
+            "required": ["methodology", "project"],
+        },
+    },
+    {
+        "name": "supervision_add_project",
+        "description": "登记一个本地项目目录（可自动探测写入 .supervision/project.json、挂规则包，并立即跑首次检查）——纯对话配置平台的第一步",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "项目目录绝对路径"},
+                "name": {"type": "string", "description": "显示名（可选）"},
+                "id": {"type": "string", "description": "项目 id（可选，默认取目录名）"},
+                "rulepacks": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "挂到 default 通道的规则包 id 列表（可选）",
+                },
+                "detect": {"type": "boolean", "description": "缺失时自动探测生成 .supervision/project.json（默认 true）"},
+                "check": {"type": "boolean", "description": "登记后立即跑首次检查（默认 true）"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "supervision_import_rulepack",
+        "description": "导入一个规则包（本机目录或 zip 路径）：schema 校验 → 试跑 fixtures → 安装。层级（通用级 / 项目级）由你判断并在 scope/project 里声明（不给就沿用规则包清单自己的 scope，缺省通用级）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "规则包目录或 zip 的绝对路径"},
+                "trust_script": {"type": "boolean", "description": "信任规则包内 script 规则（默认 false）"},
+                "scope": {
+                    "type": "string",
+                    "enum": ["generic", "project"],
+                    "description": "层级：generic 通用级（任何项目可绑）/ project 项目级（只属于 project 指定的项目：别的项目不能绑定、也不能引用它的规则）。检查的文件/脚本都在某个项目里 → 项目级；跨项目可复用的通用规则 → 通用级",
+                },
+                "project": {"type": "string", "description": "scope=project 时的归属项目 id（如 my-app）；只给 project 不给 scope 也按项目级"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "supervision_import_methodology",
+        "description": "导入别人的方法论（Skill 目录 / methodology.json / Markdown / zip 路径）为模板（生成模板规则包 + 审计清单）。层级由你判断并在 scope/project 里声明（不给就沿用方法论清单自己的，缺省通用级）；它的生成规则包跟随同一层级。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "方法论目录 / zip / md 的绝对路径"},
+                "with_llm_review": {"type": "boolean", "description": "附加 LLM 审阅规则（advisory，默认 false）"},
+                "trust_script": {"type": "boolean", "description": "信任自带规则包内 script 规则（默认 false）"},
+                "scope": {
+                    "type": "string",
+                    "enum": ["generic", "project"],
+                    "description": "层级：generic 通用级（任何项目可绑）/ project 项目级（只属于 project 指定的项目，别的项目不能绑定它）",
+                },
+                "project": {"type": "string", "description": "scope=project 时的归属项目 id（如 my-app）"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "supervision_attach",
+        "description": "给项目绑定 / 解绑规则包，或挂上 / 卸下方法论模板（配置即加载：模板会成为独立监理通道 + 接入程序）。规则包是唯一绑定单位（原「策略」并入规则包——要合并/调严先用 supervision_compose_rulepack 生成组合规则包再绑）。项目级（只属于某个项目）的规则包 / 方法论不能绑到别的项目（会被拒）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "rulepacks": {"type": "array", "items": {"type": "string"}, "description": "要绑定的规则包 id 列表"},
+                "methodologies": {"type": "array", "items": {"type": "string"}, "description": "要绑定的方法论模板 id 列表（= 绑它的规则包 + 接入检查程序）"},
+                "remove_rulepacks": {"type": "array", "items": {"type": "string"}},
+                "remove_methodologies": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["project"],
+        },
+    },
+    {
+        "name": "supervision_gate",
+        "description": "出口门禁（只校验不写戳）：返回 ok / reasons / lanes；是否可出包/可发布以此为准",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "stage": {"type": "string", "enum": ["pack", "release", "export"], "description": "出口阶段（默认 pack）"},
+                "lane": {"type": "string", "description": "可选：只看指定监理通道"},
+                "require_review": {"type": "boolean", "description": "可选：本次强制要求 review 已签核"},
+            },
+            "required": ["project"],
+        },
+    },
+    {
+        "name": "supervision_waive",
+        "description": "登记一条限时豁免（rule + glob + reason + expires 必填，负责人可选）。需用户明确同意后才调用；不得用来掩盖 block",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "rule": {"type": "string"},
+                "glob": {"type": "string"},
+                "reason": {"type": "string"},
+                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD"},
+                "owner": {"type": "string"},
+            },
+            "required": ["project", "rule", "glob", "reason", "expires"],
+        },
+    },
+    {
+        "name": "supervision_signoff",
+        "description": "人工签核一个 review 项（由用户/负责人确认后才调用，AI 不得代签）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "rule": {"type": "string"},
+                "glob": {"type": "string", "description": "默认 **/*"},
+                "reason": {"type": "string"},
+                "owner": {"type": "string"},
+                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD（可空=长期）"},
+            },
+            "required": ["project", "rule", "reason"],
+        },
+    },
+    {
+        "name": "supervision_remove_project",
+        "description": "移除项目登记（只删平台登记与状态，不动项目文件）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"project": {"type": "string", "description": "项目 id 或路径"}},
+            "required": ["project"],
+        },
+    },
+    {
+        "name": "supervision_doctor",
+        "description": "环境 / 项目诊断：逐项 ✓/!/✗ 并给出修复命令（含检查程序需要的运行环境 node/ruby/python3 等）；传 project 只看单个项目；传 fix:true 尝试一键安装缺失的运行环境（用系统包管理器，如 macOS Homebrew——先征得用户同意）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径（可选）"},
+                "fix": {"type": "boolean", "description": "可选：缺运行环境时尝试一键安装（需用户同意后调用）"},
+            },
+        },
+    },
+    {
+        "name": "supervision_insights",
+        "description": "跨项目治理洞察：各项目历史状态条 / 高频规则 / 到期豁免与签核台账 / LLM 用量",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "supervision_demo",
+        "description": "一键生成示例工作区（~/.supervision/demo：2 个示例项目 + 4 个示例规则包 + 策略 + 3 个方法论模板 + 示例豁免 + 首次检查）；可重复执行重置示例区，不动外部项目",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "supervision_config",
+        "description": "读取或写入全局配置 ~/.supervision/config.toml（[llm] / [server] / [gate] / [storage]）。不传 text = 读取；传 text = 校验并保存",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"text": {"type": "string", "description": "可选的完整 config.toml 文本（写入）"}},
+        },
+    },
+    {
+        "name": "supervision_rulepack_create",
+        "description": "用 manifest + fixtures 直接创建并安装一个规则包（等价网页「高级：手动创建一个规则包」）。带 fixtures 才会是 verified。层级（通用级 / 项目级）由你判断：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ 传 scope:'project' + project:'<项目id>'；跨项目可复用的通用规则 → scope:'generic'（或省略，缺省通用级）。也可把 scope/project 写进 manifest。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "manifest": {"type": "object", "description": "Rulepack v0 清单对象（schema/id/version/rules…，见 docs/rulepack-spec.md；可含 scope/project）"},
+                "fixtures": {
+                    "type": "object",
+                    "description": "{good: {相对路径: 文本}, bad: {相对路径: 文本}}（可选；提供才会验证为 verified）",
+                    "properties": {
+                        "good": {"type": "object"},
+                        "bad": {"type": "object"},
+                    },
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": ["generic", "project"],
+                    "description": "层级：generic 通用级 / project 项目级（只属于 project 指定的项目）。传了会覆盖 manifest 里的 scope",
+                },
+                "project": {"type": "string", "description": "scope=project 时的归属项目 id（如 my-app）"},
+                "trust_script": {"type": "boolean"},
+            },
+            "required": ["manifest"],
+        },
+    },
+    {
+        "name": "supervision_rulepack_export",
+        "description": "把已安装规则包导出为确定性 zip（可备份 / 分享给其它机器）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "out": {"type": "string", "description": "输出 zip 路径（可选，默认 ~/.supervision/exports/<id>.zip）"},
+            },
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "supervision_rulepack_remove",
+        "description": "卸载一个规则包（不动项目配置；项目仍挂载时下次检查会提示未安装）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"id": {"type": "string"}},
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "supervision_compose_rulepack",
+        "description": "组合规则包（规则复用）：从已安装规则包里挑规则（ref 引用，不复制定义）打成一个新规则包；可对单条规则调级别（severity），并可要求发布前验收时「待确认」项必须本人确认。规则包是唯一绑到项目上的单位（原「策略」已并入规则包）。若引用了项目级（只属于某个项目）规则包的规则，组合包自动继承该项目的归属，只能绑那个项目。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "规则包显示名"},
+                "description": {"type": "string"},
+                "rules": {
+                    "type": "array",
+                    "description": "要打包的规则：[{ref: 已有规则 id, severity?: block|warn|review}]",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "ref": {"type": "string"},
+                            "severity": {"type": "string", "enum": ["block", "warn", "review"]},
+                        },
+                    },
+                },
+                "require_review": {
+                    "description": "true / 阶段数组（如 ['release']）",
+                    "anyOf": [{"type": "boolean"}, {"type": "array", "items": {"type": "string"}}],
+                },
+            },
+            "required": ["name", "rules"],
+        },
+    },
+    {
+        "name": "supervision_methodology_remove",
+        "description": "移除一个方法论模板（默认同时卸载它安装的规则包；keep_rulepacks=true 时保留）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string"},
+                "keep_rulepacks": {"type": "boolean", "description": "默认 false（同时卸载模板生成的规则包）"},
+            },
+            "required": ["id"],
+        },
+    },
+    {
+        "name": "supervision_set_paused",
+        "description": "启动 / 暂停一个项目的监理：暂停后文件监听不再自动检查（手动 check 仍可用）；状态变化写入监理日志",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "paused": {"type": "boolean", "description": "true=暂停，false=启动"},
+            },
+            "required": ["project", "paused"],
+        },
+    },
+    {
+        "name": "supervision_journal",
+        "description": "读取项目的监理日志（登记 / 启动暂停 / 检查 / 门禁 / 豁免 / 签核 / 挂载等事件，最新在前）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "limit": {"type": "integer", "description": "最多返回条数（默认 50）"},
+            },
+            "required": ["project"],
+        },
+    },
+    {
+        "name": "supervision_agent_hooks",
+        "description": "自动监理钩子（让 AI 每次写完文件自动被检查、拦截未修完不让停）：安装 / 撤掉 / 查看钩子。支持 Qoder CN（.qoder/settings.local.json · ~/.qoder-cn/settings.json）、Claude Code（.claude/*）、WorkBuddy·CodeBuddy（.codebuddy/settings*.json）、Trae（.trae/hooks.json · ~/.trae-cn/hooks.json）、Codex（.codex/hooks.json · ~/.codex/hooks.json）；默认按本机在用的 Agent 自动识别。返回 targets 与 next（装好后还需用户一次性确认的 Agent，如 /hooks 信任、Trae 本地自动运行），照着转告用户即可",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["status", "install", "uninstall"], "description": "默认 status"},
+                "project": {"type": "string", "description": "项目 id 或路径（可选；不传 = 所有已登记项目）"},
+                "agent": {"type": "string", "enum": ["all", "qoder", "claude", "workbuddy", "trae", "codex"], "description": "默认 all（按本机在用的 Agent 自动识别）"},
+                "scope": {"type": "string", "enum": ["project", "global"], "description": "project=项目本地配置（默认）；global=用户级配置，对所有项目生效"},
+            },
+        },
+    },
+    {
+        "name": "supervision_allow_command",
+        "description": "允许一个项目运行某条白名单命令（command 类规则 / 检查程序用）：把 {bin, args_prefix} 加进项目的 commands.allow。当 check 报「命令不在 commands.allow 白名单中」时，把要放行的命令告诉用户、征得同意后调用本工具（args_prefix 为空 = 该 bin 任意参数都允许）",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string", "description": "项目 id 或路径"},
+                "bin": {"type": "string", "description": "可执行文件名，如 python3 / pytest / npm / go"},
+                "args_prefix": {"type": "array", "items": {"type": "string"}, "description": "参数前缀（如 [\"tools/check_api.py\"] 或 [\"run\", \"lint\"]）"},
+            },
+            "required": ["project", "bin"],
+        },
+    },
+]
+
+
+MCP_INSTRUCTIONS = (
+    "Project Supervision 监理平台规则（MCP）："
+    "0) 自动监理（硬规则，用户不会手动点检查）：每次你写入/修改项目文件后，必须立刻调用 supervision_check；"
+    "另有自动通道兜底——Agent 钩子（supervision_agent_hooks 可查看/安装）在每次写入后自动把拦截回传、拦截未清零不让结束；"
+    "supervision_status 会先自动补检有改动的项目；看板/守护进程也监听文件。"
+    "未豁免 block 清零前必须按 findings[].fix 继续修，不得把未检查或有拦截的改动说成完成/可交付。"
+    "1) 先 supervision_status 看各项目/通道状态（自动刷新），需要全量结果时调用 supervision_check。"
+    "2) 修复严格按 findings[].fix；存在未豁免 block（severity=block,status=fail）时不得声称可出包/可发布。"
+    "3) 出口是否放行以 supervision gate 的 ok/退出码为准（CLI `supervision gate --verify-only --stage pack|release|export`），check 通过不等于 gate 通过。"
+    "4) review 项必须人工签核（supervision signoff）；不要用 waive 掩盖 block——豁免需要负责人+原因+到期。"
+    "5) 方法论模板用 supervision_methodology_apply 接入（只写缺失文件，不覆盖）；绑定（规则包/方法论）为配置即加载。"
+    "5b) 你新建或导入规则包/方法论时，自己判断它的层级并在调用里声明：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ scope:\"project\" + project:\"<项目id>\"——项目级只属于那个项目，别的项目不能绑定也不能引用它的规则；跨项目可复用的通用规则（命名/禁用词/体积/文档链接…）→ scope:\"generic\"（缺省即通用级）。supervision_rulepack_create / supervision_import_rulepack / supervision_import_methodology 都接受 scope/project 参数（也可写进 manifest 的 scope/project）。"
+    "6) 多通道（default + 方法论模板）项目按 lane 逐通道出报告，报告带 lane 字段。"
+    "7) 纯对话即可完成平台全部操作——用户只需告诉你目标，不必自己点页面或敲命令："
+    "项目 supervision_add_project / supervision_remove_project；"
+    "规则包 supervision_rulepack_list / supervision_import_rulepack / supervision_rulepack_create / supervision_rulepack_export / supervision_rulepack_remove；"
+    "方法论 supervision_methodology_list / supervision_import_methodology / supervision_methodology_apply / supervision_methodology_remove；"
+    "组合规则包（规则复用 + 调严，原「策略」并入这里）supervision_compose_rulepack；绑定 supervision_attach；"
+    "检查与报告 supervision_check / supervision_report；出口 supervision_gate；"
+    "豁免 supervision_waive、签核 supervision_signoff（两者需用户明确确认后才调用）；"
+    "全局配置 supervision_config；跨项目洞察 supervision_insights；诊断 supervision_doctor（缺运行环境会列出缺什么；经用户同意后传 fix:true 一键安装）；示例工作区 supervision_demo；"
+    "启停与日志 supervision_set_paused（true=暂停 / false=启动，暂停后监听不再自动检查）/ supervision_journal（读监理日志）；"
+    "自动监理钩子 supervision_agent_hooks（status / install / uninstall）；"
+    "白名单 supervision_allow_command（command 规则报「命令不在 commands.allow 白名单」时，把要放行的 bin + 参数前缀告诉用户、经同意后调用它）。"
+    "典型配置链路：import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate。"
+)
+
+
+def client_config(home, client="generic"):
+    """Ready-to-paste MCP client config for this installation (shared by CLI mcp-config and the web UI)."""
+    pkg_root = str(Path(__file__).resolve().parent.parent)
+    env = {"PYTHONPATH": pkg_root, "SUPERVISION_HOME": str(home)}
+    entry = {"command": sys.executable, "args": ["-m", "supervision", "mcp"], "env": env}
+    if client == "vscode":
+        return {"servers": {"supervision": {"type": "stdio", **entry}}}
+    return {"mcpServers": {"supervision": entry}}
+
+
+def mcp_status_file(home):
+    return Path(home) / "mcp-status.json"
+
+
+def mcp_activity_file(home):
+    return Path(home) / "mcp-activity.jsonl"
+
+
+def record_mcp_activity(home, method, extra=None):
+    """Heartbeat + append-only activity line so the web UI can show live MCP traffic."""
+    path = mcp_status_file(home)
+    data = {}
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                data = {}
+    except (OSError, json.JSONDecodeError):
+        data = {}
+    data.update(
+        {"last_seen": now_iso(), "last_method": method, "count": int(data.get("count") or 0) + 1}
+    )
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(path, data)
+    except OSError:
+        pass
+    try:
+        line = {"ts": now_iso(), "method": method}
+        if isinstance(extra, dict):
+            for k, v in extra.items():
+                if v is not None:
+                    line[k] = v
+        act = mcp_activity_file(home)
+        act.parent.mkdir(parents=True, exist_ok=True)
+        with act.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(line, ensure_ascii=False) + "\n")
+        if act.stat().st_size > 256 * 1024:  # keep the tail only
+            lines = act.read_text(encoding="utf-8").splitlines()[-300:]
+            act.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return data
+
+
+def read_mcp_activity(home, limit=20):
+    """Newest-first MCP activity entries ({ts, method, tool?, project?, ok?})."""
+    path = mcp_activity_file(home)
+    if not path.exists():
+        return []
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines[-max(1, int(limit)):]:
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(item, dict):
+            out.append(item)
+    out.reverse()
+    return out
+
+
+def mcp_status(home, window_sec=300):
+    """{connected, last_seen, last_method, count} — connected = activity within window_sec."""
+    import datetime as _dt
+
+    path = mcp_status_file(home)
+    data = {}
+    try:
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                data = {}
+    except (OSError, json.JSONDecodeError):
+        data = {}
+    last_seen = data.get("last_seen")
+    connected = False
+    if isinstance(last_seen, str):
+        try:
+            seen = _dt.datetime.strptime(last_seen, "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=_dt.timezone.utc
+            )
+            connected = (_dt.datetime.now(_dt.timezone.utc) - seen).total_seconds() <= window_sec
+        except ValueError:
+            connected = False
+    return {
+        "connected": connected,
+        "last_seen": last_seen,
+        "last_method": data.get("last_method"),
+        "count": int(data.get("count") or 0),
+        "window_sec": window_sec,
+    }
+
+
+class MethodNotFound(Exception):
+    pass
+
+
+def _entry_for(home, key):
+    if not key:
+        return None
+    return find_project_entry(load_registry(home), key)
+
+
+def call_tool(home, name, args):
+    """Execute one tool; always returns a JSON-serializable payload (never raises)."""
+    args = args if isinstance(args, dict) else {}
+    try:
+        if name == "supervision_status":
+            from .autocheck import ensure_fresh
+
+            key = args.get("project")
+            checked_now = []
+            if key:
+                entry = _entry_for(home, key)
+                if entry is None:
+                    return {"ok": False, "error": f"未找到项目：{key}"}
+                res = ensure_fresh(home, entry, trigger="status")
+                if res.get("checked") and not res.get("error"):
+                    checked_now.append(entry["id"])
+                rows = [r for r in project_rows(home) if r["id"] == entry["id"]]
+                return {"ok": True, "project": rows[0] if rows else None, "projects": rows, "auto_checked": checked_now}
+            for e in load_registry(home).get("projects", []):
+                res = ensure_fresh(home, e, trigger="status")
+                if res.get("checked") and not res.get("error"):
+                    checked_now.append(e["id"])
+            rows = project_rows(home)
+            return {"ok": True, "projects": rows, "auto_checked": checked_now}
+
+        if name == "supervision_check":
+            key = args.get("project")
+            if not key:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, key)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{key}"}
+            override = args.get("rulepacks") if isinstance(args.get("rulepacks"), list) else None
+            lane = args.get("lane") if isinstance(args.get("lane"), str) and args.get("lane") else None
+            _lanes, outcomes = perform_checks(home, entry, rulepacks_override=override, lane_filter=lane, trigger="mcp")
+            exit_code = aggregate_exit(outcomes)
+            if len(outcomes) == 1:
+                outcome = outcomes[0]
+                report = outcome.report
+                return {
+                    "ok": outcome.exit_code != 3,
+                    "project": entry["id"],
+                    "exit_code": outcome.exit_code,
+                    "status": report["status"],
+                    "summary": report["summary"],
+                    "findings": report["findings"],
+                    "waived": report.get("waived", []),
+                    "skipped": report.get("skipped", []),
+                    "manifest_hash": report["manifest_hash"],
+                    "report_path": str(outcome.report_json_path) if outcome.report_json_path else None,
+                }
+            return {
+                "ok": exit_code != 3,
+                "project": entry["id"],
+                "multi_lane": True,
+                "exit_code": exit_code,
+                "lanes": {
+                    o.lane: {"status": o.report["status"], "summary": o.report["summary"], "findings": o.report["findings"], "report_path": str(o.report_json_path) if o.report_json_path else None}
+                    for o in outcomes
+                },
+            }
+
+        if name == "supervision_report":
+            key = args.get("project")
+            if not key:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, key)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{key}"}
+            report, path = latest_report(home, entry["id"])
+            if report is None:
+                return {"ok": False, "error": f"项目 {entry['id']} 尚无报告：先运行 supervision_check"}
+            return {"ok": True, "project": entry["id"], "path": str(path), "report": report}
+
+        if name == "supervision_rulepack_list":
+            rows = []
+            for meta in rp.list_installed(home):
+                sc = rp.installed_pack_scope(home, meta)
+                rows.append({**meta, "scope": sc["scope"], "project": sc["project"]})
+            return {"ok": True, "packs": rows}
+
+        if name == "supervision_methodology_list":
+            from . import methodology as meth
+
+            return {"ok": True, "methodologies": meth.list_methodologies(home)}
+
+        if name == "supervision_methodology_apply":
+            from . import methodology as meth
+
+            mid = args.get("methodology")
+            project = args.get("project")
+            if not mid or not project:
+                return {"ok": False, "error": "需要 methodology 与 project"}
+            raw = Path(project).expanduser()
+            if raw.is_dir():
+                root = raw.resolve()
+            else:
+                entry = _entry_for(home, project)
+                if entry is None:
+                    return {"ok": False, "error": f"未找到项目：{project}"}
+                root = Path(entry["path"]).resolve()
+            actions = meth.apply_methodology(home, mid, root)
+            return {"ok": True, "actions": actions}
+
+        if name == "supervision_add_project":
+
+            from .config import project_config_path, write_json_atomic
+            from .service import add_project
+
+            p = args.get("path")
+            if not isinstance(p, str) or not p.strip():
+                return {"ok": False, "error": "缺少参数 path（项目目录绝对路径）"}
+            rulepacks = args.get("rulepacks") if isinstance(args.get("rulepacks"), list) else None
+            created, entry = add_project(
+                home,
+                p.strip(),
+                project_id=args.get("id") if isinstance(args.get("id"), str) else None,
+                name=args.get("name") if isinstance(args.get("name"), str) and args.get("name").strip() else None,
+                rulepacks=rulepacks,
+            )
+            detected = None
+            config_written = None
+            if args.get("detect", True):
+                from .workflow import detect_project_config
+
+                root = Path(entry["path"])
+                cfg_path = project_config_path(root)
+                if not cfg_path.exists():
+                    cfg = detect_project_config(root)
+                    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+                    write_json_atomic(cfg_path, cfg)
+                    detected = {k: cfg[k] for k in ("assets", "docs", "source", "ignore")}
+                    config_written = str(cfg_path)
+            payload = {
+                "ok": True,
+                "created": created,
+                "project": entry,
+                "detected": detected,
+                "config_written": config_written,
+            }
+            if args.get("check", True):
+                try:
+                    _lanes, outcomes = perform_checks(home, entry)
+                    payload["exit_code"] = aggregate_exit(outcomes)
+                    payload["check"] = [
+                        {"lane": o.lane, "status": o.report["status"], "summary": o.report["summary"]}
+                        for o in outcomes
+                    ]
+                except ConfigError as e:
+                    payload["check_error"] = str(e)
+            return payload
+
+        if name == "supervision_import_rulepack":
+
+            p = args.get("path")
+            if not isinstance(p, str) or not p.strip():
+                return {"ok": False, "error": "缺少参数 path（规则包目录或 zip 路径）"}
+            res = rp.import_rulepack(
+                Path(p).expanduser(),
+                home,
+                trust_script=bool(args.get("trust_script")),
+                scope=args.get("scope"),
+                project=args.get("project"),
+            )
+            sc = rp.installed_pack_scope(home, res["pack"])
+            return {
+                "ok": True,
+                "pack": {**res["pack"], "scope": sc["scope"], "project": sc["project"]},
+                "fixtures": res.get("fixtures"),
+                "warnings": res.get("warnings", []),
+            }
+
+        if name == "supervision_import_methodology":
+
+            from . import methodology as meth
+
+            p = args.get("path")
+            if not isinstance(p, str) or not p.strip():
+                return {"ok": False, "error": "缺少参数 path（方法论目录 / zip / md 路径）"}
+            res = meth.import_methodology(
+                Path(p).expanduser(),
+                home,
+                with_llm_review=bool(args.get("with_llm_review")),
+                trust_script=bool(args.get("trust_script")),
+                scope=args.get("scope"),
+                project=args.get("project"),
+            )
+            return {
+                "ok": True,
+                "methodology": res["methodology"],
+                "checklist": res["checklist"],
+                "warnings": res.get("warnings", []),
+            }
+
+        if name == "supervision_attach":
+            from .service import (
+                attach_methodology,
+                attach_rulepack,
+                attach_strategy,
+                detach_methodology,
+                detach_rulepack,
+                detach_strategy,
+            )
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, project)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            pid = entry["id"]
+            for rid in args.get("remove_rulepacks") or []:
+                if isinstance(rid, str) and rid:
+                    entry = detach_rulepack(home, pid, rid)
+            for mid in args.get("remove_methodologies") or []:
+                if isinstance(mid, str) and mid:
+                    entry = detach_methodology(home, pid, mid)
+            for rid in args.get("rulepacks") or []:
+                if isinstance(rid, str) and rid:
+                    entry = attach_rulepack(home, pid, rid)
+            for mid in args.get("methodologies") or []:
+                if isinstance(mid, str) and mid:
+                    entry = attach_methodology(home, pid, mid)
+            # 旧版遗留参数（不再推荐）：strategies / remove_strategies 仍兼容
+            for sid in args.get("remove_strategies") or []:
+                if isinstance(sid, str) and sid:
+                    entry = detach_strategy(home, pid, sid)
+            for sid in args.get("strategies") or []:
+                if isinstance(sid, str) and sid:
+                    entry = attach_strategy(home, pid, sid)
+            return {
+                "ok": True,
+                "project": pid,
+                "rulepacks": list(entry.get("rulepacks") or []),
+                "methodologies": list(entry.get("methodologies") or []),
+                "strategies": list(entry.get("strategies") or []),
+            }
+
+        if name == "supervision_gate":
+
+            from . import strategies as strat
+            from .config import load_project_config
+            from .gate import run_gate_lanes
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, project)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            stage = args.get("stage") if args.get("stage") in ("pack", "release", "export") else "pack"
+            lane = args.get("lane") if isinstance(args.get("lane"), str) and args.get("lane") else None
+            root = Path(entry["path"])
+            config = load_project_config(root)
+            lanes = strat.resolve_lanes(home, entry, config, lane_filter=lane)
+            require_review = args.get("require_review") if isinstance(args.get("require_review"), bool) else None
+            result = run_gate_lanes(
+                home,
+                entry,
+                root,
+                config,
+                lanes,
+                stage=stage,
+                verify_only=True,
+                require_review=require_review,
+                lane_filter=lane,
+            )
+            return result.payload
+
+        if name == "supervision_waive":
+            from .state import add_waiver, waiver_status
+
+            project = args.get("project")
+            entry = _entry_for(home, project) if project else None
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            try:
+                waiver = add_waiver(
+                    home,
+                    entry["id"],
+                    args.get("rule", ""),
+                    args.get("glob", ""),
+                    args.get("reason", ""),
+                    args.get("expires", ""),
+                    owner=args.get("owner", "") or "",
+                )
+            except ValueError as e:
+                return {"ok": False, "error": f"豁免参数非法：{e}"}
+            status, days = waiver_status(waiver)
+            return {"ok": True, "waiver": waiver, "status": status, "days": days}
+
+        if name == "supervision_signoff":
+            from .state import add_signoff, load_state, signoff_status
+
+            project = args.get("project")
+            entry = _entry_for(home, project) if project else None
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            state = load_state(home, entry["id"])
+            try:
+                signoff = add_signoff(
+                    home,
+                    entry["id"],
+                    args.get("rule", ""),
+                    args.get("glob", "") or "**/*",
+                    args.get("reason", ""),
+                    owner=args.get("owner", "") or "",
+                    expires=(args.get("expires") or "").strip() or None,
+                    manifest_hash=state.get("manifest_hash") if state else None,
+                )
+            except ValueError as e:
+                return {"ok": False, "error": f"签核参数非法：{e}"}
+            status, days = signoff_status(signoff)
+            return {"ok": True, "signoff": signoff, "status": status, "days": days}
+
+        if name == "supervision_remove_project":
+            from .service import remove_project
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry, removed_state = remove_project(home, project)
+            return {"ok": True, "removed": entry, "removed_state": removed_state}
+
+        if name == "supervision_doctor":
+            from .doctor import run_doctor
+
+            key = args.get("project") if isinstance(args.get("project"), str) and args.get("project") else None
+            fix_res = None
+            if args.get("fix"):
+                from . import envcheck
+
+                fix_res = envcheck.install_missing(home)
+            payload = {"ok": True, **run_doctor(home, project_key=key)}
+            if fix_res is not None:
+                payload["env_fix"] = fix_res
+            return payload
+
+        if name == "supervision_insights":
+            from . import insights as ins
+
+            return {"ok": True, **ins.build_insights(home)}
+
+        if name == "supervision_demo":
+            from .demo import run_demo
+
+            return run_demo(home)
+
+        if name == "supervision_config":
+            from .config import config_path, load_config_text, parse_toml_text, validate_toml_text, write_text_atomic
+
+            text = args.get("text")
+            if text is None:
+                cur_text, existed = load_config_text(home)
+                parsed, errors = parse_toml_text(cur_text) if existed else ({}, [])
+                return {
+                    "ok": True,
+                    "path": str(config_path(home)),
+                    "exists": existed,
+                    "text": cur_text,
+                    "parsed": parsed,
+                    "errors": errors,
+                }
+            if not isinstance(text, str):
+                return {"ok": False, "error": "text 必须是字符串"}
+            errors = validate_toml_text(text)
+            if errors:
+                return {"ok": False, "error": "配置有语法问题：" + "；".join(errors), "errors": errors}
+            p = config_path(home)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(p, text)
+            parsed, _ = parse_toml_text(text)
+            return {"ok": True, "path": str(p), "parsed": parsed}
+
+        if name == "supervision_strategy_list":
+            from . import strategies as strat
+
+            return {"ok": True, "strategies": [strat.strategy_summary(x) for x in strat.list_strategies(home)]}
+
+        if name == "supervision_strategy_save":
+            from . import strategies as strat
+
+            sid = args.get("id")
+            if not isinstance(sid, str) or not sid.strip():
+                return {"ok": False, "error": "缺少参数 id"}
+            sid = sid.strip()
+            try:
+                existing = strat.load_strategy(home, sid)
+            except ConfigError:
+                existing = None
+            spec = dict(existing) if existing else {"schema": "strategy/v0", "id": sid}
+            if args.get("name"):
+                spec["name"] = str(args["name"]).strip()
+            if args.get("description") is not None:
+                spec["description"] = str(args.get("description") or "")
+            if args.get("rulepacks") is not None:
+                rps = args["rulepacks"]
+                if not isinstance(rps, list) or not all(isinstance(x, str) and x for x in rps):
+                    return {"ok": False, "error": "rulepacks 必须是字符串数组"}
+                spec["rulepacks"] = list(rps)
+            if args.get("severity_overrides") is not None:
+                ov = args["severity_overrides"]
+                if not isinstance(ov, dict):
+                    return {"ok": False, "error": "severity_overrides 必须是 {rule_id: block|warn|review} 对象"}
+                merged = dict(spec.get("severity_overrides") or {})
+                merged.update(ov)
+                spec["severity_overrides"] = merged
+            if args.get("require_review") is not None:
+                rr = args["require_review"]
+                gate_p = dict(spec.get("gate") or {})
+                if rr is True or rr == "all":
+                    gate_p["require_review"] = True
+                elif rr is False or rr in ("none", "off", "false", "no"):
+                    gate_p.pop("require_review", None)
+                elif isinstance(rr, list):
+                    gate_p["require_review"] = [str(x).strip() for x in rr if str(x).strip()]
+                elif isinstance(rr, str):
+                    gate_p["require_review"] = [x.strip() for x in rr.split(",") if x.strip()]
+                else:
+                    return {"ok": False, "error": "require_review 需为 true / false / 阶段数组"}
+                if gate_p:
+                    spec["gate"] = gate_p
+                else:
+                    spec.pop("gate", None)
+            spec.setdefault("name", sid)
+            path = strat.save_strategy(home, spec)
+            return {"ok": True, "path": str(path), "strategy": spec}
+
+        if name == "supervision_strategy_remove":
+            from . import strategies as strat
+
+            sid = args.get("id")
+            if not isinstance(sid, str) or not sid.strip():
+                return {"ok": False, "error": "缺少参数 id"}
+            return {"ok": True, "removed": strat.delete_strategy(home, sid.strip()), "id": sid.strip()}
+
+        if name == "supervision_compose_rulepack":
+            from . import rulepack as _rp
+
+            try:
+                res = _rp.compose_rulepack(
+                    home,
+                    name=args.get("name") if isinstance(args.get("name"), str) else "",
+                    description=args.get("description") if isinstance(args.get("description"), str) else "",
+                    rules=args.get("rules") if isinstance(args.get("rules"), list) else [],
+                    require_review=args.get("require_review"),
+                )
+            except _rp.PackError as e:
+                return {"ok": False, "error": "；".join(str(x) for x in e.errors)}
+            return {"ok": True, "pack": res["pack"], "manifest": res["manifest"]}
+
+        if name == "supervision_rulepack_create":
+            import shutil as _shutil
+            import tempfile as _tempfile
+
+            manifest = args.get("manifest")
+            if not isinstance(manifest, dict):
+                return {"ok": False, "error": "缺少参数 manifest（rulepack.json 对象）"}
+            manifest = dict(manifest)
+            override = rp.scope_override(args.get("scope"), args.get("project"))
+            if override is not None:
+                manifest["scope"] = override["scope"]
+                if override["scope"] == "project":
+                    manifest["project"] = override["project"]
+                else:
+                    manifest.pop("project", None)
+            fixtures = args.get("fixtures") if isinstance(args.get("fixtures"), dict) else {}
+            tmp = Path(_tempfile.mkdtemp(prefix="supervision-mcp-pack-"))
+            try:
+                (tmp / "rulepack.json").write_text(
+                    json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+                for bucket in ("good", "bad"):
+                    files = fixtures.get(bucket) or {}
+                    if not isinstance(files, dict):
+                        return {"ok": False, "error": f"fixtures.{bucket} 必须是 {{路径: 文本}} 对象"}
+                    for rel, content in files.items():
+                        rel_s = str(rel).replace("\\", "/").lstrip("/")
+                        segs = [seg for seg in rel_s.split("/") if seg and seg != "."]
+                        if not segs or ".." in segs:
+                            return {"ok": False, "error": f"fixtures.{bucket} 路径非法：{rel}"}
+                        target = tmp / "fixtures" / bucket / "/".join(segs)
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(str(content), encoding="utf-8")
+                res = rp.import_rulepack(tmp, home, trust_script=bool(args.get("trust_script")))
+            finally:
+                _shutil.rmtree(tmp, ignore_errors=True)
+            sc = rp.installed_pack_scope(home, res["pack"])
+            return {
+                "ok": True,
+                "pack": {**res["pack"], "scope": sc["scope"], "project": sc["project"]},
+                "fixtures": res.get("fixtures"),
+                "warnings": res.get("warnings", []),
+            }
+
+        if name == "supervision_rulepack_export":
+            pid = args.get("id")
+            if not isinstance(pid, str) or not pid.strip():
+                return {"ok": False, "error": "缺少参数 id"}
+            out = args.get("out")
+            out_path = (
+                Path(str(out)).expanduser()
+                if isinstance(out, str) and out.strip()
+                else home / "exports" / f"{pid.strip()}.zip"
+            )
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            path = rp.export_rulepack(pid.strip(), home, out=out_path)
+            return {"ok": True, "path": str(path)}
+
+        if name == "supervision_rulepack_remove":
+            pid = args.get("id")
+            if not isinstance(pid, str) or not pid.strip():
+                return {"ok": False, "error": "缺少参数 id"}
+            removed = rp.remove_pack(home, pid.strip())
+            return {"ok": True, **removed}
+
+        if name == "supervision_methodology_remove":
+            from . import methodology as meth
+
+            mid = args.get("id")
+            if not isinstance(mid, str) or not mid.strip():
+                return {"ok": False, "error": "缺少参数 id"}
+            res = meth.remove_methodology(home, mid.strip(), keep_rulepacks=bool(args.get("keep_rulepacks")))
+            return {"ok": True, **res}
+
+        if name == "supervision_set_paused":
+            from .service import set_paused
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            if "paused" not in args:
+                return {"ok": False, "error": "缺少参数 paused（true=暂停 / false=启动）"}
+            entry = set_paused(home, project, bool(args.get("paused")))
+            return {"ok": True, "project": entry["id"], "paused": bool(entry.get("paused"))}
+
+        if name == "supervision_journal":
+            from .state import journal_read
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, project)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            try:
+                limit = int(args.get("limit") or 50)
+            except (TypeError, ValueError):
+                limit = 50
+            return {
+                "ok": True,
+                "project": entry["id"],
+                "entries": journal_read(home, entry["id"], limit=max(1, limit)),
+            }
+
+        if name == "supervision_agent_hooks":
+            from . import agenthooks
+
+            action = str(args.get("action") or "status").strip()
+            if action == "status":
+                return agenthooks.hooks_status(home)
+            if action not in ("install", "uninstall"):
+                return {"ok": False, "error": "action 必须是 status / install / uninstall"}
+            scope = "global" if args.get("scope") == "global" else "project"
+            fn = agenthooks.install_hooks if action == "install" else agenthooks.uninstall_hooks
+            res = fn(
+                home,
+                project_key=args.get("project") if scope == "project" else None,
+                agents=args.get("agent") or "all",
+                scope=scope,
+            )
+            return res
+
+        if name == "supervision_allow_command":
+            from .service import allow_project_command
+
+            project = args.get("project")
+            if not project:
+                return {"ok": False, "error": "缺少参数 project"}
+            entry = _entry_for(home, project)
+            if entry is None:
+                return {"ok": False, "error": f"未找到项目：{project}"}
+            if not isinstance(args.get("bin"), str) or not args.get("bin").strip():
+                return {"ok": False, "error": "缺少参数 bin（可执行文件名，如 python3 / pytest / npm）"}
+            res = allow_project_command(
+                home,
+                entry,
+                args.get("bin"),
+                args.get("args_prefix") if isinstance(args.get("args_prefix"), list) else [],
+            )
+            return {"ok": True, **res}
+
+        return {"ok": False, "error": f"未知工具：{name}"}
+    except (ConfigError, PackError, ValueError) as e:
+        return {"ok": False, "error": str(e)}
+    except Exception as e:  # noqa: BLE001 — MCP tools must never crash the server
+        return {"ok": False, "error": f"内部错误：{type(e).__name__}: {e}"}
+
+
+def handle_request(home, method, params):
+    params = params if isinstance(params, dict) else {}
+    if method == "initialize":
+        try:
+            record_mcp_activity(home, "initialize")
+        except Exception:  # noqa: BLE001
+            pass
+        return {
+            "protocolVersion": params.get("protocolVersion") or "2024-11-05",
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "supervision", "version": __version__},
+            "instructions": MCP_INSTRUCTIONS,
+        }
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": TOOL_DEFS}
+    if method == "tools/call":
+        name = params.get("name")
+        call_args = params.get("arguments")
+        call_args = call_args if isinstance(call_args, dict) else {}
+        payload = call_tool(home, name, call_args)
+        try:
+            record_mcp_activity(
+                home,
+                f"tools/call:{name}",
+                {"tool": name, "project": call_args.get("project"), "ok": payload.get("ok") is not False},
+            )
+        except Exception:  # noqa: BLE001
+            pass
+        is_error = payload.get("ok") is False
+        return {
+            "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
+            "isError": is_error,
+        }
+    if method in ("resources/list",):
+        return {"resources": []}
+    if method in ("prompts/list",):
+        return {"prompts": []}
+    raise MethodNotFound(method)
+
+
+def serve_stdio(home=None, stdin=None, stdout=None):
+    """Blocking stdio JSON-RPC loop. Returns when stdin closes."""
+    home = home or get_home()
+    stdin = stdin or sys.stdin
+    stdout = stdout or sys.stdout
+    for line in stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(msg, dict):
+            continue
+        msg_id = msg.get("id")
+        if msg_id is None:
+            continue  # notifications (e.g. notifications/initialized) need no reply
+        method = msg.get("method")
+        try:
+            result = handle_request(home, method, msg.get("params") or {})
+            resp = {"jsonrpc": "2.0", "id": msg_id, "result": result}
+        except MethodNotFound:
+            resp = {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": -32601, "message": f"Method not found: {method}"},
+            }
+        except Exception as e:  # noqa: BLE001
+            resp = {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": -32603, "message": f"{type(e).__name__}: {e}"},
+            }
+        stdout.write(json.dumps(resp, ensure_ascii=False) + "\n")
+        stdout.flush()
+    return 0

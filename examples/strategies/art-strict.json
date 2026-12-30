@@ -1,0 +1,9 @@
+{
+  "schema": "strategy/v0",
+  "id": "art-strict",
+  "name": "美术严格监理",
+  "description": "把超尺寸/超体积从 warn 升为 block；发布与导出阶段要求 review 已签核",
+  "rulepacks": ["art.pixel-basics", "art.export-budget"],
+  "severity_overrides": { "art.png.max_size": "block", "art.file.max_kb": "block" },
+  "gate": { "require_review": ["release", "export"] }
+}

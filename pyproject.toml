@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-supervision"
+version = "1.0.0"
+description = "Project Supervision — 本地监理工程化平台（规则包 / 检查 / 报告 / 门禁 / watch / serve / methodology / MCP）"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+supervision = "supervision.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["supervision*"]
+
+[tool.setuptools.package-data]
+supervision = ["schemas/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::pytest.PytestDeprecationWarning"]
+markers = ["slow: timing-sensitive end-to-end daemon test"]

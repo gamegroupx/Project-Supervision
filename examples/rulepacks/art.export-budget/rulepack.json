@@ -1,0 +1,45 @@
+{
+  "schema": "rulepack/v0",
+  "id": "art.export-budget",
+  "name": "导出物预算与色板",
+  "version": "1.0.0",
+  "author": "project-supervision",
+  "description": "导出 sprites 数量预算 / 色板收敛 / manifest 引用完整（glob_count + png_palette + manifest_refs）",
+  "targets": ["art", "data"],
+  "rules": [
+    {
+      "id": "art.export.max_sprites",
+      "title": "导出 sprites 数量预算",
+      "severity": "warn",
+      "kind": "builtin",
+      "check": { "type": "glob_count", "include": ["export/sprites/*.png"], "min": 1, "max": 2 },
+      "message": "export/sprites 下的 PNG 数量必须在 1–2 张之间",
+      "fix": "合并为图集或拆分导出目录"
+    },
+    {
+      "id": "art.export.palette",
+      "title": "导出图只允许使用项目色板",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["export/sprites/*.png"] },
+      "check": { "type": "png_palette", "max_colors": 4, "allowed_colors": "export/palette.json" },
+      "message": "导出图颜色必须收敛到色板内且不超过 4 色",
+      "fix": "重新量化到 export/palette.json 中的色板颜色"
+    },
+    {
+      "id": "art.export.manifest_refs",
+      "title": "manifest 登记的文件必须存在",
+      "severity": "block",
+      "kind": "builtin",
+      "check": {
+        "type": "manifest_refs",
+        "manifest": "export/manifest.json",
+        "fields": ["sprites", "atlas"],
+        "base_dir": "export"
+      },
+      "message": "export/manifest.json 登记的文件缺失",
+      "fix": "重新生成导出物并同步 export/manifest.json"
+    }
+  ],
+  "fixtures": { "good": ["fixtures/good"], "bad": ["fixtures/bad"] }
+}

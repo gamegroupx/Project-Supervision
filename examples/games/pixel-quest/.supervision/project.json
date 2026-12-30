@@ -1,0 +1,11 @@
+{
+  "schema": "project/v0",
+  "assets": ["assets"],
+  "docs": ["docs/PRD.md"],
+  "source": ["src"],
+  "ignore": [],
+  "rulepacks": ["art.pixel-basics", "common.anti-patterns"],
+  "commands": { "allow": [] },
+  "trust": { "scripts": false, "llm": false },
+  "waivers": []
+}

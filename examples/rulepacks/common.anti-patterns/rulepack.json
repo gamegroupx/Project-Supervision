@@ -1,0 +1,51 @@
+{
+  "schema": "rulepack/v0",
+  "id": "common.anti-patterns",
+  "name": "通用反模式",
+  "version": "1.0.0",
+  "author": "project-supervision",
+  "description": "把事故固化为规则：调试输出 / 硬编码密钥 / 无主 TODO / 必备文档",
+  "targets": ["code", "any"],
+  "rules": [
+    {
+      "id": "common.no_debug_leftover",
+      "title": "禁止遗留调试输出",
+      "severity": "block",
+      "kind": "builtin",
+      "when": { "include": ["**/*.ts", "**/*.js", "**/*.mjs", "**/*.py"] },
+      "check": { "type": "forbidden_regex", "pattern": "console\\.log\\(|\\bdebugger\\b", "max_lines": 20 },
+      "message": "源码不得遗留调试输出（console.log / debugger）",
+      "fix": "删除调试语句，或改用正式日志出口"
+    },
+    {
+      "id": "common.no_hardcoded_secret",
+      "title": "禁止硬编码密钥",
+      "severity": "block",
+      "kind": "builtin",
+      "when": { "include": ["**/*.ts", "**/*.js", "**/*.mjs", "**/*.py", "**/*.json"] },
+      "check": { "type": "forbidden_regex", "pattern": "(sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})" },
+      "message": "源码中不得硬编码密钥 / 凭证（红线 R6）",
+      "fix": "改用环境变量或服务端密钥管理，并轮换已泄露的密钥"
+    },
+    {
+      "id": "common.todo_owner",
+      "title": "TODO 必须标注负责人",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["**/*.ts", "**/*.js", "**/*.mjs", "**/*.py"] },
+      "check": { "type": "forbidden_regex", "pattern": "\\b(TODO|FIXME)\\b(?!\\()" },
+      "message": "TODO / FIXME 必须标注负责人：TODO(owner): 说明",
+      "fix": "改写为 TODO(owner): 说明，或直接处理掉"
+    },
+    {
+      "id": "common.prd.exists",
+      "title": "项目必须有 PRD",
+      "severity": "warn",
+      "kind": "builtin",
+      "check": { "type": "exists", "paths": ["docs/PRD.md"] },
+      "message": "缺少项目文档 docs/PRD.md",
+      "fix": "新建 docs/PRD.md（一页纸立项表 + 验收清单）"
+    }
+  ],
+  "fixtures": { "good": ["fixtures/good"], "bad": ["fixtures/bad"] }
+}

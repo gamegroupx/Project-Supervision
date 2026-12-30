@@ -1,0 +1,7 @@
+{
+  "sprites": [
+    "sprites/a.png",
+    "sprites/ghost.png"
+  ],
+  "atlas": "atlas.json"
+}

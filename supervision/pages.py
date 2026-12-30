@@ -1,0 +1,2692 @@
+"""Embedded HTML pages for `supervision serve`: dashboard, register, project detail, library, settings.
+
+Vanilla JS + fetch against /api/v1/*; no external assets, no CDN. 所有界面文案面向非程序员（小白）：
+「拦截 / 提醒 / 待确认」代替 block/warn/review；「绑定 / 解绑 / 删除」代替 挂载/卸载/移除；
+「交付前把关」代替 pack/release/export 阶段选择。
+"""
+
+STYLE = """
+/* ============================================================
+   Project Supervision · VI 2.0
+   画布 #f5f6f8 · 块面纯白 · 墨蓝文字 · 单一靛蓝强调 · 状态色只给状态
+   ============================================================ */
+:root {
+  --bg:#f5f6f8; --surface:#ffffff; --well:#f8f9fb;
+  --line:#e5e8ee; --line-2:#d2d8e2;
+  --ink:#0f172a; --ink-2:#3f4a5c; --muted:#6b7689; --faint:#98a2b3;
+  --brand:#3b5bdb; --brand-2:#5b7cfa; --brand-ink:#2b45b0; --brand-bg:#eef2ff; --brand-line:#c9d5fb;
+  --red:#c92a2a; --red-bg:#fdeeee; --amber:#9a5b00; --amber-bg:#fdf3e2;
+  --green:#147a45; --green-bg:#e7f6ee; --violet:#6d28d9;
+  --gray-bg:#f1f3f7; --blue:#3b5bdb; --blue-bg:#eef2ff;
+  --yellow:#9a5b00; --yellow-bg:#fdf3e2;
+  --primary:#3b5bdb; --primary-bg:#eef2ff; --primary-line:#c9d5fb;
+  --sh-1:0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.05);
+  --sh-2:0 8px 24px -8px rgba(15,23,42,.14);
+  --sh-pop:0 24px 56px -16px rgba(15,23,42,.32);
+  --r-sm:6px; --r-md:8px; --r-lg:12px; --r-xl:16px;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --fs-title:28px; --fs-h2:18.5px; --fs-h3:15.5px; --fs-body:15.5px; --fs-sub:14.5px; --fs-small:13.5px;
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; font-size:var(--fs-body); line-height:1.65; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
+::selection { background:rgba(59,91,219,.18); }
+:focus-visible { outline:2px solid var(--brand); outline-offset:2px; border-radius:var(--r-sm); }
+input, select, textarea { accent-color:var(--brand); }
+a { color:var(--brand); text-decoration:none; }
+a:hover { color:var(--brand-ink); text-decoration:underline; }
+code { font-family:var(--mono); font-size:13px; background:#f1f3f7; color:#28324a; padding:1.5px 6px; border-radius:5px; }
+pre { background:#0f172a; color:#dbe4f0; padding:12px 14px; border-radius:var(--r-md); font:12px/1.6 var(--mono); overflow:auto; max-height:320px; white-space:pre-wrap; margin:8px 0; }
+pre[hidden] { display:none; }
+
+/* ---------- 顶栏 ---------- */
+header { position:sticky; top:0; z-index:60; height:56px; padding:0 24px; display:flex; align-items:center; gap:12px; background:rgba(255,255,255,.92); -webkit-backdrop-filter:saturate(1.5) blur(12px); backdrop-filter:saturate(1.5) blur(12px); border-bottom:1px solid var(--line); }
+header h1 { font-size:15.5px; font-weight:650; letter-spacing:-.2px; margin:0; }
+header h1 a { display:flex; align-items:center; gap:9px; color:var(--ink); text-decoration:none; }
+.brand-mark { width:28px; height:28px; border-radius:8px; background:var(--brand); color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 1px 2px rgba(15,23,42,.22); flex:none; }
+.brand-mark svg { width:16px; height:16px; display:block; }
+header .ver { font-size:11.5px; font-weight:500; color:var(--muted); background:#f3f5f8; border-radius:999px; padding:2px 8px; }
+header .ver:empty { display:none; }
+header nav { margin-left:auto; display:flex; gap:2px; }
+header nav a { color:var(--muted); font-size:14px; font-weight:500; padding:6px 13px; border-radius:8px; text-decoration:none; transition:background .15s,color .15s; }
+header nav a:hover { color:var(--ink); background:#f3f5f8; }
+header nav a.active { color:var(--ink); background:#eef1f6; font-weight:600; }
+.mcp-chip { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:500; padding:4px 11px; border-radius:999px; border:1px solid var(--line); background:#fff; color:#475467; white-space:nowrap; text-decoration:none; }
+.mcp-chip::before { content:""; width:6px; height:6px; border-radius:50%; background:#c3cad6; flex:none; }
+.mcp-chip:hover { border-color:var(--line-2); color:#475467; text-decoration:none; }
+.mcp-chip.on { color:var(--green); border-color:#bfe3cf; background:#f4fbf7; }
+.mcp-chip.on::before { background:#16a35a; box-shadow:0 0 0 3px rgba(22,163,90,.16); }
+
+/* ---------- 版心 ---------- */
+main { max-width:1080px; margin:28px auto 96px; padding:0 24px; }
+main.wide { max-width:1140px; }
+.page-head { display:flex; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:22px; }
+.page-title { font-size:var(--fs-title); font-weight:650; letter-spacing:-.4px; line-height:1.25; margin:0; }
+.page-sub { font-size:15px; color:var(--muted); line-height:1.6; margin:6px 0 0; }
+.head-actions { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+/* ---------- 区块：纯白块面 + 图标标题 + 细线分隔 ---------- */
+section, .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:22px 26px 24px; margin-bottom:18px; box-shadow:var(--sh-1); overflow-x:auto; }
+h2 { font-size:var(--fs-h2); font-weight:650; letter-spacing:-.15px; line-height:1.4; margin:0 0 14px; display:flex; align-items:center; gap:9px; }
+.sec-ico { width:28px; height:28px; border-radius:8px; background:var(--brand-bg); color:var(--brand); display:inline-flex; align-items:center; justify-content:center; flex:none; }
+.sec-ico svg { width:16px; height:16px; display:block; }
+h3 { font-size:var(--fs-h3); font-weight:650; margin:16px 0 8px; color:var(--ink); }
+.sec-desc { font-size:var(--fs-sub); color:var(--muted); line-height:1.65; margin:-6px 0 14px; }
+section > .sec-desc { padding-left:37px; }
+.sec-quiet { background:#fbfcfd; border-color:#e9ecf1; box-shadow:none; padding:20px 24px 22px; }
+.sec-quiet > h2 { font-size:15.5px; color:var(--ink-2); }
+.sec-quiet .sec-ico { width:26px; height:26px; border-radius:7px; background:#eef1f5; color:#6b7689; }
+.sec-quiet .sec-ico svg { width:14px; height:14px; }
+.meta { color:var(--muted); font-size:var(--fs-sub); line-height:1.65; margin:8px 0; }
+.ok { color:var(--green); } .bad { color:var(--red); }
+.empty { color:var(--muted); text-align:center; padding:16px; font-size:14px; }
+.empty-card { text-align:center; padding:34px 24px; }
+.empty-card h2 { justify-content:center; }
+
+/* ---------- 按钮 ---------- */
+button { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border:1px solid var(--line-2); background:#fff; color:var(--ink); border-radius:var(--r-md); cursor:pointer; font-family:inherit; font-size:14.5px; font-weight:500; line-height:1.35; white-space:nowrap; transition:background .15s,border-color .15s,box-shadow .15s,color .15s; }
+button:hover { background:#f6f7fa; border-color:#c2cad8; }
+button:disabled { opacity:.5; cursor:default; }
+button.primary { background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 1px 2px rgba(59,91,219,.3); }
+button.primary:hover { background:var(--brand-ink); border-color:var(--brand-ink); }
+button.big { padding:10px 18px; font-size:15px; border-radius:10px; }
+button.danger { color:var(--red); border-color:#f0c4c4; background:#fff; }
+button.danger:hover { background:var(--red-bg); border-color:#e8a9a9; }
+button.danger-solid { background:var(--red); color:#fff; border-color:var(--red); }
+button.danger-solid:hover { background:#a82323; border-color:#a82323; }
+button.mini { padding:4px 10px; font-size:13px; border-radius:7px; }
+a.btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:1px solid var(--line-2); background:#fff; border-radius:var(--r-md); color:var(--ink); font-size:14.5px; font-weight:500; line-height:1.35; text-decoration:none; white-space:nowrap; transition:background .15s,border-color .15s,box-shadow .15s; }
+a.btn:hover { background:#f6f7fa; border-color:#c2cad8; color:var(--ink); text-decoration:none; }
+a.btn.primary { background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 1px 2px rgba(59,91,219,.3); }
+a.btn.primary:hover { background:var(--brand-ink); border-color:var(--brand-ink); color:#fff; }
+a.btn.big { padding:10px 18px; font-size:15px; border-radius:10px; }
+a.btn-link { color:var(--brand); font-size:13.5px; padding:0 2px; }
+a.btn-link:hover { text-decoration:underline; }
+
+/* ---------- 表单 ---------- */
+input[type=text], input[type=password], input[type=number], textarea, select { font-family:inherit; font-size:15px; line-height:1.5; padding:8px 11px; border:1px solid var(--line-2); border-radius:var(--r-md); background:#fff; color:var(--ink); max-width:100%; transition:border-color .15s,box-shadow .15s; }
+input::placeholder, textarea::placeholder { color:#a2acbc; }
+input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, textarea:focus, select:focus { outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(59,91,219,.14); }
+input[type=checkbox] { width:15px; height:15px; margin:0; }
+textarea { width:100%; line-height:1.65; padding:11px 13px; }
+textarea[readonly] { background:var(--well); color:var(--ink-2); border-color:var(--line); }
+label { display:inline-flex; flex-direction:column; font-size:13px; color:var(--ink-2); gap:5px; margin:0; vertical-align:top; }
+label.inline { flex-direction:row; align-items:center; gap:7px; font-size:13.5px; }
+section > label { margin-bottom:10px; }
+.row { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 12px; margin-bottom:12px; }
+.row:last-child { margin-bottom:0; }
+.row > .meta { margin:0; align-self:center; }
+.row-inline { display:flex; gap:8px; flex-wrap:wrap; }
+.row-inline input[type=text] { flex:1; min-width:200px; }
+.cfg-text { width:100%; font:12.5px/1.6 var(--mono); margin-top:6px; }
+
+/* ---------- 徽标 / 提示 / 标签 ---------- */
+.pill { display:inline-flex; align-items:center; padding:2px 10px; border-radius:999px; font-size:13px; font-weight:600; line-height:1.5; white-space:nowrap; }
+.pill.red { background:var(--red-bg); color:var(--red); }
+.pill.yellow { background:var(--amber-bg); color:var(--amber); }
+.pill.green { background:var(--green-bg); color:var(--green); }
+.pill.blue { background:var(--brand-bg); color:var(--brand-ink); }
+.pill.gray { background:var(--gray-bg); color:#5b6678; }
+/* 有文字的背景板一律干净：中性浅底 + 1px 细线 + 左侧色条，不上彩色底 */
+.hint { background:var(--well); border:1px solid var(--line); border-left:3px solid var(--faint); border-radius:var(--r-md); padding:11px 14px; font-size:var(--fs-sub); line-height:1.65; color:var(--ink-2); margin:10px 0; }
+.hint:empty { display:none; }
+.hint b { color:var(--ink); font-weight:650; }
+.hint.info { border-left-color:var(--brand); }
+.hint.warn { border-left-color:#d99a1e; }
+.hint.ok { border-left-color:var(--green); }
+.hint.bad { border-left-color:var(--red); }
+.tag-chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:var(--r-md); padding:3px 10px; font-size:13.5px; color:var(--ink-2); background:var(--well); margin:0 6px 6px 0; }
+.tag-chip .x { border:none; background:none; padding:0 1px; color:var(--faint); cursor:pointer; font-size:12px; line-height:1; }
+.tag-chip .x:hover { color:var(--red); }
+.tag { font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line-2); margin-right:4px; }
+.tag.active { color:var(--green); border-color:#bfe3cf; background:var(--green-bg); }
+.tag.expired { color:var(--red); border-color:#f0c4c4; background:var(--red-bg); }
+
+/* ---------- 首页：Agent 连接面板 ---------- */
+.agent-rows { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--r-lg); overflow:hidden; }
+.agent-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--line); background:var(--surface); font-size:14.5px; }
+.agent-row:last-child { border-bottom:none; }
+.agent-name { font-weight:650; color:var(--ink); min-width:128px; }
+.agent-hint { color:var(--muted); font-size:14px; }
+.agent-foot { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:12px; }
+
+/* ---------- 项目卡：最新结论 + 漏斗 ---------- */
+.proj-latest { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:15px; color:var(--ink-2); }
+.proj-funnel { display:flex; gap:26px; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid #f0f2f6; }
+.fitem { font-size:14px; color:var(--muted); }
+.fitem b { font-size:21px; font-weight:650; color:var(--ink); margin-right:6px; font-variant-numeric:tabular-nums; }
+.fitem.good b { color:var(--green); }
+
+/* ---------- 项目详情：监理控制台（实时） ---------- */
+.ctl-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0 0 12px; }
+.ctl-card { border:1px solid var(--line); border-radius:var(--r-lg); padding:14px 16px; background:var(--surface); }
+.ctl-card h3 { margin:0 0 8px; font-size:13.5px; font-weight:650; color:var(--muted); letter-spacing:.02em; }
+.ctl-big { font-size:15px; color:var(--ink); font-weight:550; line-height:1.6; }
+.ctl-line { font-size:14.5px; color:var(--ink-2); line-height:1.75; }
+.ctl-sub { font-size:13.5px; color:var(--muted); line-height:1.7; }
+.live-feed { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-top:2px; }
+.live-item { display:flex; gap:10px; align-items:baseline; padding:8px 12px; border-bottom:1px solid #f1f3f7; font-size:14px; }
+.live-item:last-child { border-bottom:none; }
+.live-time { font-family:var(--mono); font-size:12.5px; color:var(--faint); flex:none; }
+.live-src { flex:none; font-size:12px; font-weight:600; padding:1px 8px; border-radius:999px; background:#eef1f6; color:#475467; }
+.live-src.mcp { background:var(--brand-bg); color:var(--brand-ink); }
+.live-text { color:var(--ink-2); line-height:1.55; }
+.live-empty { padding:14px; color:var(--muted); font-size:14px; }
+
+/* ---------- 项目详情：在查什么（层级树） ---------- */
+.chk-group { border:1px solid var(--line); border-radius:var(--r-lg); padding:14px 16px; margin-bottom:10px; background:var(--surface); }
+.chk-group:last-child { margin-bottom:0; }
+.chk-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.chk-kind { font-size:12.5px; font-weight:650; color:var(--brand-ink); background:var(--brand-bg); border-radius:6px; padding:2px 8px; }
+.chk-kind.pack { color:#475467; background:#eef1f6; }
+.chk-kind.method { color:#6d28d9; background:#f1ecfe; }
+.chk-name { font-size:16px; font-weight:650; color:var(--ink); }
+.chk-meta { font-size:13.5px; color:var(--muted); }
+.chk-detach { margin-left:auto; }
+.chk-pack-name { font-size:14px; font-weight:600; color:var(--ink-2); margin:10px 0 0; }
+.chk-rules { list-style:none; margin:4px 0 0; padding:0; }
+.chk-rule { display:flex; gap:8px; align-items:baseline; padding:7px 0; border-top:1px solid #f3f5f8; font-size:14.5px; color:var(--ink-2); line-height:1.55; }
+.chk-rule:first-child { border-top:none; }
+.chk-rule .pill { flex:none; }
+.chk-rule-title { flex:1; min-width:180px; }
+.chk-rule-kind { flex:none; font-size:12.5px; color:var(--faint); font-family:var(--mono); max-width:46%; word-break:break-all; }
+.chk-up { font-size:12.5px; color:var(--red); }
+
+/* ---------- 分页 / 报告滚动区 ---------- */
+.pager { display:flex; align-items:center; gap:12px; margin-top:12px; flex-wrap:wrap; }
+.pager .meta { margin:0; }
+.report-scroll { max-height:460px; overflow:auto; border:1px solid var(--line); border-radius:var(--r-lg); padding:6px 16px; margin-top:12px; background:var(--surface); }
+
+/* ---------- 监理库：层级关系图 ---------- */
+.lib-lead { font-size:14.5px; color:var(--ink-2); margin:0 0 10px; }
+.scope-tabs { display:inline-flex; background:#eceff4; border-radius:10px; padding:3px; gap:2px; margin:2px 0 8px; }
+.scope-tab { border:none; background:transparent; color:var(--muted); font-size:13.5px; font-weight:550; padding:6px 15px; border-radius:8px; box-shadow:none; }
+.scope-tab:hover { background:rgba(255,255,255,.6); color:var(--ink); }
+.scope-tab.on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(15,23,42,.14), 0 0 0 1px rgba(15,23,42,.04); }
+.scope-tab .cnt { font-weight:500; color:var(--faint); margin-left:5px; font-variant-numeric:tabular-nums; }
+.scope-tab.on .cnt { color:var(--muted); }
+.scope-note { margin:0 0 8px; }
+.lib-hier { display:grid; grid-template-columns:1fr auto 1fr auto 1fr auto 1fr; align-items:stretch; gap:10px; margin-bottom:10px; }
+.hier-box { border:1px solid var(--line); border-radius:var(--r-lg); padding:12px 14px; background:var(--surface); }
+.hier-box .h-t { font-size:15px; font-weight:650; color:var(--ink); margin-bottom:4px; line-height:1.45; }
+.hier-box .h-d { font-size:13.5px; color:var(--muted); line-height:1.6; }
+.hier-box.core { border-color:var(--brand); box-shadow:0 0 0 1px var(--brand); background:#f7f9ff; }
+.hier-arrow { align-self:center; color:var(--faint); font-size:12.5px; text-align:center; line-height:1.5; white-space:nowrap; }
+.lib-note { font-size:13.5px; color:var(--muted); line-height:1.65; margin:0 0 16px; }
+.cm-group { border:1px solid var(--line); border-radius:var(--r-md); padding:10px 12px; margin-bottom:10px; }
+.cm-pack { font-size:14px; font-weight:650; color:var(--ink); margin-bottom:4px; }
+.cm-row { display:flex; align-items:center; gap:10px; padding:6px 0; border-top:1px solid #f3f5f8; flex-direction:row; font-size:14.5px; cursor:pointer; }
+.cm-row:first-of-type { border-top:none; }
+.cm-title { flex:1; min-width:160px; color:var(--ink-2); line-height:1.5; }
+.cm-src { display:block; font-family:var(--mono); font-size:12px; color:var(--faint); }
+.cm-sev { flex:none; font-size:13.5px; padding:4px 8px; }
+.lib-path { font-family:var(--mono); font-size:12.5px; color:var(--faint); margin-top:4px; word-break:break-all; }
+.chk-path { font-family:var(--mono); font-size:12px; color:var(--faint); font-weight:400; word-break:break-all; margin-top:2px; }
+
+/* ---------- 看板：项目卡 ---------- */
+.proj-list { display:flex; flex-direction:column; gap:16px; }
+.proj-card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:20px 24px; cursor:pointer; box-shadow:var(--sh-1); transition:box-shadow .18s,border-color .18s; }
+.proj-card:hover { border-color:var(--line-2); box-shadow:var(--sh-2); }
+.proj-top { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+.dot { width:9px; height:9px; border-radius:50%; flex:none; background:#c3cad6; }
+.dot.red { background:var(--red); } .dot.yellow { background:#d99a1e; } .dot.green { background:#16a35a; } .dot.unknown { background:#c3cad6; }
+.proj-name { font-size:22px; font-weight:650; letter-spacing:-.2px; color:var(--ink); text-decoration:none; }
+.proj-name:hover { color:var(--brand); text-decoration:none; }
+.proj-path { font-family:var(--mono); font-size:13px; color:var(--faint); margin-top:3px; word-break:break-all; }
+.proj-bottom { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding-top:12px; border-top:1px solid #f0f2f6; }
+.proj-bound { flex:1; min-width:220px; font-size:14px; color:var(--muted); line-height:1.6; }
+.proj-time { font-size:13.5px; color:var(--faint); }
+.proj-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-left:auto; }
+
+/* ---------- 项目详情：指标条 / 问题卡 / 绑定 ---------- */
+.stat-row { display:flex; flex-wrap:wrap; border:1px solid var(--line); border-radius:var(--r-lg); margin:12px 0; background:var(--surface); overflow:hidden; }
+.stat { flex:1 1 0; min-width:96px; padding:11px 16px 10px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:1px; font-size:13.5px; color:var(--muted); }
+.stat:last-child { border-right:none; }
+.stat b { font-size:25px; font-weight:650; line-height:1.2; letter-spacing:-.5px; color:var(--ink); font-variant-numeric:tabular-nums; margin:0; }
+.stat.red b { color:var(--red); } .stat.yellow b { color:var(--amber); } .stat.blue b { color:var(--brand); } .stat.green b { color:var(--green); } .stat.gray b { color:var(--muted); }
+.finding-card { background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--red); border-radius:10px; padding:14px 16px 10px; margin-bottom:10px; }
+.finding-card:last-child { margin-bottom:0; }
+.finding-card.sev-warn { border-left-color:#d99a1e; } .finding-card.sev-review { border-left-color:var(--brand); } .finding-card.sev-error, .finding-card.adv { border-left-color:#b6bfcc; }
+.f-head { display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap; }
+.f-head .pill { margin-top:1px; }
+.f-title { font-size:15.5px; font-weight:600; line-height:1.55; flex:1; min-width:200px; color:var(--ink); }
+.f-meta { font-family:var(--mono); font-size:13px; color:var(--muted); margin:6px 0 0; word-break:break-all; }
+.f-fix { font-size:14.5px; color:var(--green); margin-top:8px; line-height:1.6; }
+.f-foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px solid #f1f3f7; }
+.f-rule { font-family:var(--mono); font-size:13px; color:var(--faint); margin-right:auto; }
+.mount-group { margin-bottom:14px; }
+.mount-label { font-size:12px; font-weight:600; letter-spacing:.03em; color:var(--faint); margin-bottom:7px; }
+.picks { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.timeline { border-left:2px solid #e8ebf1; margin-left:5px; padding-left:18px; display:flex; flex-direction:column; gap:10px; }
+.tl-item { position:relative; font-size:14.5px; line-height:1.65; color:var(--ink-2); }
+.tl-item::before { content:""; position:absolute; left:-24px; top:5.5px; width:8px; height:8px; border-radius:50%; background:#c3cad6; box-shadow:0 0 0 2px #fbfcfd; }
+.tl-item.registered::before, .tl-item.resumed::before { background:#16a35a; }
+.tl-item.paused::before { background:#98a2b3; } .tl-item.check::before { background:var(--brand); } .tl-item.gate::before { background:var(--violet); } .tl-item.waive::before, .tl-item.signoff::before { background:#d99a1e; }
+.tl-time { font-family:var(--mono); color:var(--faint); font-size:12.5px; margin-right:8px; }
+.gate-banner { background:var(--surface); border:1px solid var(--line); border-left:4px solid; border-radius:var(--r-lg); padding:16px 20px; margin:14px 0 0; }
+.gate-banner.ok { border-left-color:var(--green); }
+.gate-banner.bad { border-left-color:var(--red); }
+.gate-banner .g-title { font-size:20px; font-weight:700; letter-spacing:-.2px; }
+.gate-banner.ok .g-title { color:var(--green); }
+.gate-banner.bad .g-title { color:var(--red); }
+.gate-banner > div { font-size:14.5px; color:var(--ink-2); margin-top:2px; }
+.gate-banner ul { margin:8px 0 0; padding-left:20px; font-size:14.5px; line-height:1.7; color:var(--ink-2); }
+
+/* ---------- 监理库 ---------- */
+.tabs { display:inline-flex; background:#eceff4; border-radius:10px; padding:3px; gap:2px; margin:0 0 16px; }
+.tab-btn { border:none; background:transparent; color:var(--muted); font-size:14px; font-weight:550; padding:7px 19px; border-radius:8px; box-shadow:none; }
+.tab-btn:hover { background:rgba(255,255,255,.6); color:var(--ink); }
+.tab-btn.on { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(15,23,42,.14), 0 0 0 1px rgba(15,23,42,.04); }
+.tab-panel[hidden] { display:none; }
+/* 概念说明：纯白底 + 细线，只有示例条带一点靛蓝竖线 */
+.tab-explain { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:18px 20px; margin-bottom:16px; color:var(--ink-2); font-size:var(--fs-sub); line-height:1.7; }
+.tab-explain > b { display:block; font-size:15px; font-weight:650; color:var(--ink); margin-bottom:5px; }
+.tab-explain b { color:var(--ink); font-weight:600; }
+.tab-explain .ex { background:var(--well); border:1px solid var(--line); border-left:3px solid var(--brand); border-radius:var(--r-md); padding:10px 13px; margin-top:10px; font-size:14px; line-height:1.65; color:var(--ink-2); }
+.tab-explain .meta { color:var(--muted); margin:10px 0 0; line-height:1.65; }
+.tab-explain .meta b { color:var(--ink-2); }
+.dropzone { border:1.5px dashed #c6cfdd; border-radius:var(--r-lg); padding:26px 18px; text-align:center; color:var(--ink-2); background:var(--well); cursor:pointer; font-size:14.5px; font-weight:550; transition:border-color .15s,background .15s; }
+.dropzone:hover, .dropzone.over { border-color:var(--brand); background:#f5f8ff; color:var(--brand-ink); }
+.dropzone small { display:block; margin-top:4px; font-size:12.5px; color:var(--muted); font-weight:400; }
+.lib-list { display:flex; flex-direction:column; gap:10px; }
+.lib-row { background:var(--surface); border:1px solid var(--line); border-radius:var(--r-lg); padding:16px 18px; display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+.lib-main { flex:1; min-width:240px; }
+.lib-name { font-size:16.5px; font-weight:650; color:var(--ink); line-height:1.5; }
+.lib-desc { font-size:var(--fs-sub); color:var(--ink-2); line-height:1.6; margin:4px 0 6px; }
+.lib-meta { font-size:13.5px; color:var(--muted); display:flex; gap:4px 12px; flex-wrap:wrap; align-items:center; line-height:1.7; }
+.lib-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.lib-bound { font-size:12.5px; color:var(--ink-2); margin-top:10px; display:flex; gap:2px 6px; flex-wrap:wrap; align-items:center; }
+.pk-name { font-weight:600; font-size:14.5px; color:var(--ink); }
+.pk-meta { font-size:13px; color:var(--muted); font-weight:400; }
+.pk-desc { font-size:13.5px; color:var(--muted); margin-top:3px; line-height:1.55; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.pick-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px; }
+.pick-card { display:flex; gap:10px; align-items:flex-start; flex-direction:row; border:1px solid var(--line); border-radius:10px; padding:12px 14px; cursor:pointer; background:var(--surface); font-size:14px; transition:border-color .15s,background .15s; }
+.pick-card:hover { border-color:var(--line-2); }
+.pick-card.on { border-color:var(--brand); background:#f7f9ff; box-shadow:inset 0 0 0 1px var(--brand); }
+.pick-card input { margin-top:3px; }
+.rule-card { background:var(--surface); border:1px solid var(--line); border-left:3px solid var(--red); border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+.rule-card.sev-warn { border-left-color:#d99a1e; } .rule-card.sev-review { border-left-color:var(--brand); } .rule-card.sev-gray { border-left-color:#c3cad6; }
+.rule-card .rc-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:14.5px; font-weight:600; line-height:1.5; color:var(--ink); }
+.rule-card .rc-line { font-size:13.5px; color:var(--ink-2); margin-top:5px; line-height:1.6; }
+.rule-card .rc-fix { font-size:13.5px; color:var(--green); margin-top:8px; line-height:1.6; }
+details.tech { margin-top:8px; font-size:12.5px; color:var(--muted); }
+details.tech summary { cursor:pointer; }
+details.tech summary:hover { color:var(--ink-2); }
+details.tech pre { margin:8px 0 0; }
+details.waivers { margin-top:8px; font-size:13.5px; color:var(--ink-2); }
+details.waivers summary { cursor:pointer; }
+.waiver-row { padding:5px 0; font-size:12.5px; line-height:1.65; color:var(--ink-2); }
+
+/* ---------- 弹框 ---------- */
+.modal { position:fixed; inset:0; background:rgba(15,23,42,.45); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:99; padding:18px; }
+.modal[hidden] { display:none; }
+.modal-box { background:var(--surface); border-radius:var(--r-xl); box-shadow:var(--sh-pop); width:min(680px,100%); max-height:88vh; display:flex; flex-direction:column; padding:24px 26px; gap:12px; overflow:auto; }
+.modal-box.wide { width:min(880px,100%); }
+.modal-box.confirm { width:min(480px,100%); }
+.modal-box h2 { display:block; font-size:18px; margin:0 0 2px; }
+.modal-box h3 { font-size:14.5px; margin:12px 0 8px; }
+.confirm-title { font-size:18px !important; margin:0 !important; }
+.confirm-lines { margin:4px 0 6px; padding-left:18px; font-size:14px; line-height:1.7; color:var(--ink-2); }
+.confirm-actions { display:flex; gap:10px; justify-content:flex-end; margin-top:6px; }
+.fs-list { border:1px solid var(--line); border-radius:10px; overflow:auto; flex:1; min-height:200px; }
+.fs-item { padding:10px 12px; border-bottom:1px solid #f1f3f7; cursor:pointer; display:flex; gap:8px; align-items:center; font-size:14px; }
+.fs-item:hover { background:var(--well); }
+.fs-item .proj { margin-left:auto; font-size:11.5px; color:var(--green); background:var(--green-bg); padding:1px 8px; border-radius:999px; }
+
+/* ---------- 自动监理说明块（.ai-box 不再有底色，两块白卡） ---------- */
+.ai-box { display:flex; flex-direction:column; gap:12px; margin-top:12px; }
+.steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.step { border:1px solid var(--line); border-radius:var(--r-lg); padding:16px 18px; background:var(--surface); display:flex; flex-direction:column; gap:8px; text-align:left; }
+.step .t { font-weight:650; font-size:14.5px; color:var(--ink); }
+.step .d { font-size:var(--fs-sub); color:var(--muted); flex:1; line-height:1.6; }
+.guide-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:16px; justify-content:center; }
+
+/* ---------- 报告 / 表格 ---------- */
+.md-body { font-size:14px; line-height:1.7; }
+.md-body h1 { font-size:17px; margin:14px 0 6px; }
+.md-body h2 { display:block; font-size:15.5px; margin:16px 0 6px; }
+.md-body h3 { font-size:14px; margin:12px 0 4px; }
+.md-body table { margin:8px 0; border-collapse:collapse; width:100%; }
+.md-body th { font-size:13px; color:var(--muted); font-weight:600; text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); background:var(--well); }
+.md-body td { border-bottom:1px solid #f1f3f7; padding:7px 10px; text-align:left; font-size:14px; }
+.md-body ul { margin:4px 0; padding-left:20px; }
+.md-body p { margin:5px 0; }
+.md-body li.md-sub { list-style:none; margin-left:-14px; color:var(--ink-2); font-size:13px; }
+table.simple { border-collapse:collapse; width:100%; font-size:14.5px; }
+table.simple th { text-align:left; font-size:13px; font-weight:600; color:var(--muted); padding:7px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+table.simple td { padding:8px 10px; border-bottom:1px solid #f1f3f7; vertical-align:top; }
+section .card { padding:14px 16px; margin-bottom:10px; border-radius:var(--r-lg); box-shadow:none; }
+
+/* ---------- 项目页头部微调 ---------- */
+#p-time { margin-left:auto; }
+#auto-line .pill, #auto-status-line .pill, #env-line .pill { margin-right:4px; }
+#results-sec > .row:first-child { margin-bottom:6px; }
+
+/* ---------- 响应式 ---------- */
+@media (max-width:720px) {
+  header { height:auto; min-height:52px; padding:8px 14px; flex-wrap:wrap; }
+  main { padding:0 14px; margin-top:20px; }
+  section, .card { padding:18px 16px; }
+  section > .sec-desc { padding-left:0; }
+  .lib-hier { grid-template-columns:1fr; }
+  .hier-arrow { padding:2px 0; }
+  .ctl-grid { grid-template-columns:1fr; }
+  .proj-card { padding:16px; }
+  .proj-name { font-size:18px; }
+  .fitem b { font-size:19px; }
+  .proj-funnel { gap:18px; }
+  .proj-actions { width:100%; }
+  .proj-actions > * { flex:1; text-align:center; }
+  .page-title { font-size:22px; }
+  .stat-row { display:grid; grid-template-columns:repeat(2,1fr); }
+  .stat { border-right:none; border-bottom:1px solid var(--line); }
+  .stat:nth-child(odd) { border-right:1px solid var(--line); }
+  .modal { padding:0; align-items:flex-end; }
+  .modal-box { border-radius:16px 16px 0 0; width:100%; max-height:92vh; }
+}
+"""
+
+NAV = (
+    '<nav><a href="/" class="{home}">看板</a><a href="/rulepacks" class="{packs}">监理库</a>'
+    '<a href="/settings" class="{settings}">设置</a></nav>'
+)
+
+COMMON_JS = """
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function api(method, url, body) {
+  const opts = { method, headers: {} };
+  if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const res = await fetch(url, opts);
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = { ok: false, error: "响应不是 JSON" }; }
+  if (!res.ok && data && data.ok === undefined) data.ok = false;
+  return data;
+}
+async function fileToB64(file) {
+  return await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1]);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+function fmtTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function statusLabel(st) { return ({green: "通过", yellow: "有提醒", red: "有拦截", unknown: "未检查"})[st] || st; }
+function sevLabel(sev, advisory, status) {
+  if (status === "error") return "检查出错";
+  if (advisory) return "仅参考";
+  return ({block: "拦截", warn: "提醒", review: "待确认"})[sev] || "提醒";
+}
+function sevCls(sev, advisory, status) {
+  if (status === "error" || advisory) return "gray";
+  return sev === "block" ? "red" : (sev === "warn" ? "yellow" : (sev === "review" ? "blue" : "gray"));
+}
+function fmtGlobs(g) {
+  const arr = Array.isArray(g) ? g : [g];
+  return arr.map(x => {
+    const s = String(x);
+    if (s === "**/*") return "所有文件";
+    let m = s.match(/^\\*\\*\\/\\*\\.(\\w+)$/); if (m) return `任意目录的 .${m[1]} 文件`;
+    m = s.match(/^([\\w./-]+)\\/\\*\\.(\\w+)$/); if (m) return `${m[1]} 目录下的 .${m[2]} 文件`;
+    return `路径形如 ${s} 的文件`;
+  }).join("、");
+}
+function describeWhen(when) {
+  if (!when || (!when.include && !when.exclude)) return "项目里所有文件";
+  const parts = [];
+  if (when.include) parts.push("只看 " + fmtGlobs(when.include));
+  if (when.exclude) parts.push("跳过 " + fmtGlobs(when.exclude));
+  return parts.join("；");
+}
+function describeCheck(r) {
+  const kind = r.kind || "builtin";
+  const c = r.check || {};
+  if (kind === "command") return `在项目目录里运行检查程序：${(c.cmd || []).join(" ")}（cwd = 项目根；退出码 0 算通过）`;
+  if (kind === "script") return `运行规则包自带的检查脚本：${c.entry || "（未指定）"}`;
+  if (kind === "llm") return `交给 AI 按要点给建议（只算「仅参考」，永远不会拦截）：${String(c.rubric || "").split("\\n")[0].slice(0, 60)}`;
+  switch (c.type || "") {
+    case "naming": return `文件名（不含扩展名）必须完全符合格式 ${c.pattern}`;
+    case "forbidden_regex": return `文件内容里出现 ${c.pattern} 就算不合格`;
+    case "exists": return `必须存在：${(c.paths || []).join("、")}`;
+    case "file_size": return c.max_kb != null ? `每个文件不能超过 ${c.max_kb} KB` : `每个文件不能超过 ${c.max_bytes} 字节`;
+    case "png_size": {
+      const a = [];
+      if (c.max_width != null) a.push(`宽不超过 ${c.max_width}`);
+      if (c.max_height != null) a.push(`高不超过 ${c.max_height}`);
+      if (c.min_width != null) a.push(`宽不小于 ${c.min_width}`);
+      if (c.min_height != null) a.push(`高不小于 ${c.min_height}`);
+      if (c.must_be_power_of_two) a.push("宽高必须是 2 的幂（如 64、128）");
+      return "PNG 图片尺寸：" + (a.join("、") || "按配置限制");
+    }
+    case "png_palette": return `图片颜色不超过 ${c.max_colors || "?"} 种` + (c.allowed_colors ? `，且只能用色板文件 ${c.allowed_colors} 里的颜色` : "");
+    case "glob_count": {
+      const inc = fmtGlobs(c.include);
+      if (c.min != null && c.max != null) return `「${inc}」的文件数量要在 ${c.min}–${c.max} 个之间`;
+      if (c.min != null) return `「${inc}」的文件至少 ${c.min} 个`;
+      if (c.max != null) return `「${inc}」的文件最多 ${c.max} 个`;
+      return `「${inc}」的文件数量按配置限制`;
+    }
+    case "json_schema": return `按 ${c.schema_file || "规则里写好的格式"} 校验匹配到的 JSON 文件`;
+    case "manifest_refs": return `读清单文件 ${c.manifest} 里「${(c.fields || []).join("、")}」列出的每一项，对应文件必须存在`;
+    case "text_contains": return `文件内容里必须出现 ${c.pattern}，至少 ${c.min_count || 1} 次`;
+    case "asset_refs": return `代码里引用的素材名必须都能在 ${c.asset_dir} 目录里找到`;
+    default: return `自定义检查（${c.type || kind}）——细节见下方「技术细节」`;
+  }
+}
+async function initHeader() {
+  try {
+    const h = await api("GET", "/api/v1/health");
+    const ver = document.getElementById("ver");
+    if (ver) ver.textContent = "v" + (h.version || "");
+    const chip = document.getElementById("mcp-chip");
+    if (chip) {
+      const m = h.mcp || {};
+      if (m.connected) { chip.textContent = "AI 助手对话：已接通"; chip.className = "mcp-chip on"; }
+      else if (m.last_seen) { chip.textContent = "AI 助手对话：已配置"; chip.className = "mcp-chip"; }
+      else { chip.textContent = "AI 助手对话：未配置"; chip.className = "mcp-chip"; }
+      chip.title = m.last_seen ? ("上次 AI 调用：" + m.last_seen + " · " + (m.last_method || "")) : "到「设置」复制 MCP 配置后，AI 才能在对话框里调用平台";
+    }
+    return h;
+  } catch (e) { return {}; }
+}
+setInterval(() => { initHeader(); }, 20000);
+
+const SEC_ICON_PAT = {
+  alert:'<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  bolt:'<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  layers:'<path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
+  file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  list:'<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>',
+  bookmark:'<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+  importi:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+  package:'<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  book:'<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+  sliders:'<path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/>',
+  plug:'<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8z"/>',
+  cpu:'<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3"/><path d="M15 1v3"/><path d="M9 20v3"/><path d="M15 20v3"/><path d="M20 9h3"/><path d="M20 14h3"/><path d="M1 9h3"/><path d="M1 14h3"/>',
+  spark:'<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3z"/>',
+  database:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/>',
+  chart:'<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  trend:'<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  folder:'<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2z"/>',
+  compass:'<circle cx="12" cy="12" r="10"/><path d="m16.2 7.8-2.9 6.3-6.3 2.9 2.9-6.3 6.3-2.9z"/>',
+  ring:'<circle cx="12" cy="12" r="9"/>'
+};
+const SEC_ICON_MAP = [
+  ["当前问题", "alert"], ["发布前验收", "shield"], ["交付前把关", "shield"], ["自动监理", "bolt"],
+  ["这个项目在查什么", "layers"], ["用了哪些检查", "layers"], ["Agent 连接", "plug"],
+  ["历史报告", "file"], ["监理日志", "list"], ["确认与先放过", "bookmark"],
+  ["导入规则包", "importi"], ["已导入的规则包", "package"], ["导入方法论", "importi"], ["已导入的方法论", "book"],
+  ["已有的策略", "sliders"], ["AI 助手接入", "plug"], ["运行环境", "cpu"], ["AI 模型", "spark"],
+  ["数据位置", "database"], ["第一次使用", "compass"], ["选一个本地项目文件夹", "folder"],
+  ["选要一起用的检查", "layers"], ["项目总览", "chart"], ["到期提醒", "clock"], ["全局高频规则", "trend"]
+];
+function decorateSections() {
+  const svg = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + p + "</svg>";
+  document.querySelectorAll("section").forEach(sec => {
+    const h2 = sec.querySelector("h2");
+    if (!h2 || h2.dataset.secIco) return;
+    h2.dataset.secIco = "1";
+    const txt = h2.textContent || "";
+    const hit = SEC_ICON_MAP.find(([k]) => txt.includes(k));
+    const span = document.createElement("span");
+    span.className = "sec-ico";
+    span.innerHTML = svg(SEC_ICON_PAT[hit ? hit[1] : "ring"]);
+    h2.insertBefore(span, h2.firstChild);
+  });
+}
+decorateSections();
+function uiConfirm(opts) {
+  return new Promise((resolve) => {
+    let m = document.getElementById("ui-confirm");
+    if (!m) { m = document.createElement("div"); m.id = "ui-confirm"; m.className = "modal"; document.body.appendChild(m); }
+    m.hidden = false;
+    m.innerHTML = `<div class="modal-box confirm"><h2 class="confirm-title">${esc(opts.title || "确认？")}</h2>
+      <ul class="confirm-lines">${(opts.lines || []).map(l => `<li>${esc(l)}</li>`).join("")}</ul>
+      <div class="confirm-actions"><button id="uc-cancel" class="big">取消</button><button id="uc-ok" class="big ${opts.danger ? "danger-solid" : "primary"}">${esc(opts.okText || "确定")}</button></div></div>`;
+    const done = (v) => { m.hidden = true; resolve(v); };
+    m.querySelector("#uc-cancel").onclick = () => done(false);
+    m.querySelector("#uc-ok").onclick = () => done(true);
+    m.onclick = (e) => { if (e.target === m) done(false); };
+    m.querySelector("#uc-cancel").focus();
+  });
+}
+"""
+
+
+_LOGO_SVG = (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+    'stroke-linejoin="round"><path d="M12 3l7 3v5.2c0 4.4-3 7.9-7 9.8-4-1.9-7-5.4-7-9.8V6l7-3z"/>'
+    '<path d="M9 12.2l2.1 2.1 4-4.1"/></svg>'
+)
+
+
+def _header(active):
+    return (
+        '<header><h1><a href="/"><span class="brand-mark">' + _LOGO_SVG + '</span>Project Supervision</a></h1><span class="ver" id="ver"></span>'
+        + NAV.format(
+            home='class="active"' if active == "home" else "",
+            packs='class="active"' if active == "packs" else "",
+            settings='class="active"' if active == "settings" else "",
+        )
+        + '<a class="mcp-chip" id="mcp-chip" href="/settings#sec-mcp">AI 助手对话：…</a></header>'
+    ).replace('class=""', "")
+
+
+INDEX_HTML = (
+    """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b5bdb'/%3E%3Cpath d='M7 12.5l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Project Supervision — 我的项目</title>
+<style>"""
+    + STYLE
+    + """</style>
+</head>
+<body>
+"""
+    + _header("home")
+    + """
+<main class="wide">
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">我的项目</h1>
+      <p class="page-sub" id="summary-line">AI 每改完一次，自动被监理检查；你只看结果、确认和放行。</p>
+    </div>
+    <div class="head-actions">
+      <a class="btn primary big" href="/register" id="new-project-btn">＋ 登记新项目</a>
+    </div>
+  </div>
+
+  <section id="agent-panel">
+    <h2>Agent 连接</h2>
+    <div class="sec-desc">这个平台和你的 AI 编程工具之间有两条连接：<b>① 自动监理钩子</b>——AI 每写完一次文件自动检查，拦截直接回传给 AI 修（装上就不用管）；<b>② AI 助手对话（MCP）</b>——让你直接在 AI 的对话框里说「帮我检查这个项目」，AI 通过这条通道来调用平台（第一次要先到「设置」粘贴一段配置）。</div>
+    <div id="agent-rows" class="agent-rows"><div class="agent-row"><span class="agent-hint">检查中…</span></div></div>
+    <div class="agent-foot">
+      <span class="meta" id="live-ind" style="margin:0">看板盯文件：检测中…</span>
+      <a class="btn-link" href="/settings#sec-auto">到「设置 → 自动监理」安装 / 看说明 →</a>
+    </div>
+  </section>
+
+  <div id="env-banner"></div>
+  <div id="guide"></div>
+
+  <div id="list" class="proj-list"></div>
+  <div class="meta">点项目卡片进入详情：看当前问题、做发布前验收、看控制台和日志。<br>
+  不想自己点？<a href="/settings#sec-mcp">到「设置」复制 MCP 配置和一句话</a>，让 AI 助手替你登记、检查、修复。</div>
+</main>
+<script>
+"""
+    + COMMON_JS
+    + """
+const AGENT_LABELS = { qoder: "Qoder CN", claude: "Claude Code", workbuddy: "WorkBuddy", trae: "Trae", codex: "Codex" };
+
+function renderGuide(projects) {
+  const g = document.getElementById("guide");
+  if (projects.length) { g.innerHTML = ""; return; }
+  g.innerHTML = `<section class="empty-card">
+    <h2>第一次使用？三步看懂</h2>
+    <div class="steps">
+      <div class="step"><div class="t">1 · 登记项目</div><div class="d">选一个本地项目文件夹，检查内容之后也能绑。</div></div>
+      <div class="step"><div class="t">2 · 自动检查（不用你手点）</div><div class="d">AI 每改完一次文件自动查；拦截的问题直接回传给 AI 修，修不完不让它停。</div></div>
+      <div class="step"><div class="t">3 · 发布前验收</div><div class="d">把成果交出去之前点「做一次验收」，通过才放行。</div></div>
+    </div>
+    <div class="guide-actions" style="justify-content:center;margin-top:16px">
+      <a class="btn primary big" href="/register">＋ 登记第一个项目</a>
+      <button class="big" id="demo-btn">一键体验示例</button>
+      <span class="meta" id="demo-msg" style="margin:0"></span>
+    </div>
+  </section>`;
+  decorateSections();
+  const db = document.getElementById("demo-btn");
+  if (db) db.onclick = async () => {
+    const dm = document.getElementById("demo-msg");
+    db.disabled = true; if (dm) { dm.className = "meta"; dm.textContent = "正在生成示例…"; }
+    const r = await api("POST", "/api/v1/demo", {});
+    if (!r.ok) { if (dm) { dm.className = "hint bad"; dm.textContent = "示例生成失败：" + (r.error || "未知错误"); } db.disabled = false; return; }
+    await load(); loadAgentPanel();
+  };
+}
+
+async function loadAgentPanel() {
+  const el = document.getElementById("agent-rows");
+  if (!el) return;
+  const [a, h] = await Promise.all([api("GET", "/api/v1/auto"), api("GET", "/api/v1/health")]);
+  const hk = (a && a.hooks) || {};
+  const labels = hk.labels || AGENT_LABELS;
+  const detected = hk.detected || [];
+  const glob = hk.global || {};
+  const proj = hk.projects || {};
+  const rows = [];
+  const agents = detected.length ? detected : Object.keys(AGENT_LABELS);
+  for (const ag of agents) {
+    const name = labels[ag] || AGENT_LABELS[ag] || ag;
+    const gOn = !!(glob[ag] && glob[ag].installed);
+    let onCount = 0, total = 0;
+    for (const pid of Object.keys(proj)) { total++; if (proj[pid] && proj[pid][ag] && proj[pid][ag].installed) onCount++; }
+    let pill, hint;
+    if (gOn) { pill = '<span class="pill green">自动监理钩子：已装（全局）</span>'; hint = "AI 每次写完文件自动检查，拦截回传给 AI 修"; }
+    else if (onCount > 0) { pill = `<span class="pill green">自动监理钩子：已装（${onCount}/${total} 个项目）</span>`; hint = "AI 每次写完文件自动检查，拦截回传给 AI 修"; }
+    else { pill = '<span class="pill gray">自动监理钩子：未装</span>'; hint = "装上后 AI 每写完一次文件自动检查，不用你手点"; }
+    if (!detected.length) hint = "没检测到已安装的 AI 编程工具（默认按 Qoder CN 处理）";
+    rows.push(`<div class="agent-row"><span class="agent-name">${esc(name)}</span>${pill}<span class="agent-hint">${esc(hint)}</span></div>`);
+  }
+  const m = (h && h.mcp) || {};
+  const tool = (m.last_method || "").replace("tools/call:", "");
+  if (m.connected) {
+    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill green">已接通</span><span class="agent-hint">最近活动 ${esc(fmtTime(m.last_seen))}${tool ? " · AI 在对话框里调用了平台的 " + esc(tool) : ""}</span></div>`);
+  } else if (m.last_seen) {
+    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">已配置 · 最近没调用</span><span class="agent-hint">上次活动 ${esc(fmtTime(m.last_seen))}${tool ? " · " + esc(tool) : ""}${m.count ? "（累计 " + esc(String(m.count)) + " 次）" : ""}。这条只在 AI 于对话框里用到平台工具时才有活动——超过 5 分钟没调用就会这样显示，下次调用会自动变成「已接通」，不用管</span></div>`);
+  } else {
+    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">未配置</span><span class="agent-hint">还没配过：到「设置 → AI 助手接入」把那段配置粘贴给你的 AI 客户端一次，之后就能在对话框里让 AI 帮你登记、检查、修复</span></div>`);
+  }
+  el.innerHTML = rows.join("");
+  const ind = document.getElementById("live-ind");
+  const w = (a && a.watch) || {};
+  if (w.alive) {
+    ind.textContent = "看板盯文件：运行中（改完文件约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动复查）";
+    ind.className = "meta ok";
+  } else {
+    ind.textContent = "看板盯文件：未运行（用 supervision start 启动即可自动盯文件）";
+    ind.className = "meta";
+  }
+}
+
+function verdictLine(p) {
+  if (!p.summary) return { cls: "unknown", text: "还没检查过：点「检查一下」开始第一次检查" };
+  const s = p.summary;
+  const parts = [];
+  if (s.block) parts.push(s.block + " 条规则拦截（必须修）");
+  if (s.warn) parts.push(s.warn + " 条提醒");
+  if (s.review) parts.push(s.review + " 条待确认");
+  if (s.pass) parts.push(s.pass + " 条规则通过");
+  if (s.waived) parts.push(s.waived + " 条已豁免");
+  if (s.error) parts.push(s.error + " 条检查出错");
+  return { cls: p.status || "unknown", text: "最新检查：" + (parts.join(" · ") || "没有可检查的规则") };
+}
+
+async function load() {
+  loadEnvBanner();
+  const data = await api("GET", "/api/v1/projects");
+  const projects = data.projects || [];
+  renderGuide(projects);
+  const list = document.getElementById("list");
+  if (!projects.length) { list.innerHTML = ""; return; }
+  list.innerHTML = projects.map(p => {
+    const v = verdictLine(p);
+    const mounts = [];
+    if ((p.rulepacks || []).length) mounts.push("规则包 " + p.rulepacks.map(esc).join("、"));
+    if ((p.methodologies || []).length) mounts.push("方法论 " + p.methodologies.map(esc).join("、"));
+    const bound = mounts.length ? "在用检查：" + mounts.join(" · ") : "还没绑定任何检查内容（点进去可以绑）";
+    const st = p.stats || {};
+    const supPill = p.paused ? '<span class="pill gray">已暂停监理</span>' : '<span class="pill green">监理中</span>';
+    return `<div class="proj-card" data-card="${esc(p.id)}" role="link" tabindex="0">
+      <div class="proj-top">
+        <a class="proj-name" href="/project/${encodeURIComponent(p.id)}">${esc(p.name)}</a>
+        ${supPill}
+        ${p.checking ? '<span class="pill blue">正在检查…</span>' : ""}
+        <span class="proj-time" style="margin-left:auto">${p.generated_at ? "最近检查 " + esc(fmtTime(p.generated_at)) : "还没检查"}</span>
+      </div>
+      <div class="proj-path">${esc(p.path)}</div>
+      <div class="proj-latest"><span class="dot ${esc(v.cls)}"></span><span>${esc(v.text)}</span></div>
+      <div class="proj-funnel">
+        <span class="fitem" title="累计检查次数"><b>${st.checks || 0}</b>检查次数</span>
+        <span class="fitem" title="累计发现过的不重复问题（按规则 + 文件）"><b>${st.issues_found || 0}</b>发现问题</span>
+        <span class="fitem good" title="发现过的问题里，现在已经不再出现的"><b>${st.issues_resolved || 0}</b>已解决</span>
+        <span class="fitem" title="点过多少次「发布前验收」，其中通过多少次"><b>${st.gate_runs || 0}</b>次验收（通过 ${st.gate_passed || 0}）</span>
+      </div>
+      <div class="proj-bottom">
+        <span class="proj-bound">${bound}</span>
+        <div class="proj-actions">
+          <button class="btn-check" data-id="${esc(p.id)}">检查一下</button>
+          <button class="btn-pause" data-id="${esc(p.id)}" data-paused="${p.paused ? "1" : "0"}">${p.paused ? "启动监理" : "暂停监理"}</button>
+          <a class="btn primary" href="/project/${encodeURIComponent(p.id)}">进入 →</a>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  list.querySelectorAll(".proj-card").forEach(card => {
+    card.onclick = (e) => { if (e.target.closest("button,a")) return; location.href = "/project/" + encodeURIComponent(card.dataset.card); };
+    card.onkeydown = (e) => { if (e.key === "Enter") location.href = "/project/" + encodeURIComponent(card.dataset.card); };
+  });
+  list.querySelectorAll(".btn-check").forEach(b => b.onclick = async (e) => {
+    e.stopPropagation();
+    b.disabled = true; b.textContent = "检查中…";
+    try { await api("POST", `/api/v1/projects/${encodeURIComponent(b.dataset.id)}/check`, {}); }
+    finally { await load(); }
+  });
+  list.querySelectorAll(".btn-pause").forEach(b => b.onclick = async (e) => {
+    e.stopPropagation();
+    const paused = b.dataset.paused === "1";
+    await api("POST", `/api/v1/projects/${encodeURIComponent(b.dataset.id)}/${paused ? "resume" : "pause"}`, {});
+    await load();
+  });
+}
+initHeader().then(h => {
+  if (h.watch) {
+    const es = new EventSource("/api/v1/events");
+    let timer = null;
+    es.addEventListener("update", () => { if (timer) return; timer = setTimeout(() => { timer = null; load(); }, 200); });
+  }
+});
+async function loadEnvBanner() {
+  const el = document.getElementById("env-banner");
+  if (!el) return;
+  const d = await api("GET", "/api/v1/env");
+  if (!d || !d.ok || !(d.missing || []).length) { el.innerHTML = ""; return; }
+  const rows = d.missing.map(m => {
+    const who = (m.needed_by || []).map(n => `${n.kind}《${n.id}》`).slice(0, 2).join("、");
+    const inst = m.install || {};
+    const act = inst.can_auto
+      ? `<button class="env-install" data-tool="${esc(m.tool)}">一键安装 ${esc(m.tool)}</button>`
+      : `手动安装：<code>${esc(inst.command || "")}</code>`;
+    return `<div style="margin:4px 0">✗ <b>${esc(m.tool)}</b>（${esc(who)} 需要）　${act}</div>`;
+  }).join("");
+  el.innerHTML = `<div class="hint warn" id="env-banner-box" style="margin:0 0 12px"><b>运行环境缺 ${d.missing.length} 样</b>——用到它们的检查程序会跑不起来：${rows}<div class="meta" style="margin:4px 0 0"><span id="env-banner-msg"></span><a href="/settings#sec-env">到「设置 → 运行环境」查看全部 / 重新检查</a></div></div>`;
+  document.querySelectorAll("#env-banner .env-install").forEach(b => b.onclick = async () => {
+    const msg = document.getElementById("env-banner-msg");
+    b.disabled = true; b.textContent = "安装中…";
+    msg.textContent = `正在安装 ${b.dataset.tool}（可能要一两分钟）…`;
+    const r = await api("POST", "/api/v1/env/install", { tool: b.dataset.tool });
+    const res = ((r && r.results) || [])[0] || {};
+    if (res.ok) { msg.textContent = "✓ 安装完成，重新检查中…"; await new Promise(x => setTimeout(x, 500)); await loadEnvBanner(); }
+    else { b.disabled = false; b.textContent = "一键安装 " + b.dataset.tool; msg.className = "bad"; msg.textContent = `没能自动装：${res.error || ""}；可手动执行 ${res.command || ""}`; }
+  });
+}
+loadAgentPanel();
+setInterval(() => { if (!document.hidden) loadAgentPanel(); }, 15000);
+load();
+</script>
+</body>
+</html>
+"""
+)
+
+
+REGISTER_HTML = (
+    """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b5bdb'/%3E%3Cpath d='M7 12.5l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Project Supervision — 登记新项目</title>
+<style>"""
+    + STYLE
+    + """</style>
+</head>
+<body>
+"""
+    + _header("home")
+    + """
+<main>
+  <div class="page-head">
+    <div>
+      <a class="meta" href="/">← 返回看板</a>
+      <h1 class="page-title">登记新项目</h1>
+      <p class="page-sub">选一个本地项目文件夹。登记后自动检查，并给 AI 装上自动检查钩子：以后 AI 每写完一次文件都会被检查。</p>
+    </div>
+  </div>
+
+  <section>
+    <h2>1 · 选一个本地项目文件夹</h2>
+    <div class="row">
+      <label style="flex:1;min-width:280px">项目文件夹
+        <span class="row-inline">
+          <input type="text" id="add-path" placeholder="点右边「选择文件夹」，或直接粘贴路径">
+          <button type="button" id="pick-btn" class="big primary">选择文件夹</button>
+        </span>
+      </label>
+      <label>显示名（可选）<input type="text" id="add-name" style="width:190px" placeholder="比如：我的游戏"></label>
+    </div>
+    <label class="inline"><input type="checkbox" id="add-detect" checked> 自动识别素材、文档、源码文件夹（只在这个项目里记一份小配置 .supervision/project.json）</label>
+    <label class="inline"><input type="checkbox" id="add-hooks" checked> 给 AI 装自动检查钩子（推荐）：AI 每次写完文件自动检查，拦截问题直接回传给 AI 修，修不完不让它停（按本机装了的 AI 写入项目本地钩子配置，不动项目其它文件）</label>
+  </section>
+
+  <section>
+    <h2>2 · 选要一起用的检查（可以跳过，登记后也能绑）</h2>
+    <div class="tab-explain"><b>规则包 = 一份检查清单；方法论 = 别人的整套做法（自带的检查程序会自动接入）</b>策略登记后在项目页里绑。<strong>不知道选什么就先留空。</strong></div>
+    <div id="pick-list" class="pick-list"><span class="meta">加载中…</span></div>
+  </section>
+
+  <div class="row">
+    <button class="primary big" id="add-btn">登记项目</button>
+    <span id="add-msg"></span>
+  </div>
+
+  <div class="modal" id="fs-modal" hidden>
+    <div class="modal-box">
+      <h2 style="margin:0">选择项目文件夹</h2>
+      <div class="meta" id="fs-path" style="margin:0"></div>
+      <div class="fs-list" id="fs-list"></div>
+      <div class="row">
+        <button id="fs-up">↑ 上一级</button>
+        <button class="primary big" id="fs-choose">选这个文件夹</button>
+        <button id="fs-close" style="margin-left:auto">取消</button>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+"""
+    + COMMON_JS
+    + """
+const fsState = { path: "", parent: null };
+async function loadFs(path) {
+  const data = await api("GET", "/api/v1/fs" + (path ? "?path=" + encodeURIComponent(path) : ""));
+  const listEl = document.getElementById("fs-list");
+  if (!data.ok) { listEl.innerHTML = `<div class="empty">${esc(data.error || "读取失败")}</div>`; return; }
+  fsState.path = data.path; fsState.parent = data.parent;
+  document.getElementById("fs-path").textContent = data.path;
+  document.getElementById("fs-up").disabled = !data.parent;
+  listEl.innerHTML = (data.dirs || []).map(d => `<div class="fs-item" data-path="${esc(d.path)}">${esc(d.name)}${d.is_project ? `<span class="proj">像项目</span>` : ""}</div>`).join("") || `<div class="empty">这个文件夹里没有子文件夹，可以直接选它</div>`;
+  listEl.querySelectorAll(".fs-item").forEach(it => it.onclick = () => loadFs(it.dataset.path));
+}
+function openFs(path) {
+  document.getElementById("fs-modal").hidden = false;
+  loadFs(path || "");
+}
+document.getElementById("pick-btn").onclick = () => openFs(document.getElementById("add-path").value.trim());
+document.getElementById("fs-close").onclick = () => { document.getElementById("fs-modal").hidden = true; };
+document.getElementById("fs-up").onclick = () => { if (fsState.parent) loadFs(fsState.parent); };
+document.getElementById("fs-choose").onclick = () => {
+  if (!fsState.path) return;
+  document.getElementById("add-path").value = fsState.path;
+  document.getElementById("fs-modal").hidden = true;
+  const m = document.getElementById("add-msg"); m.className = "hint ok"; m.textContent = "已选择文件夹：" + fsState.path;
+};
+
+async function loadPicks() {
+  const [rpD, mD] = await Promise.all([api("GET", "/api/v1/rulepacks"), api("GET", "/api/v1/methodologies")]);
+  const allPacks = (rpD.packs || []).filter(p => !String(p.author || "").startsWith("methodology:"));
+  const allMeths = mD.methodologies || [];
+  const packs = allPacks.filter(p => p.scope !== "project");
+  const meths = allMeths.filter(m => m.scope !== "project");
+  const hidden = (allPacks.length - packs.length) + (allMeths.length - meths.length);
+  const cards = [];
+  for (const p of packs) {
+    cards.push(`<label class="pick-card"><input type="checkbox" data-kind="rulepack" value="${esc(p.id)}">
+      <span><span class="pk-name">${esc(p.name || p.id)}</span> <span class="pk-meta">规则包 · ${p.rule_count} 条规则</span>
+      <div class="pk-desc">${esc(p.description || "（这个规则包没有写说明）")}</div></span></label>`);
+  }
+  for (const m of meths) {
+    const bindable = (m.rulepacks || []).length > 0;
+    cards.push(`<label class="pick-card"><input type="checkbox" data-kind="methodology" value="${esc(m.id)}" ${bindable ? "" : "disabled"}>
+      <span><span class="pk-name">${esc(m.name || m.id)}</span> <span class="pk-meta">方法论 · ${m.gate_count} 条门禁 · ${m.program_count} 个检查程序${bindable ? "" : " · 只有清单，不能绑定"}</span>
+      <div class="pk-desc">${esc(m.description || "（没有说明）")}</div></span></label>`);
+  }
+  if (hidden) cards.push(`<div class="meta" style="margin:2px 0 0">另有 ${hidden} 个<b>项目级</b>内容（只属于某个项目）不在此列出——如果登记的就是那个项目，登记后到项目页「绑定检查内容」里绑定。</div>`);
+  document.getElementById("pick-list").innerHTML = cards.join("") || `<div class="hint info" style="margin:0">监理库里还没有可绑定的检查内容——登记后到「监理库」导入，或让 AI 助手帮你配。</div>`;
+  document.querySelectorAll("#pick-list input").forEach(cb => cb.onchange = () => cb.closest(".pick-card").classList.toggle("on", cb.checked));
+}
+
+document.getElementById("add-btn").onclick = async () => {
+  const msg = document.getElementById("add-msg");
+  const path = document.getElementById("add-path").value.trim();
+  if (!path) { msg.className = "hint warn"; msg.textContent = "先选一个项目文件夹（点「选择文件夹」，或粘贴路径）。"; return; }
+  msg.className = "hint info"; msg.textContent = "登记中…";
+  const rps = [...document.querySelectorAll('#pick-list input[data-kind="rulepack"]:checked')].map(x => x.value);
+  const mids = [...document.querySelectorAll('#pick-list input[data-kind="methodology"]:checked')].map(x => x.value);
+  const detect = document.getElementById("add-detect").checked;
+  const data = await api("POST", "/api/v1/projects", {
+    path: path,
+    name: document.getElementById("add-name").value.trim() || undefined,
+    rulepacks: rps.length ? rps : undefined,
+    detect: detect,
+  });
+  if (!data.ok) { msg.className = "hint bad"; msg.textContent = "登记失败：" + (data.error || JSON.stringify(data.errors || data)); return; }
+  const pid = data.project.id;
+  if (document.getElementById("add-hooks").checked) {
+    await api("POST", "/api/v1/agent-hooks", { action: "install", project: pid, scope: "project" });
+  }
+  const fails = [];
+  for (const mid of mids) {
+    const r = await api("POST", `/api/v1/projects/${encodeURIComponent(pid)}/methodologies`, { add: [mid] });
+    if (!r.ok) fails.push(`${mid}：${r.error || "绑定失败"}`);
+  }
+  if (rps.length || mids.length) await api("POST", `/api/v1/projects/${encodeURIComponent(pid)}/check`, {});
+  if (fails.length) {
+    msg.className = "hint warn";
+    msg.textContent = "项目已登记，但部分内容绑定失败（可在项目页重试）：" + fails.join("；");
+    setTimeout(() => { location.href = "/project/" + encodeURIComponent(pid); }, 1800);
+  } else {
+    location.href = "/project/" + encodeURIComponent(pid);
+  }
+};
+
+initHeader();
+loadPicks();
+</script>
+</body>
+</html>
+"""
+)
+
+
+PROJECT_HTML = (
+    """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b5bdb'/%3E%3Cpath d='M7 12.5l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Project Supervision — 项目详情</title>
+<style>"""
+    + STYLE
+    + """</style>
+</head>
+<body>
+"""
+    + _header("home")
+    + """
+<main>
+  <div class="page-head">
+    <div>
+      <a class="meta" href="/">← 我的项目</a>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <h1 class="page-title" id="p-title">加载中…</h1>
+        <span class="pill gray" id="p-sup-pill">…</span>
+        <span class="pill blue" id="p-checking-pill" hidden>正在检查…</span>
+      </div>
+      <div class="meta" id="p-path"></div>
+    </div>
+    <div class="head-actions">
+      <button id="btn-pause" title="总开关：暂停后看板不再盯这个项目、AI 钩子不再拦截、查状态也不自动补检；手动「检查一下」仍可用">暂停监理</button>
+      <button class="primary big btn-check" id="btn-check">检查一下</button>
+      <button class="danger" id="btn-remove">删除登记</button>
+    </div>
+  </div>
+  <div id="p-missing" class="empty" hidden>找不到这个项目，<a href="/">回「我的项目」</a>。</div>
+  <div id="p-msg"></div>
+
+  <div id="p-body">
+    <section id="results-sec">
+      <div class="row" style="align-items:center;margin-bottom:4px">
+        <h2 style="margin:0">当前问题</h2>
+        <span class="meta" id="p-time" style="margin:0"></span>
+      </div>
+      <div class="sec-desc">最新一次检查发现的全部问题：先处理「拦截」，再看「提醒」「待确认」；每条都写了「怎么改」。</div>
+      <div id="p-counts" class="stat-row"></div>
+      <div id="p-lanes" class="meta"></div>
+      <div id="findings"></div>
+    </section>
+
+    <section id="gate-sec">
+      <h2>发布前验收</h2>
+      <p class="sec-desc">把成果交出去之前（上线、发布、发给别人 / 客户），点一下做次总验收：只回答一件事——<b>现在能不能交付</b>。它会确认最新代码检查过、没有未处理的「拦截」项；开了人工确认要求的，还会确认所有「待确认」项都由你本人确认过。只给结论，不改任何文件。</p>
+      <div class="row">
+        <button class="primary big" id="btn-gate">做一次验收</button>
+        <span class="meta" style="margin:0">「检查一下」= 把项目跑一遍看有什么问题；「发布前验收」= 交出去前确认能不能交付。</span>
+      </div>
+      <div id="gate-result"></div>
+      <details class="tech" id="gate-raw" hidden><summary>技术细节（给 AI / 技术支持看）</summary><pre id="gate-raw-pre"></pre></details>
+    </section>
+
+    <section id="live-sec">
+      <div class="row" style="align-items:center">
+        <h2 style="margin:0">自动监理 · 控制台</h2>
+        <button id="btn-hook" style="margin-left:auto">给 AI 装自动检查钩子</button>
+      </div>
+      <div class="sec-desc">AI 每改完一次文件自动被检查（不用你手点）。这里能看到现在在不在检查、刚才是怎么查的、跑了哪些检查程序，以及 AI 助手通过 MCP 调了什么。</div>
+      <div class="meta" id="auto-line" style="margin:0 0 12px">检查中…</div>
+      <div class="ctl-grid">
+        <div class="ctl-card"><h3>最近一次检查</h3><div id="ctl-last" class="ctl-line">加载中…</div></div>
+        <div class="ctl-card"><h3>这次检查跑了什么</h3><div id="ctl-progs" class="ctl-line">加载中…</div></div>
+      </div>
+      <div class="ctl-card" style="margin-bottom:12px"><h3>最近动态（检查 · 验收 · AI 助手 MCP 调用）</h3><div id="live-feed" class="live-feed"><div class="live-empty">加载中…</div></div></div>
+      <div class="meta" id="auto-diff" style="margin:0 0 8px">「暂停监理」= 整个项目先不监理（右上角的总开关）；「撤掉 Agent 钩子」= 只停 AI 那侧的自动检查，看板盯文件照常。</div>
+      <div id="auto-msg"></div>
+    </section>
+
+    <section id="checks-sec">
+      <div class="row" style="align-items:center">
+        <h2 style="margin:0">这个项目在查什么</h2>
+        <button class="primary" id="btn-bind" style="margin-left:auto">＋ 绑定检查内容</button>
+      </div>
+      <p class="sec-desc">绑定的策略会带上它包含的规则包；规则包、方法论也可以另外单独绑——全部叠加生效、同一规则包不会重复检查。下面按层级列出这个项目当前在查的每一条规则。</p>
+      <div id="checks-tree"><span class="meta">加载中…</span></div>
+    </section>
+
+    <section id="reports-sec" class="sec-quiet">
+      <h2>历史报告</h2>
+      <div class="row">
+        <label id="lane-wrap" hidden>检查通道<select id="lane-sel"></select></label>
+        <label>选一次检查<select id="hist-sel" class="hist"></select></label>
+        <button class="primary btn-report" id="btn-report">查看报告</button>
+      </div>
+      <div class="md-body report-scroll" id="report-body" hidden></div>
+    </section>
+
+    <section id="journal-sec" class="sec-quiet">
+      <h2>监理日志</h2>
+      <div id="journal" class="timeline"><span class="meta">加载中…</span></div>
+      <div id="j-pager" class="pager"></div>
+    </section>
+
+    <section id="records-sec" class="sec-quiet">
+      <h2>我已确认与先放过的记录</h2>
+      <div class="meta">「先放过」（豁免）= 这条问题暂时不要求改，到期后自动重新算；「人工确认」= 你对一条「待确认」项说：我看过了，没问题。要新增请到「当前问题」里点对应按钮。</div>
+      <details class="waivers"><summary>先放过（豁免）<span id="w-count">0</span> 条</summary><div id="w-list"></div></details>
+      <details class="waivers"><summary>人工确认<span id="s-count">0</span> 条</summary><div id="s-list"></div></details>
+    </section>
+  </div>
+
+  <div class="modal" id="waive-modal" hidden>
+    <div class="modal-box">
+      <h2 style="margin:0">先不管这条问题？</h2>
+      <div class="meta" id="waive-target" style="margin:0"></div>
+      <div class="hint info" style="margin:0">到期前这条不再算拦截；到期后会自动恢复检查。</div>
+      <label>原因（必填）<input type="text" id="waive-reason" placeholder="比如：历史素材，下批统一重命名"></label>
+      <div class="row">
+        <label>到哪天为止<input type="text" id="waive-expires" style="width:140px" placeholder="2027-01-15"></label>
+        <label>谁负责<input type="text" id="waive-owner" style="width:110px" value="我"></label>
+      </div>
+      <div class="row"><button class="primary big" id="waive-save">先不管，到期再算</button><button id="waive-cancel">取消</button><span id="waive-msg"></span></div>
+    </div>
+  </div>
+
+  <div class="modal" id="sign-modal" hidden>
+    <div class="modal-box">
+      <h2 style="margin:0">我来确认这条「待确认」项</h2>
+      <div class="meta" id="sign-target" style="margin:0"></div>
+      <div class="hint info" style="margin:0">确认 = 你本人看过并认可这一条。要求人工确认时，只有你确认过的「待确认」项才放行。</div>
+      <label>确认理由（必填）<input type="text" id="sign-reason" placeholder="比如：人工复核过，没问题"></label>
+      <div class="row">
+        <label>谁确认<input type="text" id="sign-owner" style="width:110px" value="我"></label>
+        <label>有效期（可空 = 长期）<input type="text" id="sign-expires" style="width:140px" placeholder="2027-01-15"></label>
+      </div>
+      <div class="row"><button class="primary big" id="sign-save">确认已看过</button><button id="sign-cancel">取消</button><span id="sign-msg"></span></div>
+    </div>
+  </div>
+
+  <div class="modal" id="bind-modal" hidden>
+    <div class="modal-box wide">
+      <div class="row" style="align-items:center"><h2 style="margin:0">绑定检查内容</h2><button id="bind-close" style="margin-left:auto">关闭</button></div>
+      <div class="hint info" style="margin:0"><b>怎么选：</b>可以绑多个规则包，全部生效；同一条规则出现在多个规则包里时按最严的级别算（拦截 &gt; 待确认 &gt; 提醒）、不会重复算。方法论绑定 = 把它产出的规则包绑过来 + 接入检查程序。取消勾选保存 = 解绑；不会动你项目里的文件。</div>
+      <div id="bind-pick"></div>
+      <div class="row"><button class="primary big" id="bind-save">保存绑定</button><span id="bind-msg"></span></div>
+    </div>
+  </div>
+</main>
+<script>
+"""
+    + COMMON_JS
+    + """
+const PID = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() || "");
+let CUR = null;
+let WAIVE_CTX = null, SIGN_CTX = null;
+let J_PAGE = 1; const J_SIZE = 10; let J_TOTAL = 0;
+let CUR_PACKS = {}, STRATS = [], METHS = [], CHECKS_READY = false;
+let LIVE_LAST_CHECK = null; let LIVE_READY = false;
+
+function mdInline(s) {
+  return s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\\*\\*([^*]+)\\*\\*/g, "<b>$1</b>");
+}
+function mdToHtml(text) {
+  const lines = String(text).split("\\n");
+  let html = "";
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const t = line.trim();
+    if (!t) { i++; continue; }
+    if (t.startsWith("|") && i + 1 < lines.length && /^\\s*\\|[\\s:|-]+\\|\\s*$/.test(lines[i + 1])) {
+      const cells = t.split("|").slice(1, -1).map(c => c.trim());
+      html += "<table><thead><tr>" + cells.map(c => "<th>" + mdInline(esc(c)) + "</th>").join("") + "</tr></thead><tbody>";
+      i += 2;
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        const row = lines[i].trim().split("|").slice(1, -1).map(c => c.trim());
+        html += "<tr>" + row.map(c => "<td>" + mdInline(esc(c)) + "</td>").join("") + "</tr>";
+        i++;
+      }
+      html += "</tbody></table>";
+      continue;
+    }
+    const h = t.match(/^(#{1,3})\\s+(.*)$/);
+    if (h) { const lv = h[1].length; html += `<h${lv}>${mdInline(esc(h[2]))}</h${lv}>`; i++; continue; }
+    if (/^\\s*[-*]\\s+/.test(line)) {
+      html += "<ul>";
+      while (i < lines.length && /^\\s*[-*]\\s+/.test(lines[i])) {
+        const nested = /^\\s{2,}/.test(lines[i]);
+        const content = lines[i].replace(/^\\s*[-*]\\s+/, "");
+        html += `<li class="${nested ? "md-sub" : ""}">${mdInline(esc(content))}</li>`;
+        i++;
+      }
+      html += "</ul>";
+      continue;
+    }
+    html += `<p>${mdInline(esc(t))}</p>`;
+    i++;
+  }
+  return html;
+}
+
+function findingCard(f) {
+  const sev = f.status === "error" ? "error" : f.severity;
+  const label = sevLabel(sev, f.advisory, f.status);
+  const cls = sevCls(sev, f.advisory, f.status);
+  const file = f.file ? `${esc(f.file)}${f.line ? ":" + f.line : ""}` : "整个项目";
+  let actions = "";
+  if (f.status !== "error" && !f.advisory) {
+    if (f.signed) actions = `<span class="pill green">已确认</span> `;
+    else if (sev === "review") actions += `<button class="mini f-confirm" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">我来确认</button> `;
+    if (sev !== "review") actions += `<button class="mini f-waive" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">先不管…</button>`;
+  }
+  return `<div class="finding-card sev-${esc(sev)}${f.advisory ? " adv" : ""}">
+    <div class="f-head"><span class="pill ${cls}">${esc(label)}</span><span class="f-title">${esc(f.message || f.rule_id)}</span></div>
+    <div class="f-meta">${file}</div>
+    ${f.fix ? `<div class="f-fix">怎么改：${esc(f.fix)}</div>` : ""}
+    <div class="f-foot"><span class="f-rule">规则编号 ${esc(f.rule_id)}</span>${actions}</div>
+  </div>`;
+}
+function chip(kind, id, label) {
+  return `<span class="tag-chip">${esc(label || id)}<button class="x chip-x" data-kind="${esc(kind)}" data-id="${esc(id)}" title="解绑">✕</button></span>`;
+}
+
+async function loadJournal(page) {
+  if (page == null) page = J_PAGE;
+  const j = await api("GET", `/api/v1/projects/${encodeURIComponent(PID)}/journal?limit=${J_SIZE}&offset=${Math.max(0, (page - 1) * J_SIZE)}`);
+  const el = document.getElementById("journal");
+  const items = j.entries || [];
+  J_TOTAL = Number(j.total || 0);
+  const pages = Math.max(1, Math.ceil(J_TOTAL / J_SIZE));
+  if (page > pages) return loadJournal(pages);
+  J_PAGE = page;
+  el.innerHTML = items.length ? items.map(e => `<div class="tl-item ${esc(e.kind || "")}"><span class="tl-time">${esc(fmtTime(e.ts))}</span>${esc(e.text)}</div>`).join("") : `<span class="meta">还没有日志。</span>`;
+  const pager = document.getElementById("j-pager");
+  if (!pager) return;
+  if (pages <= 1) { pager.innerHTML = `<span class="meta">共 ${J_TOTAL} 条日志</span>`; return; }
+  pager.innerHTML = `<button class="mini" id="j-prev" ${page <= 1 ? "disabled" : ""}>‹ 上一页</button><span class="meta">第 ${page} / ${pages} 页 · 共 ${J_TOTAL} 条</span><button class="mini" id="j-next" ${page >= pages ? "disabled" : ""}>下一页 ›</button>`;
+  const pv = document.getElementById("j-prev"), nx = document.getElementById("j-next");
+  if (pv) pv.onclick = () => loadJournal(J_PAGE - 1);
+  if (nx) nx.onclick = () => loadJournal(J_PAGE + 1);
+}
+
+async function loadHistory() {
+  const laneSel = document.getElementById("lane-sel");
+  const wrap = document.getElementById("lane-wrap");
+  if (CUR && (CUR.lanes || []).length > 1) {
+    wrap.hidden = false;
+    const cur = laneSel.value;
+    laneSel.innerHTML = CUR.lanes.map(l => `<option value="${esc(l.lane)}">${esc(l.lane)} · ${esc(statusLabel(l.status))}</option>`).join("");
+    if (cur) laneSel.value = cur;
+  }
+  const lane = laneSel && !wrap.hidden && laneSel.value && laneSel.value !== "default" ? laneSel.value : "";
+  const q = lane ? "?lane=" + encodeURIComponent(lane) : "";
+  const data = await api("GET", `/api/v1/projects/${encodeURIComponent(PID)}/reports` + q);
+  const reports = data.reports || [];
+  const hist = document.getElementById("hist-sel");
+  hist.innerHTML = reports.map(r => `<option value="${esc(r.name)}">${esc(fmtTime(r.generated_at) || r.name)} · ${esc(statusLabel(r.status || ""))}</option>`).join("") || `<option value="">（暂无报告）</option>`;
+}
+async function toggleReport() {
+  const body = document.getElementById("report-body");
+  if (!body.hidden) { body.hidden = true; return; }
+  const laneSel = document.getElementById("lane-sel");
+  const wrap = document.getElementById("lane-wrap");
+  const lane = laneSel && !wrap.hidden && laneSel.value && laneSel.value !== "default" ? laneSel.value : "";
+  const ts = document.getElementById("hist-sel").value;
+  const params = [];
+  if (ts) params.push("ts=" + encodeURIComponent(ts));
+  if (lane) params.push("lane=" + encodeURIComponent(lane));
+  const qs = params.length ? "?" + params.join("&") : "";
+  const res = await fetch(`/api/v1/projects/${encodeURIComponent(PID)}/report.md` + qs);
+  body.hidden = false;
+  body.innerHTML = res.ok ? mdToHtml(await res.text()) : `<p class="bad">还没有报告：先点「检查一下」。</p>`;
+}
+
+function triggerLabel(t) {
+  return ({ manual: "手动「检查一下」", watch: "看板盯文件", hook: "Agent 钩子（AI 改完文件）", status: "AI 查状态", mcp: "AI 助手（MCP）" }[t] || "手动检查");
+}
+function shortStatus(st) { return ({ red: "有拦截", yellow: "有提醒", green: "通过", unknown: "未检查" }[st] || st || ""); }
+
+function packRulesHtml(pid, overrides, showName) {
+  const pk = CUR_PACKS[pid] || { name: pid, rules: [] };
+  const rules = pk.rules || [];
+  const lis = rules.map(r => {
+    const baseSev = r.severity || "warn";
+    const eff = (overrides && overrides[r.id]) || baseSev;
+    const advisory = (r.kind || "builtin") === "llm";
+    const cls = sevCls(eff, advisory, null);
+    const label = sevLabel(eff, advisory, null);
+    const upgraded = overrides && overrides[r.id] && overrides[r.id] !== baseSev;
+    const kind = r.kind || "builtin";
+    const c = r.check || {};
+    let kindTxt = "";
+    if (kind === "command") kindTxt = "命令：" + ((c.cmd || []).join(" "));
+    else if (kind === "script") kindTxt = "脚本：" + (c.entry || "");
+    else if (kind === "llm") kindTxt = "AI 审阅";
+    return `<li class="chk-rule"><span class="pill ${cls}">${esc(label)}</span><span class="chk-rule-title">${esc(r.title || r.message || r.id)}${upgraded ? ` <span class="chk-up">已从「${esc(sevLabel(baseSev, false, null))}」升级为「拦截」</span>` : ""}</span>${kindTxt ? `<span class="chk-rule-kind">${esc(kindTxt)}</span>` : ""}</li>`;
+  }).join("");
+  const cmdN = rules.filter(r => r && r.kind === "command").length;
+  const isMethPack = String(pk.author || "").startsWith("methodology:");
+  const cmdHeadTxt = cmdN ? (isMethPack ? ` · 自带检查程序 ${cmdN} 个` : ` · 在项目里跑命令 ${cmdN} 条`) : "";
+  const head = showName === false ? "" : `<div class="chk-pack-name">规则包《${esc(pk.name)}》（${esc(pid)}）· ${rules.length} 条规则${cmdHeadTxt}</div>${pk.dir ? `<div class="chk-path">位置：${esc(pk.dir)}</div>` : ""}`;
+  return head + `<ul class="chk-rules">${lis || '<li class="chk-rule"><span class="meta">没有可读的规则清单</span></li>'}</ul>`;
+}
+
+async function loadChecks() {
+  const tree = document.getElementById("checks-tree");
+  if (!tree || !CUR) return;
+  try {
+    const [sD, rD, mD] = await Promise.all([api("GET", "/api/v1/strategies"), api("GET", "/api/v1/rulepacks"), api("GET", "/api/v1/methodologies")]);
+    STRATS = (sD && sD.strategies) || [];
+    METHS = (mD && mD.methodologies) || [];
+    const need = new Set();
+    (CUR.strategies || []).forEach(sid => { const s = STRATS.find(x => x.id === sid); ((s && s.rulepacks) || []).forEach(pid => need.add(pid)); });
+    (CUR.rulepacks || []).forEach(pid => need.add(pid));
+    (CUR.methodologies || []).forEach(mid => { const m = METHS.find(x => x.id === mid); ((m && m.rulepacks) || []).forEach(pid => need.add(pid)); });
+    for (const pid of need) {
+      if (CUR_PACKS[pid]) continue;
+      const d = await api("GET", "/api/v1/rulepacks/" + encodeURIComponent(pid));
+      if (d && d.ok) CUR_PACKS[pid] = { name: (d.manifest && d.manifest.name) || (d.pack && d.pack.name) || pid, rules: (d.manifest && d.manifest.rules) || [], author: (d.manifest && d.manifest.author) || "", composed: !!(d.pack && d.pack.composed), dir: (d.pack && d.pack.install_path) || "", scope: (d.pack && d.pack.scope) || "generic", project: (d.pack && d.pack.project) || "" };
+      else CUR_PACKS[pid] = { name: pid, rules: [] };
+    }
+    const groups = [];
+    for (const pid of (CUR.rulepacks || [])) {
+      const pk = CUR_PACKS[pid] || {};
+      const srcTxt = (pk.composed ? "组合包（规则复用自其他规则包）" : (String(pk.author || "").startsWith("methodology:") ? "来自方法论《" + String(pk.author).slice("methodology:".length) + "》" : "绑定的规则包")) + (pk.scope === "project" ? " · 项目级（仅本项目可用）" : "");
+      groups.push(`<div class="chk-group">
+        <div class="chk-head"><span class="chk-kind pack">规则包</span><span class="chk-meta">${esc(srcTxt)}</span>
+          <button class="mini chip-x chk-detach" data-kind="rulepacks" data-id="${esc(pid)}">解绑</button></div>
+        ${packRulesHtml(pid, {})}
+      </div>`);
+    }
+    for (const mid of (CUR.methodologies || [])) {
+      const m = METHS.find(x => x.id === mid) || { id: mid, name: mid, rulepacks: [], program_count: 0 };
+      groups.push(`<div class="chk-group">
+        <div class="chk-head"><span class="chk-kind method">方法论</span><b class="chk-name">${esc(m.name || m.id)}</b>
+          <span class="chk-meta">整套做法：自带 ${m.program_count || 0} 个检查程序；绑定 = 用它生成的规则包 + 接入程序</span>
+          <button class="mini chip-x chk-detach" data-kind="methodologies" data-id="${esc(mid)}">解绑</button></div>
+        ${(m.rulepacks || []).map(pid => packRulesHtml(pid, {})).join("") || '<div class="meta">这个方法论没有生成可检查的规则包</div>'}
+      </div>`);
+    }
+    CHECKS_READY = true;
+    if (!groups.length) {
+      tree.innerHTML = `<div class="hint warn" style="margin:0">这个项目还没绑定任何检查内容：点右上「＋ 绑定检查内容」，选一个策略（推荐）或规则包，它才会被检查。</div>`;
+      renderProgs();
+      return;
+    }
+    tree.innerHTML = groups.join("");
+    tree.querySelectorAll(".chip-x").forEach(b => b.onclick = () => unbindChip(b.dataset.kind, b.dataset.id));
+    renderProgs();
+  } catch (e) {
+    tree.innerHTML = `<div class="hint bad" style="margin:0">检查内容加载失败：${esc(e)}</div>`;
+  }
+}
+
+function renderProgs() {
+  const el = document.getElementById("ctl-progs");
+  if (!el) return;
+  if (!CHECKS_READY) { el.innerHTML = '<span class="ctl-sub">加载中…</span>'; return; }
+  const cmdRules = [], scriptRules = [];
+  let builtin = 0;
+  const collect = (pid, ov) => {
+    const pk = CUR_PACKS[pid];
+    if (!pk) return;
+    (pk.rules || []).forEach(r => {
+      const kind = r.kind || "builtin";
+      const c = r.check || {};
+      if (kind === "command") cmdRules.push((c.cmd || []).join(" "));
+      else if (kind === "script") scriptRules.push(c.entry || "");
+      else if (kind === "llm") { /* AI 审阅只算参考 */ }
+      else builtin++;
+    });
+  };
+  (CUR.strategies || []).forEach(sid => { const s = STRATS.find(x => x.id === sid); ((s && s.rulepacks) || []).forEach(pid => collect(pid, (s && s.severity_overrides) || {})); });
+  (CUR.rulepacks || []).forEach(pid => collect(pid, {}));
+  (CUR.methodologies || []).forEach(mid => { const m = METHS.find(x => x.id === mid); ((m && m.rulepacks) || []).forEach(pid => collect(pid, {})); });
+  const bits = ["内置规则 " + builtin + " 条"];
+  if (cmdRules.length) bits.push("运行命令 " + cmdRules.length + " 个：" + cmdRules.map(x => "<code>" + esc(x) + "</code>").join("、"));
+  if (scriptRules.length) bits.push("检查脚本 " + scriptRules.length + " 个：" + scriptRules.map(x => "<code>" + esc(x) + "</code>").join("、"));
+  el.innerHTML = bits.join("<br>") + '<div class="ctl-sub" style="margin-top:4px">每条规则查什么 → 见下面「这个项目在查什么」</div>';
+}
+
+async function refreshLive() {
+  if (!CUR) return;
+  const L = await api("GET", `/api/v1/projects/${encodeURIComponent(PID)}/live`);
+  if (!L || L.ok === false) return;
+  const ck = !!(L.checking && L.checking.checking);
+  const ckPill = document.getElementById("p-checking-pill");
+  if (ckPill) ckPill.hidden = !ck;
+  const parts = [];
+  if (CUR.paused) {
+    parts.push('<span class="pill gray">已暂停监理</span> 暂停期间看板不盯文件、AI 钩子不拦、也不自动补检；点右上「启动监理」恢复');
+  } else if (ck) {
+    parts.push(`<span class="pill blue">正在检查…</span> ${esc(triggerLabel((L.checking || {}).trigger))} · 开始于 ${esc(fmtTime((L.checking || {}).since))}`);
+  } else if (L.watch && L.watch.alive) {
+    parts.push('<span class="pill green">看板盯文件中</span> 改完文件约 ' + Math.max(2, Math.ceil(Number(L.watch.debounce || 0) + 2)) + ' 秒内自动复查');
+  } else {
+    parts.push('<span class="pill yellow">看板未盯文件</span> 保持 <code>supervision start</code> 运行即可自动盯文件');
+  }
+  const per = (L.hooks && L.hooks.project) || {};
+  const globalOn = Object.values((L.hooks && L.hooks.global) || {}).some(v => v && v.installed);
+  const projOn = Object.values(per).some(v => v && v.installed);
+  if (projOn) parts.push('<span class="pill green">Agent 钩子已装</span> AI 每写完一次文件自动检查，拦截回传给 AI 修');
+  else if (globalOn) parts.push('<span class="pill green">Agent 钩子已装（全局）</span> AI 每写完一次文件自动检查');
+  else parts.push('<span class="pill gray">Agent 钩子未装</span> 装上后 AI 写完自动查，拦截没修完不让停');
+  const lineEl = document.getElementById("auto-line");
+  if (lineEl) lineEl.innerHTML = parts.join("　");
+  const btn = document.getElementById("btn-hook");
+  if (btn) {
+    btn.textContent = projOn ? "撤掉 Agent 钩子" : (globalOn ? "给本项目单独装钩子" : "给 AI 装自动检查钩子");
+    btn.title = projOn
+      ? "只撤掉 AI 侧的自动检查/拦截钩子（删掉本项目里写入的钩子配置）；看板盯文件不受影响——要全停用右上角「暂停监理」"
+      : "给 AI 装自动检查钩子：AI 每写完一次文件自动检查、拦截回传、没修完不让停";
+  }
+  const st = L.stats || {};
+  const lc = st.last_check || null;
+  const lastEl = document.getElementById("ctl-last");
+  if (lastEl) {
+    if (lc) {
+      const lanesTxt = (lc.lanes || []).map(l => {
+        const s2 = l.summary || {};
+        return `${esc(l.lane)}：${esc(shortStatus(l.status))}（拦截 ${s2.block || 0} · 提醒 ${s2.warn || 0} · 待确认 ${s2.review || 0} · 通过 ${s2.pass || 0}）`;
+      }).join("<br>");
+      lastEl.innerHTML = `<div class="ctl-big">${esc(fmtTime(lc.at))} · ${esc(triggerLabel(lc.trigger))}触发 · 耗时 ${lc.duration_ms || 0} ms</div><div class="ctl-sub">${lanesTxt}</div>`;
+    } else {
+      lastEl.innerHTML = '<span class="ctl-sub">还没有检查记录。点右上「检查一下」，或等看板自动检查。</span>';
+    }
+  }
+  const feed = document.getElementById("live-feed");
+  if (feed) {
+    const acts = L.activity || [];
+    feed.innerHTML = acts.length ? acts.slice(0, 12).map(a => `<div class="live-item"><span class="live-time">${esc(fmtTime(a.ts).slice(5))}</span><span class="live-src ${a.source === "AI 助手" ? "mcp" : ""}">${esc(a.source || "")}</span><span class="live-text">${esc(a.text)}</span></div>`).join("") : '<div class="live-empty">还没有动态。检查、验收、AI 助手通过 MCP 调用时，这里会实时出现记录。</div>';
+  }
+  const at = lc ? lc.at : null;
+  if (LIVE_READY && at !== LIVE_LAST_CHECK) {
+    LIVE_LAST_CHECK = at;
+    load(); loadJournal(1);
+  }
+  LIVE_LAST_CHECK = at; LIVE_READY = true;
+}
+
+if (document.getElementById("btn-hook")) document.getElementById("btn-hook").onclick = async () => {
+  const btn = document.getElementById("btn-hook");
+  const msg = document.getElementById("auto-msg");
+  const a = await api("GET", "/api/v1/auto");
+  const hk = (a && a.hooks) || {};
+  const per = (hk.projects || {})[PID] || {};
+  const projOn = Object.values(per).some(v => v && v.installed);
+  btn.disabled = true;
+  try {
+    const r = await api("POST", "/api/v1/agent-hooks", { action: projOn ? "uninstall" : "install", project: PID, scope: "project" });
+    if (!r.ok) { msg.className = "hint bad"; msg.textContent = "操作失败：" + (r.error || "请稍后再试"); return; }
+    msg.className = "hint ok";
+    msg.textContent = projOn ? "已撤掉本项目的 Agent 钩子（其它设置保留；看板盯文件照常，不受影响）。" : "已装好：AI 下次开始会话时生效——每写完一次文件自动检查，拦截问题回传给 AI 修，没修完不让它结束。";
+  } finally { btn.disabled = false; }
+  await refreshLive();
+};
+
+async function load() {
+  const data = await api("GET", "/api/v1/projects");
+  const p = (data.projects || []).find(x => x.id === PID);
+  if (!p) {
+    document.getElementById("p-missing").hidden = false;
+    document.getElementById("p-body").hidden = true;
+    document.getElementById("p-title").textContent = "找不到项目";
+    return;
+  }
+  CUR = p;
+  let report = null;
+  if (p.summary) { const r = await api("GET", `/api/v1/projects/${encodeURIComponent(PID)}/report`); if (r && !r.error) report = r; }
+  document.getElementById("p-title").textContent = p.name;
+  document.getElementById("p-path").textContent = p.path + " · " + p.id;
+  const supPill = document.getElementById("p-sup-pill");
+  supPill.className = "pill " + (p.paused ? "gray" : "green");
+  supPill.textContent = p.paused ? "已暂停监理" : "监理中";
+  document.getElementById("p-checking-pill").hidden = !p.checking;
+  document.getElementById("p-time").textContent = (report && report.generated_at) || p.generated_at ? "最近检查 " + fmtTime((report && report.generated_at) || p.generated_at) : "还没检查过：保持看板运行会自动检查，也可点右上角「检查一下」";
+  const s = (report && report.summary) || p.summary;
+  document.getElementById("p-counts").innerHTML = s ? `
+    <span class="stat red"><b>${s.block}</b>条拦截（必须修）</span>
+    <span class="stat yellow"><b>${s.warn}</b>条提醒</span>
+    <span class="stat blue"><b>${s.review}</b>条待确认</span>
+    <span class="stat green"><b>${s.pass}</b>条规则通过</span>
+    <span class="stat gray"><b>${s.waived}</b>条已豁免</span>${s.error ? `<span class="stat gray"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
+  document.getElementById("p-lanes").innerHTML = (p.lanes || []).length > 1 ? "这个项目有 " + p.lanes.length + " 条检查通道：" + p.lanes.map(l => `<span class="pill ${esc(l.status)}" style="margin-right:4px">${esc(l.lane)} · ${esc(statusLabel(l.status))}</span>`).join(" ") : "";
+  const findings = (report && report.findings) || p.findings || [];
+  const boundAnything = (p.rulepacks || []).length || (p.methodologies || []).length || (p.strategies || []).length;
+  if (!boundAnything) {
+    document.getElementById("findings").innerHTML = `<div class="hint warn" style="margin:0">这个项目还没绑定任何检查内容：点下面「＋ 绑定检查内容」，它才会按清单被检查。</div>`;
+  } else if (!s) {
+    document.getElementById("findings").innerHTML = `<div class="hint info" style="margin:0">还没检查过：保持看板运行会自动检查；也可点右上角「检查一下」。</div>`;
+  } else if (!findings.length) {
+    document.getElementById("findings").innerHTML = `<div class="hint ok" style="margin:0">这次检查没有发现问题。</div>`;
+  } else {
+    document.getElementById("findings").innerHTML = findings.map(findingCard).join("");
+  }
+  document.querySelectorAll(".f-waive").forEach(b => b.onclick = () => openWaive(b.dataset.rule, b.dataset.file));
+  document.querySelectorAll(".f-confirm").forEach(b => b.onclick = () => openSign(b.dataset.rule, b.dataset.file));
+  const pauseBtn = document.getElementById("btn-pause");
+  pauseBtn.textContent = p.paused ? "启动监理" : "暂停监理";
+  pauseBtn.title = p.paused ? "恢复这个项目的自动监理（看板盯文件 + AI 钩子 + 状态自动补检）" : "暂停这个项目的自动监理：看板不再盯它、AI 钩子不再拦截、查状态也不自动补检；手动「检查一下」仍可用";
+  const eff = (w) => w.status === "active" ? (w.days == null ? "生效（长期）" : `生效（还剩 ${w.days} 天）`) : `已过期 ${w.days} 天`;
+  const wl = document.getElementById("w-list"), sl = document.getElementById("s-list");
+  document.getElementById("w-count").textContent = (p.waivers || []).length;
+  document.getElementById("s-count").textContent = (p.signoffs || []).length;
+  wl.innerHTML = (p.waivers || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires)}</div>`).join("") || `<div class="meta">暂无「先放过」记录</div>`;
+  sl.innerHTML = (p.signoffs || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")}</div>`).join("") || `<div class="meta">暂无人工确认记录</div>`;
+  await loadJournal(1);
+  await loadHistory();
+  loadChecks();
+  refreshLive();
+}
+
+function openWaive(rule, file) {
+  WAIVE_CTX = { rule, file };
+  document.getElementById("waive-target").textContent = "规则：" + rule + " · 文件：" + (file || "整个项目");
+  document.getElementById("waive-reason").value = "";
+  const d = new Date(Date.now() + 14 * 86400000);
+  document.getElementById("waive-expires").value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  document.getElementById("waive-msg").textContent = "";
+  document.getElementById("waive-modal").hidden = false;
+}
+document.getElementById("waive-cancel").onclick = () => { document.getElementById("waive-modal").hidden = true; };
+document.getElementById("waive-save").onclick = async () => {
+  const msg = document.getElementById("waive-msg");
+  const reason = document.getElementById("waive-reason").value.trim();
+  const expires = document.getElementById("waive-expires").value.trim();
+  if (!reason || !expires) { msg.className = "hint warn"; msg.textContent = "原因和到期日都要填（到期日格式如 2027-01-15）。"; return; }
+  const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/waivers`, {
+    rule: WAIVE_CTX.rule, glob: WAIVE_CTX.file || "**/*", reason, expires, owner: document.getElementById("waive-owner").value.trim(),
+  });
+  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "豁免没保存成功：" + (r.error || "请检查原因和到期日"); return; }
+  document.getElementById("waive-modal").hidden = true;
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已加入「先放过」：到期 ${esc(expires)} 前不再算这条。</div>`;
+  await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
+  await load();
+};
+function openSign(rule, file) {
+  SIGN_CTX = { rule, file };
+  document.getElementById("sign-target").textContent = "规则：" + rule + " · 文件：" + (file || "整个项目");
+  document.getElementById("sign-reason").value = "";
+  document.getElementById("sign-msg").textContent = "";
+  document.getElementById("sign-modal").hidden = false;
+}
+document.getElementById("sign-cancel").onclick = () => { document.getElementById("sign-modal").hidden = true; };
+document.getElementById("sign-save").onclick = async () => {
+  const msg = document.getElementById("sign-msg");
+  const reason = document.getElementById("sign-reason").value.trim();
+  if (!reason) { msg.className = "hint warn"; msg.textContent = "请填写确认理由。"; return; }
+  const body = { rule: SIGN_CTX.rule, glob: SIGN_CTX.file || "**/*", reason, owner: document.getElementById("sign-owner").value.trim() };
+  const exp = document.getElementById("sign-expires").value.trim();
+  if (exp) body.expires = exp;
+  const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/signoffs`, body);
+  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "确认没保存成功：" + (r.error || "请填写确认理由"); return; }
+  document.getElementById("sign-modal").hidden = true;
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已确认，并重新检查过。</div>`;
+  await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
+  await load();
+};
+
+function friendlyReasons(payload) {
+  const map = {
+    no_report: "还没检查过：保持看板运行会自动检查，或点右上角「检查一下」。",
+    report_stale: "刚检查完文件又改过：自动检查马上会跑，也可点右上角「检查一下」。",
+    stale_stamp: "上次通过之后文件又改过：自动检查马上会跑，也可点右上角「检查一下」。",
+    block_findings: "还有「拦截」项没解决：在「当前问题」里逐条改掉，或对确认可接受的做「先不管（限时豁免）」。",
+    unsigned_review: "还有「待确认」项等你本人确认：在问题列表点「我来确认」。",
+  };
+  const out = [];
+  const add = (prefix, rs) => (rs || []).forEach(r => {
+    const t = (map[r.code] || r.code);
+    const line = prefix ? `[${prefix}] ` + t : t;
+    if (!out.includes(line)) out.push(line);
+  });
+  if (payload.multi_lane) {
+    for (const [lane, sub] of Object.entries(payload.lanes || {})) add(lane, (sub || {}).reasons);
+  } else {
+    add("", payload.reasons);
+  }
+  return out.length ? out : ["未通过"];
+}
+document.getElementById("btn-gate").onclick = async () => {
+  const btn = document.getElementById("btn-gate");
+  btn.disabled = true; btn.textContent = "验收中…";
+  const data = await api("GET", `/api/v1/projects/${encodeURIComponent(PID)}/gate?stage=release`);
+  btn.disabled = false; btn.textContent = "做一次验收";
+  const box = document.getElementById("gate-result");
+  const ok = data.ok === true;
+  if (ok) {
+    box.innerHTML = `<div class="gate-banner ok"><div class="g-title">✓ 可以交付</div><div>最新代码检查过，没有未处理的「拦截」项。${esc(fmtTime(new Date().toISOString()))}</div></div>`;
+  } else {
+    const reasons = friendlyReasons(data).map(r => `<li>${esc(r)}</li>`).join("");
+    box.innerHTML = `<div class="gate-banner bad"><div class="g-title">✗ 还不能交付</div><div>先把下面几件事解决：</div><ul>${reasons}</ul></div>`;
+  }
+  const raw = document.getElementById("gate-raw");
+  document.getElementById("gate-raw-pre").textContent = JSON.stringify(data, null, 2);
+  raw.hidden = false;
+};
+
+async function unbindChip(kind, id) {
+  const names = { rulepacks: "规则包", methodologies: "方法论", strategies: "策略" };
+  const ok = await uiConfirm({
+    title: `解绑「${id}」？`,
+    lines: [`只从本项目拿掉这个${names[kind]}；它还在监理库里，可随时再绑。`, "以后检查不再包含它（历史报告保留）。", kind === "methodologies" ? "已经复制到项目里的检查脚本文件不会删。" : "不会动你项目里的任何文件。"],
+    okText: "解绑",
+  });
+  if (!ok) return;
+  const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/${kind}`, { remove: [id] });
+  if (!r.ok) { document.getElementById("p-msg").innerHTML = `<div class="hint bad">解绑失败：${esc(r.error || "")}</div>`; return; }
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已解绑「${esc(id)}」，并重新检查。</div>`;
+  await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
+  await load();
+}
+
+async function openBind() {
+  const [rpD, mD] = await Promise.all([api("GET", "/api/v1/rulepacks"), api("GET", "/api/v1/methodologies")]);
+  const curRp = new Set((CUR && CUR.rulepacks) || []);
+  const curM = new Set((CUR && CUR.methodologies) || []);
+  const group = (title, kind, items, curSet) => {
+    if (!items.length) return "";
+    return `<h3>${esc(title)}</h3><div class="pick-list">` + items.map(it => {
+      const on = curSet.has(it.id);
+      return `<label class="pick-card ${on ? "on" : ""}"><input type="checkbox" data-kind="${kind}" value="${esc(it.id)}" ${on ? "checked" : ""} ${it._disabled ? "disabled" : ""}>
+        <span><span class="pk-name">${esc(it._name)}</span> <span class="pk-meta">${esc(it._meta)}</span><div class="pk-desc">${esc(it._desc || "")}</div></span></label>`;
+    }).join("") + `</div>`;
+  };
+  const allPacks = rpD.packs || [];
+  const allMeths = mD.methodologies || [];
+  const hidden = allPacks.filter(p => p.scope === "project" && p.project !== PID).length + allMeths.filter(m => m.scope === "project" && m.project !== PID).length;
+  const packs = allPacks.filter(p => p.scope !== "project" || p.project === PID).map(p => {
+    const auth = String(p.author || "");
+    const tag = p.scope === "project" ? "项目级 · 仅本项目可用" : (p.composed ? "组合包" : (auth.startsWith("methodology:") ? "来自方法论《" + auth.slice("methodology:".length) + "》" : "规则包"));
+    const cmdTxt = (p.command_count || 0) > 0 ? (auth.startsWith("methodology:") ? " · 自带检查程序 " + p.command_count + " 个" : " · 在项目里跑命令 " + p.command_count + " 条") : "";
+    return { id: p.id, _name: p.name || p.id, _meta: tag + " · " + p.rule_count + " 条规则" + cmdTxt, _desc: p.description };
+  });
+  const meths = allMeths.filter(m => m.scope !== "project" || m.project === PID).map(m => ({ id: m.id, _name: m.name || m.id, _meta: (m.scope === "project" ? "项目级 · 仅本项目可用 · " : "") + `方法论 · ${m.gate_count} 门禁 · ${m.program_count} 程序` + ((m.rulepacks || []).length ? " · 绑定 = 它的规则包 + 接入程序" : " · 只有清单，不能绑定"), _desc: m.description, _disabled: !(m.rulepacks || []).length }));
+  const body = group("规则包（挑要用的，可多选——全部生效）", "rulepack", packs, curRp) + group("方法论（整套做法：绑定 = 把它产出的规则包绑过来 + 接入检查程序）", "methodology", meths, curM);
+  const hiddenNote = hidden ? `<div class="meta" style="margin:0 0 6px">另有 ${hidden} 个属于其它项目的项目级内容不在此列出（别的项目不能勾选、也不能引用）。</div>` : "";
+  document.getElementById("bind-pick").innerHTML = hiddenNote + (body || `<div class="hint info" style="margin:0">监理库里还没有检查内容——到「监理库」导入规则包 / 方法论，或先回「我的项目」点「一键体验示例」。</div>`);
+  document.querySelectorAll("#bind-pick input").forEach(cb => cb.onchange = () => cb.closest(".pick-card").classList.toggle("on", cb.checked));
+  const bm = document.getElementById("bind-msg"); bm.className = "meta"; bm.textContent = "";
+  document.getElementById("bind-modal").hidden = false;
+}
+document.getElementById("btn-bind").onclick = () => openBind();
+document.getElementById("bind-close").onclick = () => { document.getElementById("bind-modal").hidden = true; };
+function diffSel(cur, sel) {
+  const a = new Set(cur || []), b = new Set(sel || []);
+  return { add: [...b].filter(x => !a.has(x)), remove: [...a].filter(x => !b.has(x)) };
+}
+document.getElementById("bind-save").onclick = async () => {
+  const msg = document.getElementById("bind-msg");
+  const sel = (kind) => [...document.querySelectorAll(`#bind-pick input[data-kind="${kind}"]:checked`)].map(x => x.value);
+  const rpD = diffSel(CUR.rulepacks, sel("rulepack"));
+  const mD = diffSel(CUR.methodologies, sel("methodology"));
+  const sD = diffSel(CUR.strategies, sel("strategy"));
+  const calls = [];
+  if (rpD.add.length || rpD.remove.length) calls.push(api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/rulepacks`, rpD));
+  if (mD.add.length || mD.remove.length) calls.push(api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/methodologies`, mD));
+  if (sD.add.length || sD.remove.length) calls.push(api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/strategies`, sD));
+  if (!calls.length) { msg.className = "meta"; msg.textContent = "没有改动"; return; }
+  const results = await Promise.all(calls);
+  const failed = results.find(r => r && r.ok === false);
+  if (failed) { msg.className = "hint bad"; msg.textContent = "保存失败：" + (failed.error || JSON.stringify(failed)); return; }
+  for (const mid of mD.add) await api("POST", "/api/v1/methodologies/apply", { id: mid, project: PID });
+  document.getElementById("bind-modal").hidden = true;
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已保存，正在重新检查…</div>`;
+  await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
+  await load();
+};
+
+document.getElementById("btn-check").onclick = async () => {
+  const b = document.getElementById("btn-check");
+  b.disabled = true; b.textContent = "检查中…";
+  try { await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {}); }
+  finally { b.disabled = false; b.textContent = "检查一下"; await load(); }
+};
+document.getElementById("btn-pause").onclick = async () => {
+  if (!CUR) return;
+  await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/${CUR.paused ? "resume" : "pause"}`, {});
+  await load();
+};
+document.getElementById("btn-remove").onclick = async () => {
+  const ok = await uiConfirm({
+    title: `删除项目登记「${CUR ? CUR.name : PID}」？`,
+    lines: ["会删掉：本平台里这个项目的检查结果、历史报告、豁免与确认记录、监理日志。", "不会动：你项目文件夹里的任何文件。", "想再监理：重新登记同一个文件夹即可，旧记录不会恢复。"],
+    okText: "删除登记",
+    danger: true,
+  });
+  if (!ok) return;
+  await api("DELETE", `/api/v1/projects/${encodeURIComponent(PID)}`);
+  location.href = "/";
+};
+document.getElementById("btn-report").onclick = () => toggleReport();
+document.getElementById("hist-sel").onchange = () => { const b = document.getElementById("report-body"); if (!b.hidden) toggleReport().then(() => toggleReport()); };
+document.getElementById("lane-sel").onchange = async () => { await loadHistory(); };
+
+initHeader().then(h => {
+  if (!h.watch) return;
+  const es = new EventSource("/api/v1/events");
+  let timer = null;
+  es.addEventListener("update", (ev) => {
+    try { const d = JSON.parse(ev.data || "{}"); if (d.project && d.project !== PID) return; } catch (e) {}
+    if (timer) return;
+    timer = setTimeout(() => { timer = null; load(); }, 300);
+  });
+});
+load();
+setInterval(() => { if (!document.hidden && CUR) refreshLive(); }, 4000);
+</script>
+</body>
+</html>
+"""
+)
+
+
+LIBRARY_HTML = (
+    """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b5bdb'/%3E%3Cpath d='M7 12.5l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Project Supervision — 监理库</title>
+<style>"""
+    + STYLE
+    + """</style>
+</head>
+<body>
+"""
+    + _header("packs")
+    + """
+<main>
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">监理库</h1>
+      <p class="page-sub">这里放「检查什么」：导入一次，可以绑定到任意多个项目。</p>
+    </div>
+  </div>
+
+  <p class="lib-lead" id="lib-map"><b>层级关系：</b>方法论（来源）→ 规则（最小单元 · 可复用）→ 规则包（唯一绑到项目上的）→ 项目。规则包 / 方法论分两级：<b>通用级</b>（任何项目都能绑）和<b>项目级</b>（只属于某个项目——检查的文件、跑的脚本都在那个项目里，如 my-app 的架构门禁；<b>别的项目不能勾选、也不能引用它的规则</b>）。</p>
+  <div class="lib-hier">
+    <div class="hier-box">
+      <div class="h-t">方法论 · 来源</div>
+      <div class="h-d"><b>方法论 = 别人整理的一整套做法</b>：门禁描述 + 检查脚本。它是导入来源，不是执行层。</div>
+    </div>
+    <div class="hier-arrow">导入<br>→ 产出</div>
+    <div class="hier-box">
+      <div class="h-t">规则 · 最小单元 · 可复用</div>
+      <div class="h-d"><b>规则</b>是一条条检查项，真正执行检查的就是它。同一 id 可被多个规则包引用复用；带「命令」的规则会在被绑项目里跑脚本——这类通常是项目专属的（如 my-app 的 tools/*.py）。</div>
+    </div>
+    <div class="hier-arrow">挑规则<br>→ 打包</div>
+    <div class="hier-box core">
+      <div class="h-t">规则包 · 唯一绑定单位</div>
+      <div class="h-d"><b>规则包 = 一份检查清单</b>：把若干规则打成一包（可来自不同来源），可调严（升级为拦截 / 要求本人确认）。</div>
+    </div>
+    <div class="hier-arrow">绑定<br>→</div>
+    <div class="hier-box">
+      <div class="h-t">项目</div>
+      <div class="h-d">项目只绑<b>规则包</b>（可绑多个，全部生效；同一条规则命中多个包按最严算、不重复跑）。</div>
+    </div>
+  </div>
+  <p class="lib-note"><b>三种玩法：</b>① 导入现成的规则包 → 直接绑项目；② 导入方法论 → 自动产出规则并打成一个规则包（在「规则包」里带「来自方法论」标）→ 绑项目；③ 想把几个来源的规则合起来 / 把提醒升级为拦截 → 在「规则包」里点「＋ 组合规则包」，挑规则打成一包。方法论不直接绑项目——绑的是它产出的规则包（方法论页也可以一键把它的规则包绑到项目 + 接入检查程序）。</p>
+
+  <div class="tabs">
+    <button class="tab-btn on" data-tab="rulepacks">规则包</button>
+    <button class="tab-btn" data-tab="methodologies">方法论</button>
+  </div>
+
+  <div class="tab-panel" id="tab-rulepacks">
+    <div class="tab-explain"><b>规则包 = 一份检查清单（也是唯一绑到项目上的东西）</b>一组检查规则：文件命名、尺寸大小、禁用词、图片体积……检查时逐条对照，不达标就报给你。
+      <div class="ex">例：《像素美术基础规范》= 素材名必须小写、单张图不超过 512×512、单张不超过 32KB、代码引用的素材必须存在。</div>
+      <div class="meta" style="margin-top:6px"><b>谁来写都行：</b>你、同事、或让 AI 助手把规范写成规则包（manifest + 好坏样例）再导入。想把几个包的规则合起来、或把某条「提醒」升级为「拦截」→ 用右上角<b>「＋ 组合规则包」</b>挑规则打成一包（规则复用，不复制、不用建别的概念）。</div></div>
+    <section>
+      <h2>导入规则包</h2>
+      <div class="dropzone" id="rp-drop">把规则包 zip 拖到这里，或点击选择文件（可一次多选）
+        <small>规则包由作者导出，或让 AI 助手按规范生成后导入</small>
+      </div>
+      <input type="file" id="rp-files" accept=".zip" multiple hidden>
+      <div class="row" style="margin-top:12px">
+        <label class="inline"><input type="checkbox" id="trust-script"> 这个规则包自带检查脚本：我信任作者，允许运行</label>
+      </div>
+      <div id="rp-imp-msg"></div>
+    </section>
+    <section>
+      <div class="row" style="align-items:center">
+        <h2 style="margin:0">已导入的规则包</h2>
+        <button class="primary" id="rp-compose" style="margin-left:auto">＋ 组合规则包</button>
+        <button id="rp-export-all">全部导出（zip）</button>
+      </div>
+      <div class="meta" style="margin-top:-6px">「自检通过」= 自带好坏样例并试跑通过；「未自检」= 没带样例，里面的「拦截」会按「提醒」处理。全部导出可备份或分享，在别的电脑拖进来就能导入。</div>
+      <div class="scope-tabs" id="rp-scope-tabs" role="tablist" aria-label="规则包层级">
+        <button class="scope-tab on" data-scope="generic">通用级<span class="cnt" id="rp-cnt-generic"></span></button>
+        <button class="scope-tab" data-scope="project">项目级<span class="cnt" id="rp-cnt-project"></span></button>
+      </div>
+      <div class="meta scope-note" id="rp-scope-note"></div>
+      <div id="rp-list" class="lib-list"><span class="meta">加载中…</span></div>
+    </section>
+  </div>
+
+  <div class="tab-panel" id="tab-methodologies" hidden>
+    <div class="tab-explain"><b>方法论 = 别人整理的一整套做法（来源：导入后产出规则，并自动打成一个规则包）</b>作者写的是「门禁」（必须满足的条件）和「红线」+ 可能带检查程序。导入时平台做三件事：① 带检查程序、能自动判的门禁 → 变成<b>规则</b>（并自动打进它生成的规则包，在「规则包」里能看到、带「来自方法论」标）；② 没有程序判的门禁 → 只进《检查清单》，不假装能自动判；③ 检查程序原样保存，绑定项目时复制进去并允许运行。<b>绑定方法论 = 把它产出的规则包绑到项目 + 接入检查程序</b>。
+      <div class="ex">例：《导出卫生检查套件》= 2 条门禁 + 1 个检查程序（scripts/check_export.py）：导入后生成 1 个规则包，2 条门禁各成为里面的一条规则（运行时跑那个检查程序）；只有文字、没有可检查规则的方法论只保存清单，不能绑定。</div>
+      <div class="meta" style="margin-top:6px"><b>谁来写：</b>团队 / 领域专家 / 你自己总结的整套做法；AI 也能帮你写——把门禁表 + 规则文件 + 检查程序整理成 methodology.json（或 SKILL.md）再导入。<b>只给一个项目用不必写方法论——写规则包就够。</b></div></div>
+    <section>
+      <h2>导入方法论</h2>
+      <div class="dropzone" id="m-drop">把方法论 zip 拖到这里，或点击选择（可多选）
+        <small>别人整理的 Skill 文件夹 / methodology.json / Markdown 表格，压成 zip 即可</small>
+      </div>
+      <input type="file" id="m-files" accept=".zip" multiple hidden>
+      <div class="row" style="margin-top:12px">
+        <label>或者：本机路径（文件夹 / zip / 文件）<input type="text" id="m-path" style="width:330px" placeholder="examples/methodologies/export-kit"></label>
+        <button class="primary" id="m-import-btn">导入方法论</button>
+      </div>
+      <div class="row">
+        <label class="inline"><input type="checkbox" id="m-trust"> 信任自带规则包里的检查脚本（会运行作者写的脚本）</label>
+        <label class="inline"><input type="checkbox" id="m-llm"> 顺便生成 AI 审阅规则（可选，需先在设置里配好模型）</label>
+        <label class="inline"><input type="checkbox" id="m-extract"> 让 AI 从文字里提取检查项草稿（可选）</label>
+      </div>
+      <div id="m-imp-msg"></div>
+    </section>
+    <section>
+      <h2>已导入的方法论</h2>
+      <div class="scope-tabs" id="m-scope-tabs" role="tablist" aria-label="方法论层级">
+        <button class="scope-tab on" data-scope="generic">通用级<span class="cnt" id="m-cnt-generic"></span></button>
+        <button class="scope-tab" data-scope="project">项目级<span class="cnt" id="m-cnt-project"></span></button>
+      </div>
+      <div class="meta scope-note" id="m-scope-note"></div>
+      <div id="m-list" class="lib-list"><span class="meta">加载中…</span></div>
+    </section>
+  </div>
+
+  <div class="modal" id="rp-modal" hidden>
+    <div class="modal-box wide">
+      <div class="row" style="align-items:center;margin-bottom:0"><h2 style="margin:0" id="rp-modal-title">规则包</h2><button id="rp-modal-close" style="margin-left:auto">关闭</button></div>
+      <div class="meta" id="rp-modal-meta" style="margin:0"></div>
+      <div id="rp-modal-body"></div>
+    </div>
+  </div>
+  <div class="modal" id="m-modal" hidden>
+    <div class="modal-box wide">
+      <div class="row" style="align-items:center;margin-bottom:0"><h2 style="margin:0" id="m-modal-title">方法论</h2><button id="m-modal-close" style="margin-left:auto">关闭</button></div>
+      <div class="meta" id="m-modal-meta" style="margin:0"></div>
+      <div id="m-modal-body"></div>
+    </div>
+  </div>
+  <div class="modal" id="compose-modal" hidden>
+    <div class="modal-box wide">
+      <div class="row" style="align-items:center;margin-bottom:0"><h2 style="margin:0" id="cm-title">组合规则包（挑规则打成一包）</h2><button id="cm-close" style="margin-left:auto">关闭</button></div>
+      <div class="hint info" style="margin:0"><b>规则可以复用：</b>从下面所有规则里挑需要的，打成一个新规则包——被挑的规则还是原来那条（引用复用，不复制）；同一规则可被多个规则包编入。想加严就在这一行把级别改成「拦截」。<b>注意：</b>带「命令」的规则会在被绑项目里跑脚本（常是某项目专属，如 my-app 的 tools/*.py）——只有通用规则（命名 / 禁用词 / 体积…）才适合跨项目复用；<b>勾选了「项目级」规则包的规则，组合包会自动带上那个项目的归属，只能绑那个项目</b>。</div>
+      <div class="row"><label style="flex:1;min-width:220px">规则包名称（必填）<input type="text" id="cm-name" placeholder="比如：上线严格版"></label>
+        <label style="flex:1;min-width:220px">说明（可选）<input type="text" id="cm-desc" placeholder="给正式上线用的更严检查"></label></div>
+      <label class="inline" style="margin:0"><input type="checkbox" id="cm-req"> 发布前验收时，「待确认」项必须由我本人确认过才放行</label>
+      <div id="cm-rules" class="cm-rules"><span class="meta">加载中…</span></div>
+      <div class="row"><button class="primary big" id="cm-save">保存为规则包</button><span id="cm-msg" class="meta"></span></div>
+    </div>
+  </div>
+  <div class="modal" id="bind-proj-modal" hidden>
+    <div class="modal-box">
+      <div class="row" style="align-items:center"><h2 style="margin:0" id="bp-title">绑定到哪些项目？</h2><button id="bp-close" style="margin-left:auto">关闭</button></div>
+      <div class="meta" id="bp-desc" style="margin:0"></div>
+      <div id="bp-list" class="pick-list" style="margin-top:8px"></div>
+      <div class="row"><button class="primary big" id="bp-save">保存绑定</button><span id="bp-msg"></span></div>
+    </div>
+  </div>
+</main>
+<script>
+"""
+    + COMMON_JS
+    + """
+function showTab(name) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = p.id !== "tab-" + name; });
+}
+document.querySelectorAll(".tab-btn").forEach(b => b.onclick = () => { showTab(b.dataset.tab); history.replaceState(null, "", "#" + b.dataset.tab); });
+const hashTab = (location.hash || "").replace("#", "");
+if (hashTab === "methodologies") showTab(hashTab); else if (hashTab === "strategies") showTab("rulepacks");
+
+let PROJECTS = [];
+let PACKS = [];
+let METHS = [];
+let RP_SCOPE = "generic";
+let M_SCOPE = "generic";
+function boundTo(kind, id) { return PROJECTS.filter(p => (p[kind] || []).includes(id)).map(p => p.id); }
+function boundChips(kind, id, cls) {
+  const ps = boundTo(kind, id);
+  if (!ps.length) return `<span class="meta" style="margin:0">还没绑定到项目</span>`;
+  return ps.map(p => `<span class="tag-chip">${esc(p)}<button class="x ${cls}" data-id="${esc(id)}" data-project="${esc(p)}" title="解绑">✕</button></span>`).join("");
+}
+function hintEl(id, cls, text) { const el = document.getElementById(id); if (el) el.innerHTML = text ? `<div class="hint ${cls}">${text}</div>` : ""; }
+
+async function refreshProjects() {
+  const d = await api("GET", "/api/v1/projects");
+  PROJECTS = d.projects || [];
+}
+
+// ---------------- 绑定到项目（多选，方法论 / 策略共用）----------------
+let BIND_PROJ = null;
+function openBindProj(kind, id) {
+  const msgId = kind === "strategies" ? "st-msg" : "m-imp-msg";
+  if (!PROJECTS.length) { hintEl(msgId, "warn", "还没有登记项目：先去「登记新项目」，再回来绑定。"); return; }
+  const cur = new Set(boundTo(kind, id));
+  BIND_PROJ = { kind, id, cur };
+  const kindCn = kind === "strategies" ? "策略" : "方法论";
+  const mObj = kind === "methodologies" ? (METHS.find(x => x.id === id) || {}) : {};
+  const projOnly = mObj.scope === "project" ? (mObj.project || "") : null;
+  document.getElementById("bp-title").textContent = `把${kindCn}《${id}》绑定到哪些项目？（可多选）`;
+  document.getElementById("bp-desc").textContent = (kind === "strategies"
+    ? "勾上就给这些项目用；取消勾选并保存就是解绑。绑到项目后它是一条单独的检查通道。"
+    : "勾上就给这些项目用，并自动把它自带的检查程序接入项目（同名文件不覆盖）；取消勾选并保存就是解绑。")
+    + (projOnly ? ` 这是项目级（只属于项目 ${projOnly}）：只能绑到它，别的项目不能勾选。` : "");
+  document.getElementById("bp-list").innerHTML = PROJECTS.map(p => {
+    const on = cur.has(p.id);
+    const blocked = !!projOnly && p.id !== projOnly && !on;
+    return `<label class="pick-card ${on ? "on" : ""}"><input type="checkbox" value="${esc(p.id)}" ${on ? "checked" : ""} ${blocked ? "disabled" : ""}>
+      <span><span class="pk-name">${esc(p.name || p.id)}</span> <span class="pk-meta">${esc(p.id)}${p.path ? " · " + esc(p.path) : ""}${blocked ? " · 其它项目不能绑（项目级）" : ""}</span></span></label>`;
+  }).join("");
+  document.querySelectorAll("#bp-list input").forEach(cb => cb.onchange = () => cb.closest(".pick-card").classList.toggle("on", cb.checked));
+  document.getElementById("bp-msg").textContent = "";
+  document.getElementById("bind-proj-modal").hidden = false;
+}
+document.getElementById("bp-close").onclick = () => { document.getElementById("bind-proj-modal").hidden = true; };
+document.getElementById("bp-save").onclick = async () => {
+  if (!BIND_PROJ) return;
+  const { kind, id, cur } = BIND_PROJ;
+  const sel = new Set([...document.querySelectorAll("#bp-list input:checked")].map(x => x.value));
+  const add = [...sel].filter(x => !cur.has(x));
+  const remove = [...cur].filter(x => !sel.has(x));
+  if (!add.length && !remove.length) { document.getElementById("bp-msg").textContent = "没有改动"; return; }
+  const msgId = kind === "strategies" ? "st-msg" : "m-imp-msg";
+  const kindCn = kind === "strategies" ? "策略" : "方法论";
+  const fails = [];
+  const progNotes = [];
+  for (const pid of add) {
+    const r = await api("POST", `/api/v1/projects/${encodeURIComponent(pid)}/${kind}`, { add: [id] });
+    if (!r.ok) { fails.push(`${pid}：${r.error || "绑定失败"}`); continue; }
+    if (kind === "methodologies") {
+      const ap = await api("POST", "/api/v1/methodologies/apply", { id, project: pid });
+      const progs = ((ap && ap.actions && ap.actions.programs) || []).map(x => x.install_to).join("、");
+      if (progs) progNotes.push(`${pid}：${progs}`);
+    }
+  }
+  for (const pid of remove) {
+    const r = await api("POST", `/api/v1/projects/${encodeURIComponent(pid)}/${kind}`, { remove: [id] });
+    if (!r.ok) fails.push(`${pid}：${r.error || "解绑失败"}`);
+  }
+  document.getElementById("bind-proj-modal").hidden = true;
+  if (fails.length) {
+    hintEl(msgId, "bad", "部分项目没成功：" + esc(fails.join("；")));
+  } else {
+    const bits = [];
+    if (add.length) bits.push("已绑定到 " + add.join("、"));
+    if (remove.length) bits.push("已解绑 " + remove.join("、"));
+    hintEl(msgId, "ok", `${kindCn}《${esc(id)}》` + bits.join("；") + (progNotes.length ? "；已接入程序 → " + esc(progNotes.join("；")) : "") + "。");
+  }
+  await refreshAll();
+};
+
+// ---------------- 规则包 ----------------
+async function uploadPacks(files) {
+  const zips = files.filter(f => f.name.toLowerCase().endsWith(".zip"));
+  if (!zips.length) { hintEl("rp-imp-msg", "warn", "先选择 .zip 规则包文件。"); return; }
+  const trust = document.getElementById("trust-script").checked;
+  const lines = [];
+  let bad = 0;
+  for (const f of zips) {
+    try {
+      const data = await api("POST", "/api/v1/rulepacks/import", { zip_base64: await fileToB64(f), trust_script: trust });
+      if (data.ok) lines.push("已导入《" + (data.pack.name || data.pack.id) + "》： " + data.pack.rule_count + " 条规则" + (data.pack.verified ? "，自检通过" : "，未自检（拦截会按提醒处理）"));
+      else { bad++; lines.push("《" + f.name + "》不是有效的规则包 zip：" + (data.error || (data.errors || []).join("；") || "格式不对")); }
+    } catch (e) { bad++; lines.push("《" + f.name + "》导入失败：" + e); }
+  }
+  hintEl("rp-imp-msg", bad ? "bad" : "ok", lines.map(esc).join("<br>"));
+  await refreshAll();
+}
+const rpDrop = document.getElementById("rp-drop"), rpFiles = document.getElementById("rp-files");
+rpDrop.onclick = () => rpFiles.click();
+rpDrop.ondragover = (e) => { e.preventDefault(); rpDrop.classList.add("over"); };
+rpDrop.ondragleave = () => rpDrop.classList.remove("over");
+rpDrop.ondrop = (e) => { e.preventDefault(); rpDrop.classList.remove("over"); uploadPacks([...e.dataTransfer.files]); };
+rpFiles.onchange = () => { uploadPacks([...rpFiles.files]); rpFiles.value = ""; };
+document.getElementById("rp-export-all").onclick = () => { window.location.href = "/api/v1/rulepacks/export-all"; };
+document.getElementById("rp-modal-close").onclick = () => { document.getElementById("rp-modal").hidden = true; };
+
+function ruleCard(r) {
+  const sev = r.severity || "warn";
+  const advisory = (r.kind || "builtin") === "llm";
+  const label = sevLabel(sev, advisory, null);
+  const cls = sevCls(sev, advisory, null);
+  const raw = { id: r.id, kind: r.kind || "builtin", severity: sev, when: r.when || null, check: r.check || null };
+  return `<div class="rule-card sev-${esc(cls)}">
+    <div class="rc-head"><span class="pill ${cls}">${esc(label)}</span> ${esc(r.title || r.message || r.id)}</div>
+    <div class="rc-line"><b>查什么：</b>${esc(describeCheck(r))}</div>
+    <div class="rc-line"><b>适用文件：</b>${esc(describeWhen(r.when))}</div>
+    ${r.message && r.message !== r.title ? `<div class="rc-line">${esc(r.message)}</div>` : ""}
+    ${r.fix ? `<div class="rc-fix">怎么改：${esc(r.fix)}</div>` : ""}
+    <details class="tech"><summary>技术细节（规则编号 ${esc(r.id)} · 原始参数）</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details>
+  </div>`;
+}
+async function showPackDetail(id) {
+  const data = await api("GET", "/api/v1/rulepacks/" + encodeURIComponent(id));
+  if (!data.ok) { hintEl("rp-imp-msg", "bad", esc(data.error || "读取失败")); return; }
+  const p = data.pack || {}, m = data.manifest || {};
+  document.getElementById("rp-modal-title").textContent = m.name || p.name || id;
+  const rules = m.rules || [];
+  const pkRow = PACKS.find(x => x.id === id) || {};
+  const inUse = new Set((pkRow.used_by || []).map(u => u.project)).size || boundTo("rulepacks", id).length;
+  const author = String(m.author || "");
+  const authTxt = author === "compose" ? "组合包（规则复用） · " : (author.startsWith("methodology:") ? `来自方法论《${author.slice("methodology:".length)}》 · ` : (author ? "作者 " + author + " · " : ""));
+  const scopeProj = p.project || m.project || "";
+  const isScoped = (p.scope || m.scope) === "project";
+  const scopeTxt = isScoped ? `项目级 · 只属于 ${scopeProj}` : "通用级";
+  document.getElementById("rp-modal-meta").textContent = `${scopeTxt} · v${p.version} · ${authTxt}${p.verified ? "自检通过" : "未自检"} · ${rules.length} 条规则 · 在 ${inUse} 个项目里生效`;
+  const scopeNote = isScoped
+    ? `<div class="hint warn" style="margin:8px 0">这是<b>项目级</b>规则包：只属于项目 <b>${esc(scopeProj)}</b>——其它项目不能绑定它、也不能引用它的规则（用它的规则做组合规则包，组合包同样只归该项目）。</div>` : "";
+  const srcNote = author.startsWith("methodology:")
+    ? `<div class="hint info" style="margin:8px 0">这个规则包是导入方法论时自动生成的：方法论里能自动判的门禁变成了下面的规则；纯文字的门禁 / 红线不在这里（只进方法论的 CHECKLIST 清单）。</div>` : "";
+  const compNote = author === "compose"
+    ? `<div class="hint info" style="margin:8px 0">组合规则包：下面每条规则都来自别的规则包（引用复用，不是抄过来的副本）——标了「来自」的是它所在的原规则包；原规则包更新，这条规则跟着变。</div>` : "";
+  const cmdCount = rules.filter(r => r && r.kind === "command").length;
+  const pathLine = `<div class="lib-path" style="margin:2px 0 8px">安装位置（全路径）：${esc(p.install_path || "")}</div>`;
+  const cmdNote = cmdCount > 0
+    ? (author.startsWith("methodology:")
+      ? `<div class="hint info" style="margin:8px 0">这个规则包含 ${cmdCount} 条「命令」规则：跑的是<b>方法论自带的检查程序</b>（绑定方法论时由平台把程序复制进项目 <code>scripts/</code> 并加入命令白名单；cwd = 项目根，退出码 0 算通过）。程序随方法论一起带过去，所以任何项目都能绑——<b>通用级</b>。</div>`
+      : `<div class="hint warn" style="margin:8px 0">这个规则包有 ${cmdCount} 条「命令」规则：会在<b>被绑的项目目录</b>里运行（cwd = 项目根，如 <code>python tools/check_docs.py</code>）——它依赖项目里真有这些脚本，所以通常是<b>项目专属</b>的；绑到别的项目多半跑不通。</div>`) : "";
+  document.getElementById("rp-modal-body").innerHTML = `
+    <p>${esc(m.description || "这个规则包没有写说明。")}</p>
+    ${pathLine}
+    <div class="meta" style="margin:0 0 8px">规则包按整包绑定 / 解绑（不拆单条）；要调级别：用「＋ 组合规则包」挑规则时把某条改成「拦截」；要改规则内容：导出 zip 改完再导入，或让 AI 助手用规则包工具改。</div>
+    ${srcNote}${compNote}${cmdNote}${scopeNote}
+    <div class="hint info" style="margin:8px 0">拦截 = 不合格不能交付 · 提醒 = 只提示 · 待确认 = 要你本人看过确认 · 仅参考 = AI 建议，不拦截</div>
+    ${rules.map(r => ruleCard(r) + ((r && r._src && r._src.pack) ? "" : "")).join("") || `<div class="meta">这个规则包没有可读的规则清单。</div>`}`;
+  document.getElementById("rp-modal").hidden = false;
+}
+function renderRulepacks() {
+  const projNameOf = (p) => p.project_name || ((PROJECTS.find(x => x.id === p.project) || {}).name || p.project || "");
+  const card = (p) => {
+    const direct = boundTo("rulepacks", p.id);
+    const used = p.used_by || [];
+    const via = used.filter(u => u.via !== "direct");
+    const viaOnlyProjects = [...new Set(via.map(u => u.project))].filter(x => !direct.includes(x));
+    const countTxt = `已绑定 ${direct.length} 个项目` + (viaOnlyProjects.length ? ` · 经方法论用在 ${viaOnlyProjects.length} 个项目` : "");
+    const viaChips = via.map(u => `<span class="tag-chip" title="方法论绑定时会把它的规则包一并绑到项目">${esc(u.project)} · 经方法论《${esc(u.via_id)}》</span>`).join("");
+    const auth = String(p.author || "");
+    const badges = [];
+    if (p.scope === "project") badges.push(`<span class="pill yellow">项目级 · 只属于 ${esc(projNameOf(p))}</span>`);
+    else badges.push('<span class="pill blue">通用级</span>');
+    if (p.composed) badges.push('<span class="pill blue">组合包 · 规则复用</span>');
+    if (auth.startsWith("methodology:")) badges.push(`<span class="pill blue">来自方法论《${esc(auth.slice("methodology:".length))}》</span>`);
+    if (!p.composed && auth && !auth.startsWith("methodology:")) badges.push(`<span class="pk-meta">作者 ${esc(auth)}</span>`);
+    if ((p.command_count || 0) > 0) {
+      if (auth.startsWith("methodology:")) badges.push('<span class="pill gray" title="绑定方法论时，检查程序会被复制进项目 scripts/ 并加入命令白名单">自带检查程序 ' + p.command_count + ' 个</span>');
+      else badges.push('<span class="pill yellow">在项目里跑命令 ' + p.command_count + ' 条</span>');
+    }
+    return `<div class="lib-row">
+      <div class="lib-main">
+        <div class="lib-name">${esc(p.name || p.id)} <span class="pk-meta">${esc(p.id)} · v${esc(p.version)}</span></div>
+        <div class="lib-desc">${esc(p.description || "（这个规则包没有写说明）")}</div>
+        <div class="lib-meta"><span>${p.rule_count} 条规则</span><span class="pill ${p.verified ? "green" : "yellow"}">${p.verified ? "自检通过" : "未自检"}</span>${badges.join(" ")}<span>${countTxt}</span></div>
+        <div class="lib-path">位置：${esc(p.install_path || "")}</div>
+        ${(direct.length || via.length) ? `<div class="lib-bound">${direct.length ? boundChips("rulepacks", p.id, "r-detach") : ""}${viaChips}</div>` : ""}
+      </div>
+      <div class="lib-actions">
+        <button class="rp-detail" data-id="${esc(p.id)}">看规则</button>
+        <button class="rp-export" data-id="${esc(p.id)}">导出 zip</button>
+        <button class="rp-rm danger" data-id="${esc(p.id)}">删除</button>
+      </div>
+    </div>`;
+  };
+  const generic = PACKS.filter(p => p.scope !== "project");
+  const project = PACKS.filter(p => p.scope === "project");
+  const cntG = document.getElementById("rp-cnt-generic"), cntP = document.getElementById("rp-cnt-project");
+  if (cntG) cntG.textContent = generic.length;
+  if (cntP) cntP.textContent = project.length;
+  document.querySelectorAll("#rp-scope-tabs .scope-tab").forEach(b => b.classList.toggle("on", b.dataset.scope === RP_SCOPE));
+  const noteEl = document.getElementById("rp-scope-note");
+  if (noteEl) noteEl.textContent = RP_SCOPE === "project"
+    ? "只属于某个项目：别的项目不能勾选、也不能引用它的规则（如 my-app 的架构门禁）。"
+    : "任何项目都能绑定。";
+  const cur = RP_SCOPE === "project" ? project : generic;
+  const empty = RP_SCOPE === "project"
+    ? `<div class="hint info" style="margin:0">还没有项目级规则包。只属于某个项目的规则包（检查的文件、跑的脚本都在那个项目里，如 my-app 的架构门禁）会出现在这里——别的项目不能勾选、也不能引用它的规则。</div>`
+    : `<div class="hint info" style="margin:0">还没有通用级规则包。把作者给的 zip 拖到上面的框里导入；或先到看板点「一键体验示例」看看示例。</div>`;
+  document.getElementById("rp-list").innerHTML = cur.map(card).join("") || empty;
+  document.querySelectorAll(".rp-detail").forEach(b => b.onclick = () => showPackDetail(b.dataset.id));
+  document.querySelectorAll(".rp-export").forEach(b => b.onclick = () => { location.href = "/api/v1/rulepacks/" + encodeURIComponent(b.dataset.id) + "/export"; });
+  document.querySelectorAll(".rp-rm").forEach(b => b.onclick = async () => {
+    const p = PACKS.find(x => x.id === b.dataset.id) || { id: b.dataset.id };
+    const bound = boundTo("rulepacks", p.id);
+    const ok = await uiConfirm({
+      title: `删除规则包《${p.name || p.id}》？`,
+      lines: ["彻底没了，不能恢复；要再用只能重新导入 zip（有导出过的备份可导回来）。",
+              bound.length ? `已绑定它的项目：${bound.join("、")}——删除后一并解绑，这些项目不再做这套检查。` : "当前没有项目绑定它。",
+              "不会动你项目文件里的任何东西。"],
+      okText: "删除", danger: true,
+    });
+    if (!ok) return;
+    const data = await api("DELETE", `/api/v1/rulepacks/${encodeURIComponent(p.id)}`);
+    if (!data.ok) { hintEl("rp-imp-msg", "bad", esc(data.error || "删除失败")); return; }
+    hintEl("rp-imp-msg", "ok", `已删除规则包《${esc(p.name || p.id)}》。`);
+    await refreshAll();
+  });
+}
+
+// ---------------- 方法论 ----------------
+function renderMethodologies() {
+  const projNameOf = (m) => m.project_name || ((PROJECTS.find(x => x.id === m.project) || {}).name || m.project || "");
+  const card = (m) => {
+    const bindable = (m.rulepacks || []).length > 0;
+    const scBadge = m.scope === "project"
+      ? `<span class="pill yellow">项目级 · 只属于 ${esc(projNameOf(m))}</span>`
+      : `<span class="pill blue">通用级</span>`;
+    return `<div class="lib-row">
+      <div class="lib-main">
+        <div class="lib-name">${esc(m.name || m.id)} <span class="pk-meta">${esc(m.id)} · v${esc(m.version)}</span></div>
+        <div class="lib-desc">${esc(m.description || "（没有说明）")}</div>
+        <div class="lib-meta">${scBadge}<span>${m.gate_count} 条门禁</span><span>${m.program_count} 个检查程序</span><span>${m.redline_count} 条红线</span>${bindable ? `<span>生成规则包 ${esc((m.rulepacks || []).join("、"))}</span>` : `<span class="pill yellow">只有清单，不能绑定</span>`}</div>
+        <div class="lib-bound">${boundChips("methodologies", m.id, "m-detach")}</div>
+        ${(m.rulepack_used_by || []).length ? `<div class="meta" style="margin:4px 0 0">它生成的规则包正在用：${(m.rulepack_used_by || []).map(u => u.via === "strategy" ? `${esc(u.project)}（经策略《${esc(u.via_name || u.via_id)}》）` : (u.via === "methodology" ? `${esc(u.project)}（绑定了这个方法论）` : esc(u.project))).join("、")}</div>` : ""}
+      </div>
+      <div class="lib-actions">
+        <button class="m-show" data-id="${esc(m.id)}">看详情</button>
+        <button class="m-bind ${bindable ? "primary" : ""}" data-id="${esc(m.id)}" ${bindable ? "" : "disabled"} title="${bindable ? "可多选项目一次绑好；已绑的会自动勾上" : "只有清单、没有可检查规则，不能绑定"}">绑定到项目…</button>
+        <button class="m-rm danger" data-id="${esc(m.id)}">删除</button>
+      </div>
+    </div>`;
+  };
+  const generic = METHS.filter(m => m.scope !== "project");
+  const project = METHS.filter(m => m.scope === "project");
+  const cntG = document.getElementById("m-cnt-generic"), cntP = document.getElementById("m-cnt-project");
+  if (cntG) cntG.textContent = generic.length;
+  if (cntP) cntP.textContent = project.length;
+  document.querySelectorAll("#m-scope-tabs .scope-tab").forEach(b => b.classList.toggle("on", b.dataset.scope === M_SCOPE));
+  const noteEl = document.getElementById("m-scope-note");
+  if (noteEl) noteEl.textContent = M_SCOPE === "project"
+    ? "只属于某个项目：别的项目不能绑定它，也不能引用它的规则。"
+    : "任何项目都能绑定。";
+  const cur = M_SCOPE === "project" ? project : generic;
+  const empty = M_SCOPE === "project"
+    ? `<div class="hint info" style="margin:0">还没有项目级方法论。只属于某个项目的方法论（如 my-app 的架构方法论）会出现在这里——别的项目不能绑定它。</div>`
+    : `<div class="hint info" style="margin:0">还没有通用级方法论。把方法论 zip 拖到上面的框里导入。</div>`;
+  document.getElementById("m-list").innerHTML = cur.map(card).join("") || empty;
+  document.querySelectorAll(".m-bind").forEach(btn => btn.onclick = () => openBindProj("methodologies", btn.dataset.id));
+  document.querySelectorAll(".m-show").forEach(btn => btn.onclick = () => showMethodology(btn.dataset.id));
+  document.querySelectorAll(".m-rm").forEach(btn => btn.onclick = async () => {
+    const m = METHS.find(x => x.id === btn.dataset.id) || { id: btn.dataset.id };
+    const bound = boundTo("methodologies", m.id);
+    const ok = await uiConfirm({
+      title: `删除方法论《${m.name || m.id}》？`,
+      lines: ["彻底没了，不能恢复；要再用只能重新导入原来的文件。",
+              bound.length ? `已绑定它的项目：${bound.join("、")}——自动解绑，不再按这套方法论检查。` : "当前没有项目绑定它。",
+              "它生成的规则包（" + ((m.rulepacks || []).join("、") || "无") + "）一并删除；已复制到项目里的检查脚本文件保留。"],
+      okText: "删除", danger: true,
+    });
+    if (!ok) return;
+    const data = await api("POST", "/api/v1/methodologies/remove", { id: m.id });
+    if (!data.ok) { hintEl("m-imp-msg", "bad", "删除失败：" + esc(data.error || "未知原因")); return; }
+    hintEl("m-imp-msg", "ok", `已删除方法论《${esc(m.name || m.id)}》` + ((data.unbound_from || []).length ? "，并自动从项目解绑：" + esc((data.unbound_from || []).join("、")) : "") + "。");
+    await refreshAll();
+  });
+}
+async function showMethodology(id) {
+  const data = await api("GET", "/api/v1/methodologies/" + encodeURIComponent(id));
+  if (!data.ok) { hintEl("m-imp-msg", "bad", esc(data.error || "读取失败")); return; }
+  const d = data.methodology || {}, meta = data.meta || {};
+  document.getElementById("m-modal-title").textContent = d.name || id;
+  const mScoped = (meta.scope || d.scope) === "project";
+  const mProj = meta.project || d.project || "";
+  const mScopeNote = mScoped ? `<div class="hint warn" style="margin:8px 0">这是<b>项目级</b>方法论：只属于项目 <b>${esc(mProj)}</b>——其它项目不能绑定它，也不能引用它的规则。</div>` : "";
+  document.getElementById("m-modal-meta").textContent = `${mScoped ? "项目级 · 只属于 " + mProj : "通用级"} · 方法论 · v${meta.version || d.version || ""} · ${(d.gates || []).length} 条门禁 · ${(d.programs || []).length} 个检查程序 · ${(d.redlines || []).length} 条红线`;
+  const gates = (d.gates || []).map(g => `<div class="rule-card sev-gray"><div class="rc-head"><span class="pill ${String(g.type || "").toLowerCase() === "block" ? "red" : "yellow"}">${esc(g.type || "门禁")}</span> ${esc(g.name || g.id)} <span class="pk-meta">${esc(g.id)}</span></div>
+      ${g.checker ? `<div class="rc-line"><b>怎么查：</b>${esc(g.checker)}</div>` : ""}${g.fix ? `<div class="rc-fix">怎么改：${esc(g.fix)}</div>` : ""}</div>`).join("") || `<div class="meta">这份方法论没有列出可自动检查的门禁。</div>`;
+  const progs = (d.programs || []).map(p => `<div class="rule-card sev-gray"><div class="rc-head">检查程序 ${esc(p.name)}</div>
+      <div class="rc-line">装到 <code>${esc(p.install_to)}</code> · 运行 <code>${esc((p.run || []).join(" "))}</code></div>
+      <div class="rc-line">绑定到项目时会自动复制（同名文件不覆盖）并允许运行。</div></div>`).join("") || `<div class="meta">不带检查程序。</div>`;
+  const reds = (d.redlines || []).map(r => `<li><b>${esc(r.id)}</b> ${esc(r.text || "")}${r.why ? " —— " + esc(r.why) : ""}</li>`).join("");
+  document.getElementById("m-modal-body").innerHTML = `
+    <p>${esc(d.description || "（没有说明）")}</p>
+    ${mScopeNote}
+    <h3>它会检查什么（门禁 → 规则）</h3>
+    <div class="hint info" style="margin:6px 0">门禁 = 方法论作者写的「必须满足的条件」。导入时：能自动判的门禁（带检查程序 / 查文件是否存在）已经变成它生成规则包里的检查规则；没有程序判的门禁只进《检查清单》，不假装能自动判。绑定这个方法论 = 绑上它生成的规则包 + 把下面的检查程序复制进项目并允许运行。</div>
+    ${gates}
+    <h3>自带的检查程序</h3>${progs}
+    ${reds ? `<h3>红线（严重违纪）</h3><ul style="margin:4px 0;padding-left:20px;font-size:15px">${reds}</ul>` : ""}
+    <details class="tech"><summary>技术细节（原始信息）</summary><pre>${esc(JSON.stringify(d, null, 2))}</pre></details>`;
+  document.getElementById("m-modal").hidden = false;
+}
+function renderMethImportResult(data, fallbackName) {
+  if (data.ok) {
+    const m = data.methodology || {};
+    const extra = (m.rulepacks || []).length ? `生成 ${m.rulepacks.length} 个规则包` : "只有清单、没有可自动检查的规则（不能绑定）";
+    return { cls: "ok", text: `已导入方法论《${esc(m.name || m.id || fallbackName)}》：${esc(extra)}${m.program_count ? `，自带 ${m.program_count} 个检查程序` : ""}。` };
+  }
+  return { cls: "bad", text: `导入失败：${esc(data.error || (data.errors || []).join("；") || "文件格式不对")}` };
+}
+async function uploadMeths(files) {
+  const zips = files.filter(f => f.name.toLowerCase().endsWith(".zip"));
+  if (!zips.length) { hintEl("m-imp-msg", "warn", "先选择 .zip 方法论文件。"); return; }
+  const lines = []; let bad = 0;
+  for (const f of zips) {
+    try {
+      const data = await api("POST", "/api/v1/methodologies/import", {
+        zip_base64: await fileToB64(f),
+        with_llm_review: document.getElementById("m-llm").checked,
+        trust_script: document.getElementById("m-trust").checked,
+      });
+      const r = renderMethImportResult(data, f.name);
+      if (r.cls === "bad") bad++;
+      lines.push(`《${esc(f.name)}》` + r.text);
+    } catch (e) { bad++; lines.push(`《${esc(f.name)}》导入失败：${e}`); }
+  }
+  hintEl("m-imp-msg", bad ? "bad" : "ok", lines.join("<br>"));
+  await refreshAll();
+}
+const mDrop = document.getElementById("m-drop"), mFiles = document.getElementById("m-files");
+mDrop.onclick = () => mFiles.click();
+mDrop.ondragover = (e) => { e.preventDefault(); mDrop.classList.add("over"); };
+mDrop.ondragleave = () => mDrop.classList.remove("over");
+mDrop.ondrop = (e) => { e.preventDefault(); mDrop.classList.remove("over"); uploadMeths([...e.dataTransfer.files]); };
+mFiles.onchange = () => { uploadMeths([...mFiles.files]); mFiles.value = ""; };
+document.getElementById("m-import-btn").onclick = async () => {
+  const path = document.getElementById("m-path").value.trim();
+  if (!path) { hintEl("m-imp-msg", "warn", "先选择 zip 文件，或填方法论所在的文件夹 / zip / 文件路径。"); document.getElementById("m-path").focus(); return; }
+  const data = await api("POST", "/api/v1/methodologies/import", {
+    path,
+    with_llm_review: document.getElementById("m-llm").checked,
+    extract_llm: document.getElementById("m-extract").checked,
+    trust_script: document.getElementById("m-trust").checked,
+  });
+  const r = renderMethImportResult(data, path);
+  hintEl("m-imp-msg", r.cls, r.text);
+  if (data.ok) { document.getElementById("m-path").value = ""; await refreshAll(); }
+};
+document.getElementById("m-modal-close").onclick = () => { document.getElementById("m-modal").hidden = true; };
+
+// ---------------- 组合规则包（挑规则打成一包；规则复用） ----------------
+async function openCompose() {
+  const msg = document.getElementById("cm-msg");
+  document.getElementById("cm-name").value = "";
+  document.getElementById("cm-desc").value = "";
+  document.getElementById("cm-req").checked = false;
+  msg.className = "meta"; msg.textContent = "";
+  const box = document.getElementById("cm-rules");
+  box.innerHTML = `<span class="meta">加载中…</span>`;
+  document.getElementById("compose-modal").hidden = false;
+  const rpD = await api("GET", "/api/v1/rulepacks");
+  const packs = rpD.packs || [];
+  const byId = {};
+  packs.forEach(p => { byId[p.id] = p; });
+  const groups = {};
+  const seen = new Set();
+  for (const p of packs) {
+    if (p.composed) continue;  // 组合包的规则都来自别的包，去重后不重复列
+    const d = await api("GET", "/api/v1/rulepacks/" + encodeURIComponent(p.id));
+    const rules = (d && d.manifest && d.manifest.rules) || [];
+    for (const r of rules) {
+      if (!r || !r.id || r.ref || seen.has(r.id)) continue;
+      seen.add(r.id);
+      (groups[p.id] = groups[p.id] || []).push(r);
+    }
+  }
+  const gIds = Object.keys(groups).sort((a, b) => (byId[a].scope === "project" ? 1 : 0) - (byId[b].scope === "project" ? 1 : 0));
+  box.innerHTML = gIds.map(pid => {
+    const g = groups[pid];
+    const gp = byId[pid] || {};
+    const gSc = gp.scope === "project" ? ` <span class="pill yellow">项目级 · 只属于 ${esc(gp.project_name || gp.project || "")}</span> <span class="meta">勾选它的规则 → 组合包只归这个项目</span>` : "";
+    return `<div class="cm-group"><div class="cm-pack">规则包《${esc(gp.name || pid)}》（${esc(pid)}）· ${g.length} 条规则${gSc}</div>` + g.map(r => {
+      const sev = r.severity || "warn";
+      const opts = ["", "block", "warn", "review"].map(v => `<option value="${v}">${v === "" ? "默认级别（" + esc(sevLabel(sev, false, null)) + "）" : "改为「" + esc(sevLabel(v, false, null)) + "」"}</option>`).join("");
+      const kind = r.kind || "builtin";
+      const kindTxt = kind === "command" ? " · 命令" : (kind === "script" ? " · 脚本" : (kind === "llm" ? " · AI 审阅" : ""));
+      return `<label class="cm-row"><input type="checkbox" class="cm-pick" value="${esc(r.id)}"><span class="cm-title">${esc(r.title || r.message || r.id)}<span class="cm-src">${esc(r.id)}${esc(kindTxt)}</span></span><select class="cm-sev" title="这条规则在这个规则包里的级别">${opts}</select></label>`;
+    }).join("") + `</div>`;
+  }).join("") || `<span class="meta">还没有可用的规则。先到「规则包」导入规则包，或「方法论」导入方法论。</span>`;
+}
+document.getElementById("rp-compose").onclick = () => openCompose();
+document.getElementById("cm-close").onclick = () => { document.getElementById("compose-modal").hidden = true; };
+document.getElementById("cm-save").onclick = async () => {
+  const msg = document.getElementById("cm-msg");
+  const name = document.getElementById("cm-name").value.trim();
+  const picks = [...document.querySelectorAll("#cm-rules .cm-pick:checked")];
+  if (!name) { msg.className = "hint warn"; msg.textContent = "给规则包起个名字。"; return; }
+  if (!picks.length) { msg.className = "hint warn"; msg.textContent = "至少勾一条规则（可以把几个来源的规则合在一起）。"; return; }
+  const items = picks.map(cb => {
+    const sev = cb.closest(".cm-row").querySelector(".cm-sev").value;
+    return sev ? { ref: cb.value, severity: sev } : { ref: cb.value };
+  });
+  msg.className = "meta"; msg.textContent = "保存中…";
+  const r = await api("POST", "/api/v1/rulepacks/compose", {
+    name, description: document.getElementById("cm-desc").value.trim(),
+    rules: items, require_review: document.getElementById("cm-req").checked,
+  });
+  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "保存失败：" + (r.error || (r.errors || []).join("；") || "未知原因"); return; }
+  document.getElementById("compose-modal").hidden = true;
+  hintEl("rp-imp-msg", "ok", `已创建组合规则包《${esc(name)}》：${items.length} 条规则。到「项目详情 → 绑定检查内容」就能绑它。`);
+  await refreshAll();
+};
+
+// ---------------- 解绑（✕ 按钮，事件委托） ----------------
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".r-detach, .m-detach, .st-detach");
+  if (!btn) return;
+  const kind = btn.classList.contains("r-detach") ? "rulepacks" : (btn.classList.contains("m-detach") ? "methodologies" : "strategies");
+  const names = { rulepacks: "规则包", methodologies: "方法论", strategies: "策略" };
+  const ok = await uiConfirm({
+    title: `解绑「${btn.dataset.id}」？`,
+    lines: [`只从项目《${btn.dataset.project}》拿掉这个${names[kind]}；它还在监理库里，可随时再绑。`, "以后检查不再包含它（历史报告保留）。",
+            kind === "methodologies" ? "已经复制到项目里的检查脚本文件不会删。" : "不会动你项目里的任何文件。"],
+    okText: "解绑",
+  });
+  if (!ok) return;
+  const r = await api("POST", `/api/v1/projects/${encodeURIComponent(btn.dataset.project)}/${kind}`, { remove: [btn.dataset.id] });
+  if (!r.ok) { hintEl("rp-imp-msg", "bad", "解绑失败：" + esc(r.error || "")); return; }
+  await refreshAll();
+});
+
+async function refreshAll() {
+  const [rpD, mD] = await Promise.all([api("GET", "/api/v1/rulepacks"), api("GET", "/api/v1/methodologies")]);
+  PACKS = rpD.packs || [];
+  METHS = mD.methodologies || [];
+  await refreshProjects();
+  renderRulepacks();
+  renderMethodologies();
+}
+document.querySelectorAll("#rp-scope-tabs .scope-tab").forEach(b => b.onclick = () => { RP_SCOPE = b.dataset.scope; renderRulepacks(); });
+document.querySelectorAll("#m-scope-tabs .scope-tab").forEach(b => b.onclick = () => { M_SCOPE = b.dataset.scope; renderMethodologies(); });
+initHeader();
+refreshAll();
+</script>
+</body>
+</html>
+"""
+)
+
+
+SETTINGS_HTML = (
+    """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b5bdb'/%3E%3Cpath d='M7 12.5l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Project Supervision — 设置</title>
+<style>"""
+    + STYLE
+    + """</style>
+</head>
+<body>
+"""
+    + _header("settings")
+    + """
+<main>
+  <div class="page-head">
+    <div>
+      <h1 class="page-title">设置</h1>
+      <p class="page-sub">全是可选的：不配也能用全部功能。</p>
+    </div>
+  </div>
+
+  <section id="sec-mcp">
+    <h2>AI 助手接入（MCP）</h2>
+    <p class="sec-desc"><b>MCP 是啥：</b>让 AI 助手（Qoder / Claude Code 等对话框）能直接调用这个平台的通道——配好之后，你在对话框里说「检查我的项目、修一下、能不能交付」，AI 就会自己去登记、检查、修复，不用你点页面。没配也不影响其它功能。</p>
+    <div id="mcp-status-line" class="meta" style="margin-top:0">检查中…</div>
+    <div class="ai-box">
+      <div class="step" style="margin-bottom:10px">
+        <div class="t">第 1 步 · 让 AI 助手接上本平台（只需一次）</div>
+        <div class="meta" style="margin:0">复制下面的配置，粘进你的 AI 客户端（Qoder / Claude Code / Cursor 等）并重启；或者直接把本仓库根目录交给 AI 工具（自带 supervision Skill）。</div>
+        <div class="row" style="margin:6px 0 0">
+          <select id="mcp-client"><option value="generic">通用（Claude Desktop / Cursor / Qoder）</option><option value="vscode">VS Code</option></select>
+          <button id="mcp-copy">复制配置</button>
+          <span id="mcp-msg"></span>
+        </div>
+        <pre id="mcp-text" style="margin:8px 0 0">加载中…</pre>
+      </div>
+      <div class="step">
+        <div class="t">第 2 步 · 把这句话发给 AI 助手，它会替你做完</div>
+        <div class="meta" style="margin:0">登记项目、绑定规则包、跑检查、用大白话告诉你问题和改法、做「发布前验收」——不用你点页面或敲命令；「先放过」「人工确认」它也会先问你。每次改完文件它都必须先检查再继续。</div>
+        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：登记我的项目 <把项目路径贴在这里>，绑定规则包 art.pixel-basics 和 common.anti-patterns，并用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 给本机所有 AI 编程工具装好自动监理钩子（再告诉我哪些还需要我在 /hooks 面板确认）。之后每次改完文件都要先调用 supervision_check 检查，有拦截就按每条 fix 修到没有拦截再继续；最后做一次「发布前验收」，告诉我现在能不能交付。</textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="ai-copy" class="primary">复制给 AI 助手</button>
+          <span id="ai-msg"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-auto">
+    <h2>自动监理（AI 改完自动查，不用你手点）</h2>
+    <div class="hint info">只靠人点「检查一下」没有意义。三条自动通道任开一条就自动跑：<b>① 看板 / 后台常驻</b> 盯文件，改完几秒内自动复查；<b>② Agent 钩子（最强）</b>：AI 每写完一次文件、以及想结束回复时自动运行检查，「拦截」问题直接回传给 AI 修，没修完不让它停——支持 Qoder CN / Claude Code / WorkBuddy·CodeBuddy / Trae / Codex（按本机装了的自动识别）；<b>③ MCP 自动刷新</b>：AI 一查状态就先自动补检一遍。</div>
+    <div id="auto-status-line" class="meta" style="margin-top:0">检查中…</div>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="auto-install-all">给所有项目装 Agent 钩子</button>
+      <button id="auto-uninstall-all">撤掉钩子</button>
+      <span id="auto-msg"></span>
+    </div>
+    <div id="auto-targets" class="meta" style="margin-bottom:0"></div>
+    <div class="step" style="margin-top:12px">
+      <div class="t">让 AI 自己装（无脑复制这段发给 AI 助手）</div>
+      <div class="meta" style="margin:0">不用你点按钮或敲命令：AI 会自己调 <code>supervision_agent_hooks</code> 把本机所有 Agent 的钩子装齐，并告诉你还差哪一步确认。</div>
+      <textarea id="auto-prompt" rows="5" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 的 supervision_agent_hooks 给本机所有 AI 编程工具装好自动监理钩子：先调用 {"action": "install", "scope": "global", "agent": "all"}（一次装齐 Qoder CN / Claude Code / WorkBuddy / Trae / Codex），再调用 {"action": "status"} 核对；最后用大白话告诉我：每个 Agent 装没装上、哪些还需要我在它的 /hooks 面板点一次信任、Trae 要不要把运行方式切成「本地自动运行」。MCP 还没配的话，直接运行 supervision agent-hooks install --scope global。</textarea>
+      <div class="row" style="margin-top:6px">
+        <button id="auto-copy" class="primary">复制安装提示词</button>
+        <span id="auto-prompt-msg"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="sec-env">
+    <h2>运行环境（检查程序要用到的工具）</h2>
+    <div class="meta" style="margin-top:0">内置规则（命名/大小/禁用词/图片尺寸…）不需要任何额外工具；只有规则包里的 <code>command</code> / <code>script</code> 检查程序和方法论带的程序才需要对应运行环境（node / ruby / python3 / go…）。启动看板时若有缺的会提示，这里可以一键安装。</div>
+    <div id="env-line" class="meta" style="margin-top:6px">检查中…</div>
+    <div id="env-list" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:6px">
+      <button id="env-recheck">重新检查</button>
+      <button class="primary" id="env-install-all" hidden>一键安装缺失的</button>
+      <span id="env-msg"></span>
+    </div>
+  </section>
+
+  <section id="sec-llm">
+    <h2>AI 模型（可选）—— 模型设置</h2>
+    <div class="hint info">不开启也能用全部功能。开启后，标了「AI 审阅」的规则会请 AI 给参考意见——只算「仅参考」或「待确认」，<b>永远不会拦截交付</b>。</div>
+    <div class="row">
+      <label class="inline"><input type="checkbox" id="llm-enabled"> 启用 AI 模型</label>
+      <label>接口类型<select id="llm-protocol"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select></label>
+      <label>模型名<input type="text" id="llm-model" placeholder="如 gpt-4o-mini / claude-sonnet-4-5" style="width:240px"></label>
+      <label>服务地址<input type="text" id="llm-base" placeholder="https://api.openai.com/v1" style="width:300px"></label>
+    </div>
+    <div class="row">
+      <label>API Key<input type="password" id="llm-key" placeholder="sk-…" style="width:300px" autocomplete="off"></label>
+      <label>单次检查最多问 AI 几次<input type="number" id="llm-maxcalls" min="1" max="100" value="4" style="width:130px"></label>
+      <button class="primary" id="llm-save">保存模型设置</button>
+      <span id="llm-msg"></span>
+    </div>
+  </section>
+
+  <section id="sec-gate">
+    <h2>发布前验收规则</h2>
+    <div class="meta" style="margin-top:0">对所有项目生效（对应配置项 <code>require_review</code>）。策略里也有一个同款开关，只对绑定了该策略的检查生效。</div>
+    <div class="row">
+      <label class="inline"><input type="checkbox" id="gate-req"> 发布前验收时，「待确认」项必须由我本人确认过才放行</label>
+    </div>
+    <div class="row">
+      <button class="primary" id="gate-save">保存把关规则</button>
+      <span id="gate-msg"></span>
+    </div>
+  </section>
+
+  <section id="sec-paths">
+    <h2>数据位置</h2>
+    <div class="meta" id="paths-line" style="margin:0">…</div>
+    <div class="meta" style="margin-bottom:0"><a href="/insights">跨项目统计 →</a></div>
+  </section>
+</main>
+<script>
+"""
+    + COMMON_JS
+    + """
+let mcpConfigText = "";
+async function loadMcpConfig() {
+  const client = document.getElementById("mcp-client").value;
+  const data = await api("GET", "/api/v1/mcp-config?client=" + encodeURIComponent(client));
+  mcpConfigText = data.text || "";
+  document.getElementById("mcp-text").textContent = mcpConfigText || "（获取失败，可运行 supervision mcp-config 查看）";
+}
+document.getElementById("mcp-client").onchange = () => loadMcpConfig();
+document.getElementById("mcp-copy").onclick = async () => {
+  const m = document.getElementById("mcp-msg");
+  try { await navigator.clipboard.writeText(mcpConfigText); m.className = "hint ok"; m.textContent = "已复制，粘进 AI 客户端的配置后重启它"; }
+  catch (e) { m.className = "hint warn"; m.textContent = "请手动选中上面的配置复制"; }
+};
+document.getElementById("ai-copy").onclick = async () => {
+  const ta = document.getElementById("ai-prompt");
+  const m = document.getElementById("ai-msg");
+  try { await navigator.clipboard.writeText(ta.value); m.className = "hint ok"; m.textContent = "已复制，去粘贴给 AI 助手吧"; }
+  catch (e) { ta.select(); try { document.execCommand("copy"); m.className = "hint ok"; m.textContent = "已复制"; } catch (e2) { m.className = "hint warn"; m.textContent = "请手动全选复制"; } }
+};
+
+async function loadSettings() {
+  const s = await api("GET", "/api/v1/settings");
+  if (!s.ok) return;
+  const llm = s.llm || {};
+  document.getElementById("llm-enabled").checked = !!llm.enabled;
+  document.getElementById("llm-protocol").value = llm.protocol === "anthropic" ? "anthropic" : "openai";
+  document.getElementById("llm-model").value = llm.model || "";
+  document.getElementById("llm-base").value = llm.base_url || "";
+  document.getElementById("llm-key").value = llm.api_key || "";
+  document.getElementById("llm-maxcalls").value = llm.max_calls || 4;
+  const rr = (s.gate || {}).require_review;
+  document.getElementById("gate-req").checked = rr === true || (Array.isArray(rr) && rr.length > 0);
+  const m = s.mcp || {};
+  const line = document.getElementById("mcp-status-line");
+  if (m.connected) { line.innerHTML = '<span class="pill green">已连接</span> AI 客户端最近有活动（' + esc(m.last_seen || "") + " · " + esc(m.last_method || "") + "）"; }
+  else if (m.last_seen) { line.innerHTML = '<span class="pill gray">已配置 · 最近没调用</span> 上次活动：' + esc(m.last_seen) + "（" + esc(m.last_method || "") + "）——AI 只在对话框里调用平台工具时才有活动；超过 5 分钟没调用就这样显示，下次调用会自动接通，不用管"; }
+  else { line.innerHTML = '<span class="pill gray">未配置</span> 按下面两步配置即可'; }
+  document.getElementById("paths-line").innerHTML = "平台数据：<code>" + esc(s.home || "") + "</code> · 设置文件：<code>" + esc(s.config_path || "") + "</code>（只保存在你自己的电脑上）";
+}
+document.getElementById("llm-save").onclick = async () => {
+  const msg = document.getElementById("llm-msg");
+  const body = { llm: {
+    enabled: document.getElementById("llm-enabled").checked,
+    protocol: document.getElementById("llm-protocol").value,
+    model: document.getElementById("llm-model").value.trim(),
+    base_url: document.getElementById("llm-base").value.trim(),
+    api_key: document.getElementById("llm-key").value,
+  } };
+  const mc = document.getElementById("llm-maxcalls").value.trim();
+  if (mc) body.llm.max_calls = Number(mc);
+  const data = await api("POST", "/api/v1/settings", body);
+  msg.className = "hint " + (data.ok ? "ok" : "bad");
+  msg.textContent = data.ok ? "已保存模型设置" : ("保存失败：" + (data.error || JSON.stringify(data.errors || data)));
+};
+document.getElementById("gate-save").onclick = async () => {
+  const msg = document.getElementById("gate-msg");
+  const on = document.getElementById("gate-req").checked;
+  const data = await api("POST", "/api/v1/settings", { gate: { require_review: on } });
+  msg.className = "hint " + (data.ok ? "ok" : "bad");
+  msg.textContent = data.ok ? (on ? "已保存：发布前验收将要求你本人确认「待确认」项" : "已保存：不再要求") : ("保存失败：" + (data.error || ""));
+};
+
+async function loadAutoSettings() {
+  const line = document.getElementById("auto-status-line");
+  const targetsEl = document.getElementById("auto-targets");
+  const a = await api("GET", "/api/v1/auto");
+  if (!a || a.ok === false) { line.textContent = "自动监理状态获取失败"; return; }
+  const w = a.watch || {};
+  const hk = a.hooks || {};
+  const labels = hk.labels || {};
+  const parts = [];
+  if (w.alive) {
+    parts.push('<span class="pill green">看板盯文件中</span> 每 ' + esc(String(w.interval ?? "?")) + " 秒看一次文件，改完约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动复查");
+  } else {
+    parts.push('<span class="pill yellow">看板未盯文件</span> 用 <code>supervision start</code> 启动看板，或 <code>supervision daemon install</code> 后台常驻');
+  }
+  const g = hk.global || {};
+  const gl = Object.keys(g).filter(k => (g[k] || {}).installed).map(k => labels[k] || k);
+  parts.push(gl.length ? '<span class="pill green">Agent 钩子（全局）：' + esc(gl.join("、")) + "</span>" : '<span class="pill gray">Agent 钩子（全局）：未装</span>');
+  const detected = hk.detected || [];
+  parts.push("本机识别的 Agent：" + (detected.length ? esc(detected.map(x => labels[x] || x).join("、")) : "未发现（默认按 Qoder CN 装）"));
+  line.innerHTML = parts.join("　");
+  const targets = (hk.targets || []).filter(t => t.scope === "project");
+  let targetTxt = "";
+  if (targets.length) {
+    const byProj = {};
+    targets.forEach(t => {
+      const e = byProj[t.project] = byProj[t.project] || { on: [], off: [] };
+      (t.installed ? e.on : e.off).push(labels[t.agent] || t.agent);
+    });
+    targetTxt = "各项目钩子：" + Object.entries(byProj).map(([pid, v]) =>
+      `<code>${esc(pid)}</code>：` + (v.on.length ? "已装 " + esc(v.on.join("、")) + (v.off.length ? `；未装 ${esc(v.off.join("、"))}` : "") : "未装")
+    ).join("　");
+  } else {
+    targetTxt = "还没有登记项目。钩子装在项目本地（.qoder / .claude / .codebuddy / .trae / .codex 的配置），不动项目其它文件。";
+  }
+  targetsEl.innerHTML = targetTxt;
+}
+async function autoHookAction(action) {
+  const msg = document.getElementById("auto-msg");
+  const r = await api("POST", "/api/v1/agent-hooks", { action, scope: "project", agent: "all" });
+  if (!r.ok) { msg.className = "hint bad"; msg.textContent = (r.error || "操作失败"); return; }
+  const n = (r.targets || []).filter(t => action === "install" ? t.installed : !t.installed).length;
+  msg.className = "hint ok";
+  msg.textContent = action === "install"
+    ? `已装好 ${n} 个配置：AI 下次开始会话时生效——每写完一次文件自动检查，拦截问题回传给 AI 修，没修完不让它结束。`
+    : `已撤掉 ${n} 个配置（项目其它设置保留）。`;
+  await loadAutoSettings();
+}
+function renderEnv(d) {
+  const line = document.getElementById("env-line");
+  const list = document.getElementById("env-list");
+  const reqs = d.requirements || [];
+  const missing = d.missing || [];
+  if (!reqs.length) {
+    line.innerHTML = '<span class="pill green">齐全</span> 目前没有需要额外运行环境的检查程序（内置规则不需要）';
+    list.innerHTML = "";
+    document.getElementById("env-install-all").hidden = true;
+    return;
+  }
+  line.innerHTML = missing.length
+    ? `<span class="pill yellow">缺 ${missing.length} 样</span> 用到它们的检查程序会跑不起来——点下面「一键安装」（或复制命令手动装），装好点「重新检查」`
+    : '<span class="pill green">齐全</span> 所有检查程序的运行环境都装好了';
+  list.innerHTML = reqs.map(r => {
+    const who = (r.needed_by || []).map(n => `${n.kind}《${n.id}》`).join("、");
+    const detail = (r.needed_by || []).map(n => n.detail).join(" · ");
+    let act;
+    if (r.found) act = `<span class="pill green">✓ 已装</span>`;
+    else if ((r.install || {}).can_auto) act = `<button class="env-install primary" data-tool="${esc(r.tool)}">一键安装 ${esc(r.tool)}</button><div class="meta" style="margin:2px 0 0">${esc((r.install || {}).command || "")}</div>`;
+    else act = `<span class="pill red">缺</span> 手动安装：<code>${esc((r.install || {}).command || "")}</code><div class="meta" style="margin:2px 0 0">${esc((r.install || {}).hint || "")}</div>`;
+    return `<div class="lib-row" style="padding:8px 12px"><div class="lib-main"><b>${esc(r.tool)}</b> <span class="pk-meta">${r.found ? esc(r.path || "") : "未找到"}</span><div class="meta" style="margin:2px 0 0">需要它的检查：${esc(who)}${detail ? " · " + esc(detail) : ""}</div></div><div class="lib-actions">${act}</div></div>`;
+  }).join("");
+  document.getElementById("env-install-all").hidden = !missing.some(m => (m.install || {}).can_auto);
+  document.querySelectorAll("#env-list .env-install").forEach(b => b.onclick = () => installEnv(b.dataset.tool));
+}
+async function installEnv(tool) {
+  const msg = document.getElementById("env-msg");
+  msg.className = "hint info";
+  msg.textContent = `正在安装 ${tool}…（可能要一两分钟）`;
+  const r = await api("POST", "/api/v1/env/install", tool ? { tool } : {});
+  const results = (r && r.results) || [];
+  const bad = results.filter(x => !x.ok);
+  if (!results.length) { msg.className = "hint ok"; msg.textContent = "运行环境已经齐了，不需要安装"; }
+  else if (!bad.length) { msg.className = "hint ok"; msg.textContent = "已安装：" + results.map(x => x.tool).join("、") + "（若仍显示缺：重启看板，或把安装目录加入 PATH）"; }
+  else { msg.className = "hint bad"; msg.textContent = "没能自动安装：" + bad.map(x => `${x.tool}（${x.error || ""}，可手动执行 ${x.command}`).join("；") + "）"; }
+  const d = await api("GET", "/api/v1/env");
+  if (d && d.ok) renderEnv(d);
+}
+async function loadEnvSettings() {
+  const d = await api("GET", "/api/v1/env");
+  if (d && d.ok) renderEnv(d);
+}
+document.getElementById("env-recheck").onclick = () => { document.getElementById("env-msg").textContent = ""; loadEnvSettings(); };
+document.getElementById("env-install-all").onclick = () => installEnv("");
+document.getElementById("auto-install-all").onclick = () => autoHookAction("install");
+document.getElementById("auto-uninstall-all").onclick = () => autoHookAction("uninstall");
+document.getElementById("auto-copy").onclick = async () => {
+  const ta = document.getElementById("auto-prompt");
+  const m = document.getElementById("auto-prompt-msg");
+  try { await navigator.clipboard.writeText(ta.value); m.className = "hint ok"; m.textContent = "已复制，去粘贴给 AI 助手"; }
+  catch (e) { ta.select(); try { document.execCommand("copy"); m.className = "hint ok"; m.textContent = "已复制"; } catch (e2) { m.className = "hint warn"; m.textContent = "请手动全选复制"; } }
+};
+
+initHeader();
+loadSettings();
+loadMcpConfig();
+loadAutoSettings();
+loadEnvSettings();
+</script>
+</body>
+</html>
+"""
+)
+
+
+INSIGHTS_HTML = (
+    """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b5bdb'/%3E%3Cpath d='M7 12.5l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Project Supervision — 跨项目统计</title>
+<style>"""
+    + STYLE
+    + """</style>
+</head>
+<body>
+"""
+    + _header("")
+    + """
+<main>
+  <div class="page-head"><div><a class="meta" href="/settings">← 返回设置</a><h1 class="page-title">跨项目统计</h1><p class="page-sub">所有项目的检查历史、高频问题、到期提醒与 AI 用量。</p></div></div>
+  <div id="ins" class="empty">加载中…</div>
+</main>
+<script>
+"""
+    + COMMON_JS
+    + """
+const statusChip = (st) => `<span class="pill ${esc(st === "red" ? "red" : st === "yellow" ? "yellow" : st === "green" ? "green" : "gray")}">${esc(statusLabel(st))}</span>`;
+function historyStrip(history) {
+  if (!history || !history.length) return `<span class="meta">（无历史报告）</span>`;
+  return history.slice(-40).map(h => {
+    const c = h.status === "red" ? "#b3261e" : (h.status === "yellow" ? "#d99a1e" : (h.status === "green" ? "#2f9e5f" : "#c9ced6"));
+    return `<span style="display:inline-block;width:10px;height:16px;margin-right:3px;border-radius:2px;vertical-align:middle;background:${c}" title="${esc(h.generated_at || h.name)} · ${esc(statusLabel(h.status))} · 拦截 ${h.block} · 提醒 ${h.warn}"></span>`;
+  }).join("");
+}
+async function loadInsights() {
+  const data = await api("GET", "/api/v1/insights");
+  const el = document.getElementById("ins");
+  const projects = data.projects || [];
+  if (!projects.length) { el.className = "empty"; el.textContent = "尚无登记项目：到看板登记一个项目"; return; }
+  el.className = "";
+  let html = `<section><h2>项目总览（历史条：红 = 有拦截 / 黄 = 仅提醒·待确认 / 绿 = 通过）</h2>`;
+  html += projects.map(p => `
+    <div class="card">
+      <div class="card-head" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="lib-name">${esc(p.name)}</span><span class="pk-meta">${esc(p.id)}</span>${statusChip(p.status)}
+        ${p.llm_usage && p.llm_usage.calls ? `<span class="meta">AI 调用 ${p.llm_usage.calls} 次 · 输入 ${p.llm_usage.prompt_tokens} tokens · 输出 ${p.llm_usage.completion_tokens} tokens</span>` : ""}
+      </div>
+      <div class="meta">${esc(p.path || "")}</div>
+      <div style="margin:6px 0">${historyStrip(p.history)}</div>
+      ${(p.top_rules || []).length ? `<div class="meta">高频问题：${p.top_rules.map(r => `<code>${esc(r.rule_id)}</code> × ${r.count}`).join(" · ")}</div>` : ""}
+      <div class="meta">先放过（豁免） ${p.waivers.length} 条 · 人工确认 ${p.signoffs.length} 条 · 历史报告 ${p.history.length} 份</div>
+    </div>`).join("");
+  html += `</section>`;
+
+  html += `<section><h2>到期提醒（≤14 天或已过期）</h2>`;
+  const ws = data.expiring_waivers || [], ss = data.expiring_signoffs || [];
+  html += ws.length
+    ? `<table class="simple"><thead><tr><th>项目</th><th>规则</th><th>文件范围</th><th>到期</th><th>状态</th><th>原因</th></tr></thead><tbody>` +
+      ws.map(r => `<tr><td>${esc(r.project)}</td><td><code>${esc(r.rule)}</code></td><td><code>${esc(r.glob)}</code></td><td>${esc(r.expires || "长期")}</td><td>${r.status === "expired" ? `已过期 ${r.days} 天` : `还剩 ${r.days} 天`}</td><td>${esc(r.reason || "")}</td></tr>`).join("") +
+      `</tbody></table>`
+    : `<div class="meta">无即将到期的「先放过」记录</div>`;
+  html += ss.length
+    ? `<table class="simple"><thead><tr><th>项目</th><th>规则</th><th>文件范围</th><th>到期</th><th>状态</th><th>负责人</th></tr></thead><tbody>` +
+      ss.map(r => `<tr><td>${esc(r.project)}</td><td><code>${esc(r.rule)}</code></td><td><code>${esc(r.glob)}</code></td><td>${esc(r.expires || "长期")}</td><td>${r.status === "expired" ? `已过期 ${r.days} 天` : `还剩 ${r.days} 天`}</td><td>${esc(r.owner || "-")}</td></tr>`).join("") +
+      `</tbody></table>`
+    : `<div class="meta">无即将到期的人工确认记录</div>`;
+  html += `</section>`;
+
+  html += `<section><h2>全局高频规则（Top 10）</h2>`;
+  html += (data.top_rules || []).length
+    ? `<table class="simple"><thead><tr><th>规则</th><th>命中次数（各项目近 60 份报告汇总）</th></tr></thead><tbody>` +
+      data.top_rules.map(r => `<tr><td><code>${esc(r.rule_id)}</code></td><td>${r.count}</td></tr>`).join("") +
+      `</tbody></table>`
+    : `<div class="meta">暂无命中规则</div>`;
+  html += `<div class="meta">AI 用量合计：调用 ${data.llm_usage.calls} · 输入 ${data.llm_usage.prompt_tokens} tokens · 输出 ${data.llm_usage.completion_tokens} tokens · 生成于 ${esc(data.generated_at)}</div></section>`;
+  el.innerHTML = html;
+  decorateSections();
+}
+initHeader();
+loadInsights();
+</script>
+</body>
+</html>
+"""
+)
+
+# 兼容旧引用：看板 / 监理库的别名
+DASHBOARD_HTML = INDEX_HTML
+RULEPACKS_HTML = LIBRARY_HTML
+METHODOLOGIES_HTML = LIBRARY_HTML
+STRATEGIES_HTML = LIBRARY_HTML

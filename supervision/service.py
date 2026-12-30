@@ -1,0 +1,472 @@
+"""Shared project operations used by CLI, HTTP server and watcher.
+
+Multi-lane model (多监理): a project's `default` lane (classic rulepack mounts)
+plus one lane per attached strategy, each with independent state/stamp/reports.
+"""
+
+import json
+import shutil
+import time
+from pathlib import Path
+
+from . import rulepack as rp
+from . import strategies as strat
+from .config import (
+    ConfigError,
+    find_project_entry,
+    load_project_config,
+    load_registry,
+    project_config_path,
+    project_state_dir,
+    save_registry,
+    slugify_id,
+    write_json_atomic,
+)
+from .engine import run_check
+from .state import check_log_changed, journal_append, note_check_logged
+
+STATUS_RANK = {"unknown": 0, "green": 1, "yellow": 2, "red": 3}
+
+
+def worst_status(statuses):
+    statuses = [s for s in statuses if s]
+    if not statuses:
+        return "unknown"
+    return max(statuses, key=lambda s: STATUS_RANK.get(s, 0))
+
+
+def aggregate_exit(outcomes):
+    codes = [getattr(o, "exit_code", 0) for o in outcomes]
+    if 3 in codes:
+        return 3
+    if 1 in codes:
+        return 1
+    return 0
+
+
+def mounted_rulepack_ids(entry, config, override=None):
+    if override is not None:
+        return list(override)
+    ids = []
+    for pid in list(entry.get("rulepacks", [])) + list(config.rulepacks):
+        if pid not in ids:
+            ids.append(pid)
+    return ids
+
+
+def _assert_packs_usable(home, project_id, pack_ids):
+    """Project-level rulepacks may only be bound to their own project."""
+    installed = {p.get("id"): p for p in rp.list_installed(home)}
+    for pid in pack_ids or []:
+        meta = installed.get(pid)
+        if meta is None:
+            continue  # 未安装的规则包由后续检查 / 报错处理
+        sc = rp.installed_pack_scope(home, meta)
+        if sc["scope"] == "project" and sc["project"] != project_id:
+            raise ConfigError(
+                f"规则包《{meta.get('name') or pid}》是项目级（只属于项目 {sc['project'] or '未指定'}），"
+                f"不能被项目 {project_id} 绑定或引用"
+            )
+
+
+def add_project(home, path_str, project_id=None, name=None, rulepacks=None):
+    """Register a project directory (idempotent by resolved path). Returns (created, entry)."""
+    path = Path(path_str).expanduser()
+    if not path.exists():
+        raise ConfigError(f"路径不存在：{path}")
+    if not path.is_dir():
+        raise ConfigError(f"不是目录：{path}")
+    resolved = str(path.resolve())
+    registry = load_registry(home)
+    projects = registry["projects"]
+    existing = next((e for e in projects if e.get("path") == resolved), None)
+    if existing is not None:
+        created = False
+        if project_id and project_id != existing["id"]:
+            raise ConfigError(
+                f"该目录已登记为 id={existing['id']}（幂等）；如需重命名请先 remove 再 add"
+            )
+        if name:
+            existing["name"] = name
+        if rulepacks is not None:
+            existing["rulepacks"] = list(rulepacks)
+        entry = existing
+    else:
+        created = True
+        pid = project_id or slugify_id(path.name)
+        if not (
+            pid
+            and pid[0].isalnum()
+            and all(c.isalnum() or c in "._-" for c in pid.lower())
+            and pid == pid.lower()
+        ):
+            raise ConfigError(f"项目 id 非法：{pid!r}（小写字母/数字/._-，以字母或数字开头）")
+        if any(e.get("id") == pid for e in projects):
+            raise ConfigError(f"项目 id 已被占用：{pid}；用其它 id 指定")
+        entry = {
+            "id": pid,
+            "name": name or path.name,
+            "path": resolved,
+            "rulepacks": list(rulepacks or []),
+        }
+        projects.append(entry)
+    if rulepacks:
+        _assert_packs_usable(home, entry["id"], rulepacks)
+    save_registry(registry, home)
+    project_state_dir(home, entry["id"]).mkdir(parents=True, exist_ok=True)
+    if created:
+        journal_append(home, entry["id"], "registered", f"登记项目：{resolved}")
+    return created, entry
+
+
+def remove_project(home, key):
+    """Unregister a project by id or path; removes its platform state dir. Returns (entry, removed_state)."""
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    registry["projects"] = [e for e in registry["projects"] if e.get("id") != entry["id"]]
+    save_registry(registry, home)
+    state_dir = project_state_dir(home, entry["id"])
+    removed_state = False
+    if state_dir.exists():
+        shutil.rmtree(state_dir)
+        removed_state = True
+    return entry, removed_state
+
+
+def attach_strategy(home, key, strategy_id):
+    """Attach a strategy lane to a project (registry entry `strategies`)."""
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    strat.load_strategy(home, strategy_id)  # validates existence
+    ids = list(entry.get("strategies") or [])
+    if strategy_id not in ids:
+        ids.append(strategy_id)
+    entry["strategies"] = ids
+    save_registry(registry, home)
+    journal_append(home, entry["id"], "attach", f"绑定策略：{strategy_id}")
+    return entry
+
+
+def detach_strategy(home, key, strategy_id):
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    ids = [s for s in (entry.get("strategies") or []) if s != strategy_id]
+    entry["strategies"] = ids
+    save_registry(registry, home)
+    journal_append(home, entry["id"], "detach", f"解绑策略：{strategy_id}")
+    return entry
+
+
+def attach_methodology(home, key, methodology_id):
+    """Bind a methodology template to a project (config-as-loading: rules load as a lane)."""
+    from . import methodology as meth
+
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    meth.template_binding(home, methodology_id)  # validates template exists & store readable
+    msc = meth.methodology_scope(home, methodology_id)
+    if msc["scope"] == "project" and msc["project"] != entry["id"]:
+        raise ConfigError(
+            f"方法论《{methodology_id}》是项目级（只属于项目 {msc['project'] or '未指定'}），不能绑到其它项目"
+        )
+    ids = list(entry.get("methodologies") or [])
+    if methodology_id not in ids:
+        ids.append(methodology_id)
+    entry["methodologies"] = ids
+    save_registry(registry, home)
+    journal_append(home, entry["id"], "attach", f"绑定方法论：{methodology_id}")
+    return entry
+
+
+def detach_methodology(home, key, methodology_id):
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    entry["methodologies"] = [m for m in (entry.get("methodologies") or []) if m != methodology_id]
+    save_registry(registry, home)
+    journal_append(home, entry["id"], "detach", f"解绑方法论：{methodology_id}")
+    return entry
+
+
+def attach_rulepack(home, key, pack_id):
+    """Mount a rulepack on the project's default lane (registry entry `rulepacks`)."""
+    meta = next((p for p in rp.list_installed(home) if p.get("id") == pack_id), None)
+    if meta is None:
+        raise ConfigError(f"规则包未安装：{pack_id}（先导入规则包）")
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    _assert_packs_usable(home, entry["id"], [pack_id])
+    ids = list(entry.get("rulepacks") or [])
+    if pack_id not in ids:
+        ids.append(pack_id)
+    entry["rulepacks"] = ids
+    save_registry(registry, home)
+    journal_append(home, entry["id"], "attach", f"绑定规则包：{pack_id}")
+    return entry
+
+
+def detach_rulepack(home, key, pack_id):
+    """Unmount a rulepack from the default lane (registry + project.json rulepacks)."""
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    entry["rulepacks"] = [p for p in (entry.get("rulepacks") or []) if p != pack_id]
+    save_registry(registry, home)
+    try:
+        cfg_path = project_config_path(Path(entry["path"]))
+        if cfg_path.exists():
+            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("rulepacks"), list) and pack_id in data["rulepacks"]:
+                data["rulepacks"] = [p for p in data["rulepacks"] if p != pack_id]
+                write_json_atomic(cfg_path, data)
+    except (OSError, json.JSONDecodeError, ConfigError):
+        pass
+    journal_append(home, entry["id"], "detach", f"解绑规则包：{pack_id}")
+    return entry
+
+
+def set_paused(home, key, paused):
+    """Start / pause supervision for a project (paused => watcher skips auto checks)."""
+    registry = load_registry(home)
+    entry = find_project_entry(registry, key)
+    if entry is None:
+        raise ConfigError(f"未找到项目：{key}")
+    was = bool(entry.get("paused"))
+    entry["paused"] = bool(paused)
+    save_registry(registry, home)
+    if bool(paused) != was:
+        journal_append(home, entry["id"], "paused" if paused else "resumed", "暂停监理" if paused else "启动监理")
+    return entry
+
+
+def _effective_config(config, spec):
+    extra = getattr(spec, "extra_commands_allow", None) or []
+    if not extra:
+        return config
+    import dataclasses
+
+    allow = list(config.commands_allow)
+    for a in extra:
+        exists = any(
+            isinstance(x, dict)
+            and x.get("bin") == a.get("bin")
+            and list(x.get("args_prefix", [])) == list(a.get("args_prefix", []))
+            for x in allow
+        )
+        if not exists:
+            allow.append(a)
+    return dataclasses.replace(config, commands_allow=allow)
+
+
+def _resolve_single_check(home, entry, spec, write_snapshot=True, previous=None, stat_cache=None):
+    root = Path(entry["path"])
+    config = _effective_config(load_project_config(root), spec)
+    packs = rp.resolve_project_packs(spec.rulepacks, home, project_id=entry["id"])
+    lane = None if spec.lane == "default" else spec.lane
+    return run_check(
+        home,
+        entry["id"],
+        root,
+        config,
+        packs,
+        write_snapshot=write_snapshot,
+        previous=previous,
+        stat_cache=stat_cache,
+        lane=lane,
+        severity_overrides=spec.severity_overrides,
+    )
+
+
+def perform_checks(home, entry, rulepacks_override=None, lane_filter=None, write_snapshot=True, previous=None, trigger="manual"):
+    """Run all lanes (default + strategy lanes) for a registry entry.
+
+    Returns (lanes: [LaneSpec], outcomes: [CheckOutcome]). Serialized by project_lock;
+    all lanes share one snapshot stat cache (persisted to filecache.json).
+    `trigger` records where the check came from (manual / hook / status / mcp).
+    """
+    from .state import (
+        clear_checking,
+        issue_key,
+        load_filecache,
+        note_check_run,
+        project_lock,
+        save_autocheck,
+        save_filecache,
+        set_checking,
+    )
+
+    root = Path(entry["path"])
+    if not root.is_dir():
+        raise ConfigError(f"项目目录不存在：{root}（supervision remove {entry['id']} 后重新 add）")
+    config = load_project_config(root)
+    lanes = strat.resolve_lanes(
+        home, entry, config, rulepacks_override=rulepacks_override, lane_filter=lane_filter
+    )
+    pre_sig = None
+    if lane_filter is None and rulepacks_override is None:
+        try:
+            from .snapshot import quick_signature
+
+            # Capture BEFORE checking: edits that land during the check stay "stale".
+            pre_sig = quick_signature(root, config.effective_ignores)
+        except Exception:  # noqa: BLE001 — staleness tracking is best-effort
+            pre_sig = None
+    prev_map = previous or {}
+    tracked = bool(write_snapshot and lane_filter is None and rulepacks_override is None)
+    t0 = time.monotonic()
+    if tracked:
+        set_checking(home, entry["id"], trigger)
+    try:
+        with project_lock(home, entry["id"]):
+            shared_cache = load_filecache(home, entry["id"])
+            outcomes = []
+            for spec in lanes:
+                outcome = _resolve_single_check(
+                    home,
+                    entry,
+                    spec,
+                    write_snapshot=write_snapshot,
+                    previous=prev_map.get(spec.lane) if previous is not None else None,
+                    stat_cache=shared_cache,
+                )
+                shared_cache = outcome.stat_cache
+                outcomes.append(outcome)
+            if write_snapshot and shared_cache is not None:
+                try:
+                    save_filecache(home, entry["id"], shared_cache)
+                except OSError:
+                    pass
+    finally:
+        if tracked:
+            clear_checking(home, entry["id"])
+    if write_snapshot and pre_sig:
+        save_autocheck(home, entry["id"], pre_sig, trigger=trigger)
+    for o in outcomes:
+        _rep = o.report
+        _s = _rep.get("summary") or {}
+        _st_cn = {"red": "有拦截", "yellow": "有提醒", "green": "通过"}.get(_rep.get("status"), _rep.get("status"))
+        _verb = "自动检查" if trigger in ("hook", "status") else "检查"
+        # 自动检查（钩子 / 状态补检 / AI 调用）只在结果有变化或异常时记日志；手动「检查一下」每次记
+        if trigger != "manual" and not check_log_changed(home, entry["id"], o.lane, _rep):
+            continue
+        journal_append(
+            home,
+            entry["id"],
+            "check",
+            f"{_verb}（{o.lane}）：{_st_cn}（拦截 {_s.get('block', 0)} · 提醒 {_s.get('warn', 0)} · 通过 {_s.get('pass', 0)}）",
+            lane=o.lane,
+            status=_rep.get("status"),
+            summary=_s,
+            trigger=trigger,
+        )
+        note_check_logged(home, entry["id"], o.lane, _rep)
+    if tracked:
+        issues = set()
+        lane_rows = []
+        for o in outcomes:
+            rep = o.report
+            lane_rows.append(
+                {"lane": o.lane, "status": rep.get("status"), "summary": rep.get("summary") or {}}
+            )
+            for f in rep.get("findings") or []:
+                if f.get("status") == "fail" and not f.get("advisory"):
+                    issues.add(issue_key(f))
+        try:
+            note_check_run(
+                home,
+                entry["id"],
+                trigger=trigger,
+                duration_ms=int((time.monotonic() - t0) * 1000),
+                issues=issues,
+                lanes=lane_rows,
+            )
+        except Exception:  # noqa: BLE001 — stats are best-effort
+            pass
+    return lanes, outcomes
+
+
+def allow_project_command(home, entry, bin_name, args_prefix=None):
+    """Append one {bin, args_prefix} entry to the project's commands.allow whitelist (idempotent).
+
+    command-kind rules and methodology programs are only executed when their bin + args prefix
+    matches this whitelist. Returns {"project", "added", "allow", "path"}.
+    """
+    from . import jsonschema_mini
+    from .config import PROJECT_SCHEMA, default_project_json
+
+    if not isinstance(bin_name, str) or not bin_name.strip():
+        raise ConfigError("bin 必须是非空字符串（如 python3 / pytest / npm / go）")
+    prefix = [str(x) for x in (args_prefix or [])]
+    root = Path(entry["path"])
+    cfg_path = project_config_path(root)
+    raw = default_project_json()
+    if cfg_path.exists():
+        try:
+            raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            raise ConfigError(f"{cfg_path.name} 解析失败：{e}") from None
+        if not isinstance(raw, dict):
+            raise ConfigError("project.json 必须是 JSON 对象")
+    commands = raw.get("commands")
+    if not isinstance(commands, dict):
+        commands = raw["commands"] = {}
+    allow = commands.get("allow")
+    if not isinstance(allow, list):
+        allow = commands["allow"] = []
+    entry_obj = {"bin": bin_name.strip(), "args_prefix": prefix}
+    added = entry_obj not in allow
+    if added:
+        allow.append(entry_obj)
+    errors = jsonschema_mini.validate(raw, PROJECT_SCHEMA)
+    if errors:
+        raise ConfigError("project.json 校验失败：" + "；".join(errors))
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(cfg_path, raw)
+    if added:
+        journal_append(
+            home, entry["id"], "allow_command", f"允许运行命令：{entry_obj['bin']} {' '.join(prefix)}".rstrip()
+        )
+    return {"project": entry["id"], "added": added, "allow": allow, "path": str(cfg_path)}
+
+
+def perform_check(home, entry, rulepacks_override=None, write_snapshot=True, previous=None, stat_cache=None):
+    """Single-lane legacy entry: runs the project's `default` lane only.
+
+    Callers that need all lanes (CLI/server/MCP) use `perform_checks`.
+    """
+    from .state import load_filecache, project_lock, save_filecache
+
+    root = Path(entry["path"])
+    if not root.is_dir():
+        raise ConfigError(f"项目目录不存在：{root}（supervision remove {entry['id']} 后重新 add）")
+    config = load_project_config(root)
+    lanes = strat.resolve_lanes(
+        home, entry, config, rulepacks_override=rulepacks_override, lane_filter="default"
+    )
+    spec = lanes[0]
+    if not spec.rulepacks:
+        raise ConfigError("项目未挂载任何规则包")
+    with project_lock(home, entry["id"]):
+        if stat_cache is None:
+            stat_cache = load_filecache(home, entry["id"])
+        outcome = _resolve_single_check(
+            home, entry, spec, write_snapshot=write_snapshot, previous=previous, stat_cache=stat_cache
+        )
+        if write_snapshot and outcome.stat_cache is not None:
+            try:
+                save_filecache(home, entry["id"], outcome.stat_cache)
+            except OSError:
+                pass
+    return outcome

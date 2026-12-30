@@ -1,0 +1,56 @@
+{
+  "schema": "rulepack/v0",
+  "id": "art.pixel-basics",
+  "name": "像素美术基础规范",
+  "version": "1.0.0",
+  "author": "project-supervision",
+  "description": "素材命名 / 尺寸 / 体积 / 引用完整性",
+  "targets": ["art"],
+  "rules": [
+    {
+      "id": "art.naming.snake_case",
+      "title": "文件名 snake_case",
+      "severity": "block",
+      "kind": "builtin",
+      "when": { "include": ["**/*.png"], "exclude": ["**/ui_icon_*.png"] },
+      "check": { "type": "naming", "pattern": "^[a-z0-9_]+$" },
+      "message": "素材文件名必须小写 snake_case",
+      "fix": "重命名为小写 + 下划线（例：item_sword.png）"
+    },
+    {
+      "id": "art.png.max_size",
+      "title": "单图像素尺寸上限",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["**/*.png"] },
+      "check": { "type": "png_size", "max_width": 512, "max_height": 512, "must_be_power_of_two": false },
+      "message": "单图像素尺寸不得超过 512×512",
+      "fix": "缩放到 ≤512×512 或拆分为多张素材"
+    },
+    {
+      "id": "art.file.max_kb",
+      "title": "单图文件体积预算",
+      "severity": "warn",
+      "kind": "builtin",
+      "when": { "include": ["**/*.png"] },
+      "check": { "type": "file_size", "max_kb": 32 },
+      "message": "单张 PNG 体积不得超过 32 KB",
+      "fix": "压缩 PNG（减少颜色数 / 无损优化）或拆图"
+    },
+    {
+      "id": "art.refs.exist",
+      "title": "代码引用的素材必须存在",
+      "severity": "block",
+      "kind": "builtin",
+      "check": {
+        "type": "asset_refs",
+        "code_globs": ["**/*.ts", "**/*.js"],
+        "asset_dir": "assets",
+        "ref_regex": "loadAsset\\(\\s*['\"]([a-z0-9_/-]+)['\"]\\s*\\)"
+      },
+      "message": "代码引用的素材 key 在素材目录中不存在",
+      "fix": "补充对应素材文件，或修正 loadAsset 的 key（例：item_sword）"
+    }
+  ],
+  "fixtures": { "good": ["fixtures/good"], "bad": ["fixtures/bad"] }
+}

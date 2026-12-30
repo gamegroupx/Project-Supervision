@@ -1,0 +1,17 @@
+{
+  "schema": "methodology/v0",
+  "id": "game-engineering-methodology",
+  "name": "游戏研发工程与监理方法论（通用版）",
+  "version": "2.0.0",
+  "description": "引擎与平台中立的游戏研发方法论 + 可执行监理门禁：玩法与可玩空间（真实物理可达性 / 自然输入 / 多套地图模板）、数值仿真、客户端 / 服务端与存档、确定性输入录像回放、旧数据兜底、美术像素网格与尺寸契约、特效对齐、BGM/SFX 响度与循环、触屏优先交互、测试与发布、踩坑复盘手册（Pitfall Playbook）。不含任何产品业务规则。",
+  "programs": [
+    {
+      "name": "governance-gates",
+      "file": "scripts/governance-gates.template.mjs",
+      "install_to": "scripts/governance-gates.mjs",
+      "run": ["node", "scripts/governance-gates.mjs"],
+      "allow": { "bin": "node", "args_prefix": ["scripts/governance-gates.mjs"] }
+    }
+  ],
+  "llm_review": false
+}
