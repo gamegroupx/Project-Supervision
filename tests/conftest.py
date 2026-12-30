@@ -19,6 +19,8 @@ def home(tmp_path, monkeypatch):
     """Isolated SUPERVISION_HOME per test."""
     h = tmp_path / "sup-home"
     monkeypatch.setenv("SUPERVISION_HOME", str(h))
+    # 写操作审批默认开启；存量测试不逐个走面板确认（专测见 tests/test_approvals.py，会显式打开）
+    monkeypatch.setenv("SUPERVISION_APPROVALS", "off")
     return h
 
 

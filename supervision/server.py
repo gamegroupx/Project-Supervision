@@ -483,6 +483,10 @@ class Handler(BaseHTTPRequestHandler):
             )
         if path == "/api/v1/projects":
             return self._json(200, {"projects": project_rows(home)})
+        if path == "/api/v1/approvals":
+            from . import approvals
+
+            return self._json(200, {"ok": True, "approvals": approvals.list_pending(home)})
         if path == "/api/v1/fs":
             return self._handle_fs(query)
         if path == "/api/v1/mcp-config":
@@ -590,6 +594,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/v1/projects":
                 return self._handle_add_project(body)
+            if len(parts) == 4 and parts[:3] == ["api", "v1", "approvals"]:
+                from . import approvals
+
+                ok, payload = approvals.decide(self.server.home, parts[3], str(body.get("action") or ""))
+                if not ok:
+                    return self._json(400 if "不存在" in str(payload.get("error")) else 409, {"ok": False, **payload})
+                return self._json(200, {"ok": True, **payload})
             if path == "/api/v1/demo":
                 return self._handle_demo()
             if path == "/api/v1/config":

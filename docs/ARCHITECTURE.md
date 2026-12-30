@@ -19,7 +19,7 @@
 | 执行 | `engine.py` · `exec_rules.py` · `checks/` · `llm.py` | `run_check`：规则分派（builtin / command / script / llm）；`checks/__init__.py` 的 `REGISTRY` 注册 11 个内置原子 |
 | 规则包 | `rulepack.py` | 清单校验（schema + fixtures 试跑）· 安装/导出 · `ref` 展开与组合规则包 · 通用级/项目级 scope |
 | 方法论 | `methodology.py` | 解析（manifest / SKILL.md / Markdown 表格 / scripts）→ 生成规则包 + 清单 · `apply` 拷程序 · 模板 ↔ 项目绑定 |
-| 治理 | `gate.py` · `state.py` · `insights.py` · `sharing.py` | 发布前验收（stamp/snapshot/waiver/signoff）· 状态文件与日志/统计/台账 · 跨项目洞察 · 分享包 HMAC 签名 |
+| 治理 | `gate.py` · `state.py` · `insights.py` · `sharing.py` · `approvals.py` | 发布前验收（stamp/snapshot/waiver/signoff）· 状态文件与日志/统计/台账 · 跨项目洞察 · 分享包 HMAC 签名 · 写操作面板审批队列（`approvals.json`） |
 | 支撑 | `snapshot.py` · `globs.py` · `png.py` · `jsonschema_mini.py` · `reports.py` | 文件快照（path→sha256，不依赖 git）· glob 匹配 · PNG 解码 · 迷你 JSON Schema · `report.json` / `report.md` 渲染 |
 | 配置 / 环境 | `config.py` · `envcheck.py` · `doctor.py` · `workflow.py` · `scaffold.py` · `demo.py` | `project.json` / `projects.json` / `config.toml` · 检查程序的运行环境检测 · 诊断 · 自动探测 · 真值表脚手架 · 示例工作区 |
 
@@ -44,6 +44,7 @@
 
 ```
 config.toml                 # 全局：LLM、端口、gate.require_review（可缺省）
+approvals.json              # 写操作审批队列（MCP 写操作待用户在面板确认；只存参数指纹 + 摘要）
 projects.json               # 项目登记表（id / name / path / rulepacks / methodologies / strategies / paused）
 rulepacks/<id>@<ver>/       # 已安装规则包（rulepack.json + fixtures/ + 脚本）
 rulepacks/index.json        # 索引（verified / hash / dir …）

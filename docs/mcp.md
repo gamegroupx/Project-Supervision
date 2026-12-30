@@ -59,7 +59,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 5b. **层级（通用级 / 项目级）由 AI 自己判断并在调用里声明**：只给某个项目用的检查（查该项目自己的文档 / 脚本 / 命令）→ `scope: "project"` + `project: "<项目 id>"`（只属于那个项目，别的项目不能绑定或引用）；跨项目可复用的通用规则 → `scope: "generic"`（缺省）。`supervision_import_rulepack` / `supervision_rulepack_create` / `supervision_import_methodology` 都接受 `scope` / `project`，返回值带 `scope_label`（通用级 / 项目级）。
 5c. **接通后的主动引导**：先 `supervision_status` 看清项目；对已登记但还没绑任何规则包 / 方法论的项目（或用户刚让你给某个项目上监理时），**主动向用户提议建立监理门禁规则**——按项目类型给 2-3 条具体建议（通用规则包 / 方法论，或为该项目建设项目级规则包；清单与选用建议见 [docs/rules-catalog.md](rules-catalog.md)），每条说清查什么、拦还是提醒、是「通用级（任何项目可绑）」还是「项目级（只属于项目 <id>）」；先问用户要不要，同意后再 import / create / attach，一次别装太多。
 5d. 对用户说话时只要提到规则包 / 方法论，就带上层级（「通用级」/「项目级」）——工具返回的 `scope_label` 可直接复述。
-5e. **写操作必须先经用户明确同意**：`supervision_add_project`、`supervision_attach`、`supervision_import_rulepack` / `import_methodology` / `rulepack_create` / `compose_rulepack`、`supervision_agent_hooks` 安装、`supervision_allow_command`、豁免 / 签核 / 改基线等；不得自行扫描磁盘或顺手把没提过的目录登记成项目（只读的 status / report / 列表类可按需调用）。
+5e. **写操作审批（平台强制，面板确认）**：所有写操作工具（`supervision_add_project` / `remove_project`、`attach`、`import_rulepack` / `import_methodology` / `rulepack_create` / `compose_rulepack` / `rulepack_remove`、`methodology_apply` / `methodology_remove`、`agent_hooks` install/uninstall、`allow_command`、`waive` / `signoff`、`baseline` update/clear、`relocate_project`、`set_paused`、`demo`、`doctor` fix、`config` 写入）在没带有效 `approval_id` 时**不执行**，返回 `needs_approval: true` + `approval_id` + `approval`（含 `summary`）；请用户在看板首页 / 任意页面顶部确认条点「允许」或「拒绝」（没开看板就 `supervision approvals allow <id>`）；用户允许后带上同一个 `approval_id` 以相同参数重试同一调用才会真正执行（一次性消费，15 分钟过期，参数不一致作废）。只读工具（status / check / report / gate / 列表 / brief / guidance / journal / insights）不需要审批。不得自行扫描磁盘或顺手登记其它项目。
 6. 多通道（default + 方法论模板）项目按 `lane` 逐通道出报告，报告带 `lane` 字段。
 7. 纯对话即可完成平台全部操作——用户只需说目标，不必自己点页面或敲命令：项目 `supervision_add_project` / `supervision_remove_project`；规则包 `supervision_rulepack_list` / `supervision_import_rulepack` / `supervision_rulepack_create` / `supervision_rulepack_export` / `supervision_rulepack_remove`；方法论 `supervision_methodology_list` / `supervision_import_methodology` / `supervision_methodology_apply` / `supervision_methodology_remove`；组合规则包（规则复用 + 调严，原「策略」并入这里）`supervision_compose_rulepack`；绑定 `supervision_attach`（rulepacks / methodologies）；检查与报告 `supervision_check` / `supervision_report`；出口 `supervision_gate`；豁免 `supervision_waive`、签核 `supervision_signoff`（两者需用户明确确认后才调用）；全局配置 `supervision_config`；洞察 `supervision_insights`；诊断 `supervision_doctor`；示例 `supervision_demo`；启停与日志 `supervision_set_paused`（true=暂停 / false=启动，暂停后监听不再自动检查）/ `supervision_journal`（读监理日志）。典型配置链路：`import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate`。
 
@@ -105,6 +105,8 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 
 失败约定：`tools/call` 的参数/业务错误以 `result.isError: true` 返回，文本里是 `{"ok": false, "error": "…"}`；未知方法返回 JSON-RPC error `-32601`。
 
+> **写操作审批**：属于「写操作」的工具额外接受可选参数 `approval_id`。不带它调用 → 返回 `{"ok": false, "needs_approval": true, "executed": false, "approval_id": "apr_…", "approval": {"summary": "…"}}`；用户在面板点「允许」（`POST /api/v1/approvals/<id> {"action": "allow"}`）后，AI 带上同一 `approval_id` 重试才执行；面板每 2.5s 轮询 `GET /api/v1/approvals` 在所有页面顶部弹确认条。
+
 ## 4. Agent 互动示例
 
 - 「每次改完文件，自动让监理检查我」（**自动监理，不用用户点检查**）
@@ -114,7 +116,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
   2. 如需最新结果：`supervision_check {project: "pixel-quest"}` → 拿到 findings（含 `fix`）；
   3. 出口叫 CLI `supervision gate --project pixel-quest --stage export`（或让 agent 读 `GET /api/v1/projects/pixel-quest/gate` 由 serve 提供）。
 - 「帮我把这个项目配好监理」（**纯对话配置，不用点页面**）
-  Agent 依次调用：`supervision_import_rulepack {path: ".../common.anti-patterns"}` → `supervision_add_project {path: "/path/to/project", name: "我的游戏", rulepacks: ["common.anti-patterns"]}`（自动探测配置 + 首次检查）→ `supervision_attach {project: "我的游戏", methodologies: ["export-kit"]}` → `supervision_check` → `supervision_gate {stage: "pack"}`。网页首页「复制给 AI 助手」那段提示词就是这套流程；豁免 / 签核需用户确认后调用 `supervision_waive` / `supervision_signoff`。
+  Agent 依次调用：`supervision_import_rulepack {path: ".../common.anti-patterns"}` → `supervision_add_project {path: "/path/to/project", name: "我的游戏", rulepacks: ["common.anti-patterns"]}`（自动探测配置 + 首次检查）→ `supervision_attach {project: "我的游戏", methodologies: ["export-kit"]}` → `supervision_check` → `supervision_gate {stage: "pack"}`。**这些写操作会先返回 `needs_approval + approval_id`**：用户在看板顶部确认条点「允许」后，Agent 带上 `approval_id` 重试才会执行（网页首页「复制给 AI 助手」那段提示词就是这套流程）。
 - 「把团队那份方法论接到这个项目并跑一遍」
   1. 先由人 `methodology import <dir|zip>`（导入含信任确认，建议保留人工步骤；或走 GUI `/methodologies`）；
   2. Agent：`supervision_methodology_list` → `supervision_methodology_apply {methodology: "export-kit", project: "my-game"}` → `supervision_check {project: "my-game"}`。
@@ -140,7 +142,7 @@ printf '%s\n' \
 
 - 只走本地 stdio；不监听端口、不发起外联（LLM 规则走 `check` 时才按 `[llm]` 配置外发，MCP 本身不发）。
 - 每次 `supervision_check` 会写报告/state/stamp（与 CLI 一致）；`supervision_methodology_apply` 只写缺失文件，不覆盖已有文件。
-- Agent 客户端按自身权限模型决定是否弹确认；平台侧所有校验（白名单、信任、路径逃逸）对 MCP 调用同样生效。
+- **写操作面板审批（平台强制）**：MCP 写操作在用户于看板确认前不会执行（`approvals.json` 只存参数指纹与摘要，不存完整参数）；所有校验（白名单、信任、路径逃逸）对 MCP 调用同样生效。
 
 ## 7. 资源与提示词（可选拉取，不占上下文）
 

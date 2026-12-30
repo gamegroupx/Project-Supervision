@@ -23,6 +23,7 @@ supervision doctor                        # 环境诊断（✓/!/✗ + 修复命
 ```
 ~/.supervision/
 ├─ config.toml            # 全局配置（可选）：[llm] / [server].port / [gate].require_review / [storage].keep_reports
+├─ approvals.json         # 写操作审批队列（AI 的 MCP 写操作 → 看板弹确认条；无面板用 supervision approvals）
 ├─ projects.json          # 项目注册表：id/name/path/rulepacks/strategies/methodologies
 ├─ rulepacks/             # 已安装规则包（index.json + <id>@<version>/）
 ├─ rulepacks-drafts/      # 规则包编辑器草稿

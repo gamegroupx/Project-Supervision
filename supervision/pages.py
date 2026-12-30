@@ -425,6 +425,37 @@ function fmtTime(iso) {
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 function statusLabel(st) { return ({green: "通过", yellow: "有提醒", red: "有拦截", unknown: "未检查"})[st] || st; }
+
+// 写操作审批（面板确认）：AI 通过 MCP 发起的写操作会先挂起，这里每 2.5 秒拉一次待确认列表，任何页面都会弹出确认条。
+async function loadApprovals() {
+  let el = document.getElementById("approval-bar");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "approval-bar";
+    el.style.cssText = "position:sticky;top:0;z-index:70;max-width:1180px;margin:0 auto;padding:8px 16px 0;";
+    document.body.insertBefore(el, document.body.firstChild);
+  }
+  const d = await api("GET", "/api/v1/approvals");
+  const rows = (d && d.approvals) || [];
+  if (!rows.length) { el.innerHTML = ""; return; }
+  el.innerHTML = rows.map(a => `<div class="hint warn" data-apr="${esc(a.id)}" style="margin:0 0 8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 18px rgba(0,0,0,.12)">
+    <div style="flex:1;min-width:260px"><b>AI 请求修改监理配置（尚未执行）</b>
+      <div style="margin-top:3px">${esc(a.summary || a.tool)}</div>
+      <div class="meta" style="margin:3px 0 0">${esc(a.tool)} · ${esc(a.id)} · 约 ${Math.max(1, Math.round((a.seconds_left || 0) / 60))} 分钟内有效</div></div>
+    <div style="display:flex;gap:6px;flex-shrink:0">
+      <button class="primary apr-allow" data-id="${esc(a.id)}">允许</button>
+      <button class="apr-deny" data-id="${esc(a.id)}">拒绝</button>
+    </div>
+  </div>`).join("");
+  el.querySelectorAll(".apr-allow").forEach(b => b.onclick = () => decideApproval(b.dataset.id, "allow"));
+  el.querySelectorAll(".apr-deny").forEach(b => b.onclick = () => decideApproval(b.dataset.id, "deny"));
+}
+async function decideApproval(id, action) {
+  await api("POST", "/api/v1/approvals/" + encodeURIComponent(id), { action });
+  await loadApprovals();
+}
+setTimeout(loadApprovals, 300);
+setInterval(() => { if (!document.hidden) loadApprovals(); }, 2500);
 function sevLabel(sev, advisory, status) {
   if (status === "error") return "检查出错";
   if (advisory) return "仅参考";
@@ -616,6 +647,8 @@ INDEX_HTML = (
       <a class="btn primary big" href="/register" id="new-project-btn">＋ 登记新项目</a>
     </div>
   </div>
+
+  <div id="approval-bar"></div>
 
   <section id="agent-panel">
     <h2>Agent 连接</h2>
@@ -2401,7 +2434,7 @@ SETTINGS_HTML = (
       <div class="step">
         <div class="t">第 2 步 · 把这句话发给 AI 助手，它会替你做完</div>
         <div class="meta" style="margin:0">登记项目 → 主动建议该建立哪些监理门禁规则（每条说清查什么、是「通用级」还是「项目级」，你确认后再绑）→ 跑检查、用大白话告诉你问题和改法 → 做「发布前验收」——不用你点页面或敲命令；「先放过」「人工确认」它也会先问你。每次改完文件它都必须先检查再继续。</div>
-        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记我的项目 <把项目路径贴在这里>；再看项目情况，主动建议我该建立哪些监理门禁规则（通用级规则包 / 方法论，或为这个项目建设项目级规则），每条说清查什么、拦还是提醒、是「通用级」还是「项目级」，我确认后你再绑定。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 给本机所有 AI 编程工具装好自动监理钩子（再告诉我哪些还需要我在 /hooks 面板确认）。之后每次改完文件都要先调用 supervision_check 检查，有拦截就按每条 fix 修到没有拦截再继续；最后做一次「发布前验收」，告诉我现在能不能交付。</textarea>
+        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记我的项目 <把项目路径贴在这里>；再看项目情况，主动建议我该建立哪些监理门禁规则（通用级规则包 / 方法论，或为这个项目建设项目级规则），每条说清查什么、拦还是提醒、是「通用级」还是「项目级」，我确认后你再绑定；你的写操作会先挂起，等我在看板顶部确认条点「允许」后再重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 给本机所有 AI 编程工具装好自动监理钩子（再告诉我哪些还需要我在 /hooks 面板确认）。之后每次改完文件都要先调用 supervision_check 检查，有拦截就按每条 fix 修到没有拦截再继续；最后做一次「发布前验收」，告诉我现在能不能交付。</textarea>
         <div class="row" style="margin-top:8px">
           <button id="ai-copy" class="primary">复制给 AI 助手</button>
           <span id="ai-msg"></span>

@@ -429,6 +429,41 @@ def cmd_waive(args):
     return 0
 
 
+def cmd_approvals_list(args):
+    from . import approvals
+
+    rows = approvals.list_pending(get_home())
+    if getattr(args, "json", False):
+        _emit_json({"ok": True, "approvals": rows, "count": len(rows)})
+        return 0
+    if not rows:
+        _out("没有待确认的写操作。")
+        return 0
+    _out("待确认的写操作（AI 通过 MCP 发起的写操作，需你在看板点「允许」或在这里放行）：")
+    for r in rows:
+        mins = max(0, int((r.get("seconds_left") or 0) + 59) // 60)
+        _out(f"  - {r['id']} · {r['tool']} · {r.get('summary') or ''}（剩约 {mins} 分钟）")
+    _out("允许：supervision approvals allow <id> ｜ 拒绝：supervision approvals deny <id>")
+    return 0
+
+
+def cmd_approvals_decide(args):
+    from . import approvals
+
+    action = "allow" if getattr(args, "approvals_command", "") == "allow" else "deny"
+    ok, payload = approvals.decide(get_home(), args.id, action)
+    if getattr(args, "json", False):
+        _emit_json({"ok": ok, **payload})
+    elif ok:
+        req = payload.get("request") or {}
+        _out(f"已{'允许' if action == 'allow' else '拒绝'}：{req.get('id')}（{req.get('summary')}）")
+        if action == "allow":
+            _out("AI 需要带上同一个 approval_id 以相同参数重试调用——才会真正执行。")
+    else:
+        _out(f"✗ {payload.get('error')}")
+    return 0 if ok else 2
+
+
 def cmd_guide(args):
     from . import methodology as meth
 
@@ -1930,6 +1965,24 @@ def build_parser():
             _p.add_argument("--force", action="store_true", help="接受比现有基线更多/更大的问题（需向用户说明理由）")
         _p.add_argument("--json", action="store_true")
         _p.set_defaults(func=cmd_baseline)
+
+    p_apr = sub.add_parser(
+        "approvals",
+        help="写操作审批队列：AI 通过 MCP 发起的写操作会先挂起，等你在看板（或这里）确认允许后才执行",
+    )
+    apr_sub = p_apr.add_subparsers(dest="approvals_command", metavar="<subcommand>")
+    p_ap_l = apr_sub.add_parser("list", help="列出待确认的写操作（默认）")
+    p_ap_l.add_argument("--json", action="store_true")
+    p_ap_l.set_defaults(func=cmd_approvals_list)
+    p_ap_a = apr_sub.add_parser("allow", help="允许某条写操作（AI 带上 approval_id 重试后才真正执行）")
+    p_ap_a.add_argument("id")
+    p_ap_a.add_argument("--json", action="store_true")
+    p_ap_a.set_defaults(func=cmd_approvals_decide)
+    p_ap_d = apr_sub.add_parser("deny", help="拒绝某条写操作")
+    p_ap_d.add_argument("id")
+    p_ap_d.add_argument("--json", action="store_true")
+    p_ap_d.set_defaults(func=cmd_approvals_decide)
+    p_apr.set_defaults(func=cmd_approvals_list, approvals_command="list")
 
     p_guide = sub.add_parser("guide", help="指导型方法论：按主题搜（如 RPG）/ 按 id 取内容——「怎么做」的指南，不是检查")
     p_guide.add_argument("query", nargs="?", help="主题词（如 RPG、世界观、游戏设计）；留空 = 列出方法论目录")

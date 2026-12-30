@@ -82,7 +82,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 
 ## 硬规则
 
-- **写操作必须先经用户明确同意**：登记项目 `add_project`、绑定/解绑 `attach`、导入/创建 `import/create/compose`、装钩子 `agent_hooks install`、放行命令 `allow_command`、豁免 `waive` / 签核 `signoff` / 改基线 `baseline update` 等；只读查看（`status` / `list` / `report`）可按需调用。不得自行扫描磁盘或顺手登记其它目录。
+- **写操作审批（平台强制，面板确认）**：登记/移除项目、绑定/解绑、导入/创建/组合/卸载规则包与方法论、装/卸钩子、放行命令、豁免、签核、改基线、重定位、启停、demo、doctor fix、改全局配置——调用时若没带有效 `approval_id`，平台**不执行**，返回 `needs_approval: true` + `approval_id` + `approval.summary`。把「AI 请求：<summary>」告诉用户，请他在**看板任意页面顶部的确认条**点「允许」或「拒绝」（没开看板就让他运行 `supervision approvals allow <id>`）；用户允许后带上同一个 `approval_id` 以相同参数重试同一调用才会真正执行（一次性，15 分钟有效，参数不同作废）。不得伪造/复用 `approval_id`，不得把 pending 说成已完成。只读工具（`status` / `check` / `report` / `gate` / `list` / `brief` / `guidance` / `journal` / `insights`）不需要审批。不得自行扫描磁盘或顺手登记其它目录。
 - **未豁免 block 清零前，不得声称项目"可出包 / 可发布 / 通过"**；引用具体 findings 的 `rule_id` 与 `file`。
 - **check 通过 ≠ gate 通过**；出口结论只引用 `supervision gate` 的结果。
 - **不得用 waive 掩盖 block**；豁免必须由用户确认，且带规则、glob、原因、负责人、到期日。

@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import __version__, rulepack as rp
+from . import __version__, approvals, rulepack as rp
 from .config import ConfigError, find_project_entry, get_home, load_registry, write_json_atomic
 from .rulepack import PackError
 from .state import now_iso
@@ -423,6 +423,129 @@ TOOL_DEFS = [
 ]
 
 
+APPROVAL_TOOL_NAMES = {
+    "supervision_add_project",
+    "supervision_remove_project",
+    "supervision_attach",
+    "supervision_import_rulepack",
+    "supervision_import_methodology",
+    "supervision_rulepack_create",
+    "supervision_rulepack_remove",
+    "supervision_compose_rulepack",
+    "supervision_methodology_apply",
+    "supervision_methodology_remove",
+    "supervision_agent_hooks",
+    "supervision_allow_command",
+    "supervision_waive",
+    "supervision_signoff",
+    "supervision_baseline",
+    "supervision_relocate_project",
+    "supervision_set_paused",
+    "supervision_doctor",
+    "supervision_demo",
+    "supervision_config",
+}
+
+_APPROVAL_SUFFIX = (
+    "【写操作：平台会先挂起，须用户在看板首页点「允许」才执行——"
+    "先不带 approval_id 调用，拿到 needs_approval + approval_id；请用户确认后带上同一个 approval_id 以相同参数重试】"
+)
+
+
+def approval_summary(name, args):
+    """Human summary for write tool calls that need panel approval; None = read-only / not gated."""
+    args = args if isinstance(args, dict) else {}
+    if name == "supervision_add_project":
+        bits = [str(args.get("path") or "")]
+        if args.get("id"):
+            bits.append(f"id={args.get('id')}")
+        if args.get("name"):
+            bits.append(f"名称={args.get('name')}")
+        if args.get("rulepacks"):
+            bits.append("绑定规则包=" + ", ".join(str(x) for x in (args.get("rulepacks") or [])))
+        return "登记项目：" + " · ".join(b for b in bits if b)
+    if name == "supervision_remove_project":
+        return f"移除项目登记：{args.get('project')}"
+    if name == "supervision_attach":
+        parts = []
+        for key, label in (
+            ("rulepacks", "绑定规则包"),
+            ("methodologies", "绑定方法论"),
+            ("remove_rulepacks", "解绑规则包"),
+            ("remove_methodologies", "解绑方法论"),
+        ):
+            vals = args.get(key) or []
+            if vals:
+                parts.append(f"{label}=" + ", ".join(str(x) for x in vals))
+        return f"修改项目 {args.get('project')} 的绑定：" + ("；".join(parts) if parts else "（无变更）")
+    if name == "supervision_import_rulepack":
+        return f"导入规则包：{args.get('path')}（scope={args.get('scope') or '沿用清单'}，project={args.get('project') or '—'}）"
+    if name == "supervision_import_methodology":
+        return f"导入方法论：{args.get('path')}（scope={args.get('scope') or '沿用清单'}，project={args.get('project') or '—'}）"
+    if name == "supervision_rulepack_create":
+        m = args.get("manifest") if isinstance(args.get("manifest"), dict) else {}
+        rules = m.get("rules") if isinstance(m.get("rules"), list) else []
+        return (
+            f"创建规则包：{m.get('id') or m.get('name') or '?'}"
+            f"（{len(rules)} 条规则，scope={args.get('scope') or m.get('scope') or 'generic'}，project={args.get('project') or m.get('project') or '—'}）"
+        )
+    if name == "supervision_rulepack_remove":
+        return f"卸载规则包：{args.get('id')}"
+    if name == "supervision_compose_rulepack":
+        rules = args.get("rules") if isinstance(args.get("rules"), list) else []
+        return f"创建组合规则包：{args.get('name') or '?'}（引用 {len(rules)} 条规则）"
+    if name == "supervision_methodology_apply":
+        return f"接入方法论程序：{args.get('methodology')} → 项目 {args.get('project')}"
+    if name == "supervision_methodology_remove":
+        return f"移除方法论：{args.get('id')}（keep_rulepacks={bool(args.get('keep_rulepacks'))}）"
+    if name == "supervision_agent_hooks":
+        action = args.get("action") or "status"
+        if action == "status":
+            return None
+        return (
+            f"{'安装' if action == 'install' else '卸载'} Agent 钩子"
+            f"（scope={args.get('scope') or 'project'}，agent={args.get('agent') or 'all'}，project={args.get('project') or '全部'}）"
+        )
+    if name == "supervision_allow_command":
+        prefix = " ".join(str(x) for x in (args.get("args_prefix") or []))
+        return f"放行命令：{args.get('bin')} {prefix}".rstrip() + f"（项目 {args.get('project')}）"
+    if name == "supervision_waive":
+        return f"登记豁免：{args.get('rule')} @ {args.get('glob')}（项目 {args.get('project')}，到期 {args.get('expires')}）"
+    if name == "supervision_signoff":
+        return f"人工签核：{args.get('rule')}（项目 {args.get('project')}，原因：{args.get('reason')}）"
+    if name == "supervision_baseline":
+        action = args.get("action") or "show"
+        if action == "show":
+            return None
+        return f"存量基线操作：{action}（项目 {args.get('project')}{'，force=true' if args.get('force') else ''}）"
+    if name == "supervision_relocate_project":
+        return f"项目重定位：{args.get('project')} → {args.get('path')}"
+    if name == "supervision_set_paused":
+        return f"{'暂停' if args.get('paused') else '启动'}监理：{args.get('project')}"
+    if name == "supervision_doctor":
+        if not args.get("fix"):
+            return None
+        return f"诊断并一键安装缺失的运行环境（doctor fix：{args.get('project') or '全部'}）"
+    if name == "supervision_demo":
+        return "生成示例工作区（supervision demo，只写平台目录 ~/.supervision/demo）"
+    if name == "supervision_config":
+        if args.get("text") is None:
+            return None
+        return "修改全局配置 ~/.supervision/config.toml"
+    return None
+
+
+for _tool in TOOL_DEFS:
+    if _tool["name"] in APPROVAL_TOOL_NAMES:
+        _schema = _tool.setdefault("inputSchema", {"type": "object", "properties": {}})
+        _props = _schema.setdefault("properties", {})
+        _props["approval_id"] = {
+            "type": "string",
+            "description": "写操作审批 id：先不带它调用 → 平台不执行并返回 needs_approval + approval_id；请用户在看板点「允许」后带上它重试（同样参数，一次性）",
+        }
+        _tool["description"] = _tool["description"] + _APPROVAL_SUFFIX
+
+
 MCP_INSTRUCTIONS = (
     "Project Supervision 监理平台规则（MCP）："
     "0) 自动监理（硬规则，用户不会手动点检查）：每次你写入/修改项目文件后，必须立刻调用 supervision_check；"
@@ -437,7 +560,7 @@ MCP_INSTRUCTIONS = (
     "5b) 你新建或导入规则包/方法论时，自己判断它的层级并在调用里声明：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ scope:\"project\" + project:\"<项目id>\"——项目级只属于那个项目，别的项目不能绑定也不能引用它的规则；跨项目可复用的通用规则（命名/禁用词/体积/文档链接…）→ scope:\"generic\"（缺省即通用级）。supervision_rulepack_create / supervision_import_rulepack / supervision_import_methodology 都接受 scope/project 参数（也可写进 manifest 的 scope/project）。"
     "5c) 接通后的主动引导：先 supervision_status 看清项目；对已登记但还没绑任何规则包 / 方法论的项目，或用户刚让你给某个项目上监理时，先主动向用户提议建立监理门禁规则——按项目类型给 2-3 条具体建议（通用规则包 common.anti-patterns / prd.docs / art.pixel-basics 等、整套方法论 steel-frame / game-engineering-methodology、或为该项目新建项目级规则包；清单与选用建议见仓库 docs/rules-catalog.md / README），每条说清查什么、是拦还是提醒，并说清它是「通用级（任何项目可绑）」还是「项目级（只属于项目 <id>）」；先问用户要不要，同意后再 import/create/attach（一次别装太多，2-3 条即可）。"
     "5d) 对用户说话时只要提到规则包 / 方法论，就带上它的层级（如「《common.anti-patterns》是通用级」「《my-app.checks》是项目级，只属于 my-app」）；工具返回值里的 scope_label 就是「通用级」/「项目级」，可直接复述。"
-    "5e) 写操作必须先经用户明确同意：登记新项目（supervision_add_project）、绑定/解绑（supervision_attach）、导入/创建规则包或方法论（import/create/compose）、装钩子（supervision_agent_hooks install）、放行命令（supervision_allow_command）、豁免/签核、改基线等都会改平台或项目配置——只有用户明确要求、或针对你的提议给了肯定答复才可调用；不得自行扫描磁盘或顺手把别的目录登记成项目（只读的 supervision_status / report / rulepack_list / methodology_list 可按需调用）。"
+    "5e) 写操作审批（平台强制，面板确认）：所有写操作工具（登记/移除项目、绑定、导入/创建/组合/卸载规则包与方法论、装/卸钩子、放行命令、豁免、签核、改基线、重定位、启停、demo、doctor fix、改全局配置）调用时若没带有效 approval_id，平台不会执行，而是返回 needs_approval=true + approval_id + approval（含 summary）；你把「AI 请求：<summary>」告诉用户，请他在看板首页（http://127.0.0.1:9211/）的确认条点「允许」或「拒绝」（没开看板就让他运行 supervision approvals allow <id>）；用户允许后，带上同一个 approval_id 以相同参数重试同一调用（一次性消费）。不得伪造/复用 approval_id，不得把 pending 说成已完成。只读工具（status / check / report / gate / 列表 / brief / guidance / journal / insights）不需审批。另：不得自行扫描磁盘或顺手把没提过的目录登记成项目。"
     "6) 多通道（default + 方法论模板）项目按 lane 逐通道出报告，报告带 lane 字段。"
     "7) 纯对话即可完成平台全部操作——用户只需告诉你目标，不必自己点页面或敲命令："
     "项目 supervision_add_project / supervision_remove_project；"
@@ -582,6 +705,36 @@ def call_tool(home, name, args):
     """Execute one tool; always returns a JSON-serializable payload (never raises)."""
     args = args if isinstance(args, dict) else {}
     try:
+        if name in APPROVAL_TOOL_NAMES and approvals.enabled():
+            summary = approval_summary(name, args)
+            if summary is not None:
+                gate = approvals.check_or_request(home, name, args, summary)
+                state = gate["state"]
+                if state != "ok":
+                    req = gate.get("request")
+                    payload = {"ok": False, "needs_approval": True, "executed": False}
+                    if isinstance(req, dict):
+                        payload["approval_id"] = req.get("id")
+                        payload["approval"] = approvals.public_request(req)
+                    if state == "pending":
+                        payload["error"] = "写操作需要用户在看板点「允许」确认后才执行（本次未执行）"
+                        payload["next"] = (
+                            "请用户打开看板 http://127.0.0.1:9211/ 首页的确认条点「允许」或「拒绝」"
+                            "（或在终端运行 supervision approvals allow <approval_id>）；"
+                            "用户允许后，带上同一个 approval_id 以相同参数重新调用本工具。"
+                        )
+                    elif state == "denied":
+                        payload["error"] = "用户在看板拒绝了该操作（未执行）"
+                    elif state == "mismatch":
+                        payload["error"] = "approval_id 与本次操作不匹配（参数不同）：请重新不带 approval_id 调用发起新的审批"
+                    elif state == "consumed":
+                        payload["error"] = "该 approval_id 已使用过（一次性）：需要重新发起审批"
+                    elif state == "expired":
+                        payload["error"] = "该审批已过期（默认 15 分钟）：请重新不带 approval_id 调用发起审批"
+                    else:
+                        payload["error"] = "approval_id 不存在或已失效：请重新不带 approval_id 调用发起审批"
+                    return payload
+                args = {k: v for k, v in args.items() if k != "approval_id"}
         if name == "supervision_status":
             from .autocheck import ensure_fresh
 

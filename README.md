@@ -19,7 +19,7 @@
 3. **先看现状**：`supervision_status`（或 CLI `supervision list`）；还没有项目就问用户要监理哪个目录。
 4. **主动提议建立监理门禁规则**（不要等用户自己提）：对还没绑任何规则包 / 方法论的项目，先看项目类型，从 [docs/rules-catalog.md](docs/rules-catalog.md) 挑 2-3 条具体建议——每条都要说清**查什么、拦还是提醒、是「通用级」还是「项目级」**；等用户确认后再 import / create / attach。详见下文《接通后：Agent 主动提议建立监理门禁规则（说清通用级 / 项目级）》。
 5. **每次写完 / 改完项目文件**：立刻 `supervision_check` → 按每条 `findings[].fix` 修到没有未豁免的拦截（block）→ 要交付时用 `supervision_gate`（**check 通过 ≠ gate 通过**）。
-6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项由用户本人签核（`supervision signoff`）；**所有写操作（登记项目 / 绑定 / 导入创建 / 装钩子 / 放行命令 / 豁免签核 / 改基线）必须先经用户明确同意**——不得自行扫描磁盘或顺手把没提过的目录登记成项目；不要改用户项目的脚本来凑绿，也不要把项目专属规则写成通用级。
+6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项由用户本人签核（`supervision signoff`）；**所有写操作都会先被平台挂起，等用户在面板点「允许」才执行**——先不带 `approval_id` 调用拿到 `needs_approval + approval_id`，请用户确认后带上同一个 `approval_id` 重试，不得伪造/复用，也不得自行扫描磁盘或顺手登记其它目录；不要改用户项目的脚本来凑绿，也不要把项目专属规则写成通用级。
 7. **需要更多细节**：下文《核心概念》《自带通用规则与方法论》《接通后：Agent 主动提议建立监理门禁规则》《接入自己的方法论》 · [自带通用规则总览](docs/rules-catalog.md) · [接入你的方法论与规则包](docs/authoring-methodology.md) · [MCP 接入](docs/mcp.md) · [操作手册](docs/OPERATIONS.md) · [Rulepack 规范](docs/rulepack-spec.md) · [配置](docs/CONFIGURE.md) · [架构](docs/ARCHITECTURE.md)。
 
 ---
@@ -54,6 +54,7 @@ Project Supervision 补的就是这一层：**写时自动查 → 按「怎么�
 - **规则包自证**：导入时自动试跑内附的 fixtures（good 全部通过、bad 至少一条失败），通过才标「已验证」（verified）；没有 fixtures 的会降级为提醒。
 - **自带通用规则目录（自动生成）**：[docs/rules-catalog.md](docs/rules-catalog.md) 列出全部自带规则包（5 个 · 23 条规则）、方法论（4 个 · 门禁 / 红线 / 程序）与 11 个内置原子的每条细节、级别、修复建议和选用建议；由 `scripts/gen_rules_catalog.py` 从清单生成，CI 校验同步；**全部显式 `scope: "generic"`、不含任何项目信息**。
 - **接通后主动提议建立门禁（说清通用级 / 项目级）**：MCP `initialize.instructions`、`supervision` Skill、设置页「复制给 AI 助手」的话术都要求 AI 接通后先看项目，**主动建议 2-3 条监理门禁规则**（自带通用规则包 / 方法论，或为该项目建设项目级规则），每条说清**「通用级」还是「项目级」**，经用户确认后再导入 / 绑定。
+- **写操作面板审批（强制闸门）**：AI 通过 MCP 发起的**所有写操作**（登记/移除项目、绑定、导入/创建/卸载规则包与方法论、装钩子、放行命令、豁免、签核、改基线、重定位、启停…）平台先挂起不执行，返回 `needs_approval + approval_id`；**看板任意页面顶部弹出确认条**（写明 AI 想干什么）——你点「允许」后 AI 带一次性 `approval_id` 重试才执行；拒绝 / 过期（15 分钟）/ 参数不一致都不执行。只读工具（status / check / report / gate / 列表 / brief / guidance）不受影响。无看板时 `supervision approvals list|allow <id>|deny <id>`。
 - **规则即数据**：Rulepack v0（JSON + `schemas/rulepack.schema.json`）；11 个内置原子（`naming` `forbidden_regex` `exists` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `text_contains` `asset_refs`）+ `command`（白名单 + 超时 + 输出截断；还能直接读外部检查工具的标准报告格式 SARIF，不用自己写适配）/ `script`（规则包自带脚本，需信任）/ `llm`（可选，仅建议，默认关）/ `prompt`（**提示词规则**：不是检查，是写给 AI 的指引——规则包要跟 AI 互动才写，不写就没有；需要时随简报交给 Agent）。
 - **方法论导入**：解析 Skill 目录 / `methodology.json` / Markdown 表格（`G-*` 门禁、`R*` 红线）/ `scripts/` 程序 / 规则文件 → 生成规则包 + 审计清单。
 - **小白工作台**（localhost 网页，5 页）：我的项目（Agent 连接 + 漏斗：检查次数 / 发现问题 / 已解决 / 验收次数）· 项目详情（当前问题 / 发布前验收 / 自动监理控制台（实时）· 这个项目在查什么 / 历史报告 / 监理日志）· 登记新项目 · 监理库（规则包 / 方法论 两级 tab）· 设置。中文界面，规则详情用大白话解释每条规则。
@@ -143,6 +144,7 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 2. **主动给建议**（2-3 条，别一口气全装）：按项目类型从 [docs/rules-catalog.md](docs/rules-catalog.md) 的「怎么选」挑——任意软件默认 `common.anti-patterns` + `prd.docs` 或方法论 `steel-frame`；游戏用 `art.pixel-basics` / `art.export-budget` + `game-engineering-methodology`；做 RPG 没头绪用指导型 `rpg-design`（± `rpg.design-baseline`）；只查这个项目自己的文档 / 脚本 / 命令 → 新建项目级规则包。
 3. **每条建议必须带 4 件事**：名字 · 查什么 · 级别（拦 / 提醒 / 待确认）· **层级：通用级 还是 项目级**（以及为什么）。用户没确认前不要 `add_project` / `import` / `create` / `attach`——登记新项目本身也要先经用户明确同意，不得顺手把没提过的目录加进来。
 4. **动手时在调用里声明层级**：通用级 `scope: "generic"`（缺省）；项目级 `scope: "project"` + `project: "<项目 id>"`。工具返回里的 `scope_label` 就是「通用级」/「项目级」，回复用户时直接复述。
+   **写操作会被平台挂起等你在面板确认**：AI 的登记/绑定/导入创建/装钩子/豁免签核/改基线/移除等调用返回 `needs_approval + approval_id`，**看板任意页面顶部会弹出确认条**（写明「AI 请求修改监理配置（尚未执行）」+ 摘要），你点「允许」后 AI 带 `approval_id` 重试才真正执行；拒绝、15 分钟过期、参数不一致都不执行。没开看板可在终端 `supervision approvals allow <id>` / `deny <id>`。
 5. **绑完、查完也复述层级**：此后凡是提到规则包 / 方法论，都带上「通用级 / 项目级」。
 
 | | 通用级 `scope: "generic"` | 项目级 `scope: "project"` + `project: "<项目 id>"` |
@@ -227,6 +229,7 @@ supervision add <path> [--rulepacks a,b] / remove / list / quickstart [--example
 supervision check [--project P] [--lane id|--all] [--json]
 supervision gate  [--project P] [--stage pack|release|export] [--verify-only] [--json]
 supervision report / insights / doctor / waive / signoff / journal / baseline show|update|clear / relocate <id> <新路径> / brief [--full] / guide [query|--id <id>]
+supervision approvals list|allow <id>|deny <id>   # 写操作审批队列（AI 的 MCP 写操作需你在面板或这里允许）
 supervision rulepack test|import|export|list|show|remove|share|browse|pull
 supervision methodology import|list|show|apply|use|unuse|matrix|remove
 supervision start / serve [--watch] / watch [--all] / daemon install|uninstall|status
