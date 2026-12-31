@@ -51,6 +51,7 @@ def server(home):
 
 def test_newbie_pages_have_guided_entries():
     for token in ('id="new-project-btn"', 'id="list"', 'id="demo-btn"', "一键体验示例", "第一次使用", "我的项目",
+                  'id="agent-strip"', 'id="agent-strip-items"', 'id="agent-modal"', 'id="agent-modal-close"', "详情 →",
                   'id="agent-panel"', "Agent 连接", 'id="agent-rows"', "检查次数", "发现问题", "已解决", "次发布前验收",
                   "指标说明", "日常自动检查不算", 'class="funnel-note"',
                   "监理中", 'id="live-ind"', 'id="env-banner"', "AI 助手对话（MCP）", "① 自动监理钩子", "② AI 助手对话（MCP）",

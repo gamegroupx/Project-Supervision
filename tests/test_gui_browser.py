@@ -237,11 +237,19 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#auto-msg")).to_contain_text("已装好", timeout=5000)
             assert "Stop" in json.loads((game / ".qoder" / "settings.local.json").read_text(encoding="utf-8"))["hooks"]
 
-            # 10) 回「我的项目」：Agent 连接面板 + 项目卡片（监理中 + 最新结论 + 漏斗）
+            # 10) 回「我的项目」：顶部 Agent 连接小状态条（点击弹框看详情）+ 项目卡片（监理中 + 最新结论 + 漏斗）
             page.goto(base + "/")
-            expect(page.locator("#agent-panel")).to_contain_text("Agent 连接", timeout=8000)
+            expect(page.locator("#agent-strip")).to_be_visible(timeout=8000)
+            expect(page.locator("#agent-strip-items")).to_contain_text("钩子", timeout=8000)
+            expect(page.locator("#agent-strip-items")).to_contain_text("看板盯文件 · 运行中", timeout=8000)
+            expect(page.locator("#agent-modal")).to_be_hidden()
+            page.click("#agent-strip")
+            expect(page.locator("#agent-modal")).to_be_visible(timeout=4000)
+            expect(page.locator("#agent-panel")).to_contain_text("Agent 连接", timeout=4000)
             expect(page.locator("#live-ind")).to_contain_text("看板盯文件：运行中", timeout=8000)
             expect(page.locator("#agent-rows")).to_contain_text("已装", timeout=8000)
+            page.click("#agent-modal-close")
+            expect(page.locator("#agent-modal")).to_be_hidden()
             card = page.locator(".proj-card[data-card='pixel-quest']")
             expect(card).to_be_visible(timeout=6000)
             expect(card.locator(".proj-name")).to_have_text("狗粮游戏")

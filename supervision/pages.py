@@ -150,6 +150,16 @@ section > label { margin-bottom:10px; }
 .agent-name { font-weight:650; color:var(--ink); min-width:128px; }
 .agent-hint { color:var(--muted); font-size:14px; }
 .agent-foot { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:12px; }
+/* 首页顶部：Agent 连接小状态条（置顶；点开弹框看详情） */
+.agent-strip { position:sticky; top:64px; z-index:55; display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; padding:8px 12px; margin:0 0 14px; background:rgba(255,255,255,.95); border:1px solid var(--line); border-radius:12px; box-shadow:0 2px 8px rgba(15,23,42,.05); cursor:pointer; font-size:13.5px; }
+.agent-strip:hover { border-color:#c2cad8; }
+.agent-strip-label { font-weight:650; color:var(--ink); white-space:nowrap; }
+.agent-strip-items { display:flex; flex-wrap:wrap; gap:6px; flex:1; min-width:0; }
+.ast-chip { display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border-radius:999px; background:#f2f4f8; color:var(--ink-2); font-size:12.5px; font-weight:550; white-space:nowrap; }
+.ast-chip.on { background:var(--green-bg); color:var(--green); }
+.ast-chip.off { background:var(--gray-bg); color:#5b6678; }
+.ast-chip.warn { background:var(--amber-bg); color:var(--amber); }
+.agent-strip-more { color:var(--brand); font-weight:600; white-space:nowrap; }
 
 /* ---------- 项目卡：最新结论 + 漏斗 ---------- */
 .proj-latest { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:15px; color:var(--ink-2); }
@@ -672,17 +682,13 @@ INDEX_HTML = (
     </div>
   </div>
 
-  <div id="approval-bar"></div>
+  <div id="agent-strip" class="agent-strip" role="button" tabindex="0" title="点击查看 Agent 连接详情 / 安装">
+    <span class="agent-strip-label">Agent 连接</span>
+    <span id="agent-strip-items" class="agent-strip-items"><span class="meta" style="margin:0">检查中…</span></span>
+    <span class="agent-strip-more">详情 →</span>
+  </div>
 
-  <section id="agent-panel">
-    <h2>Agent 连接</h2>
-    <div class="sec-desc">这个平台和你的 AI 编程工具之间有两条连接：<b>① 自动监理钩子</b>——AI 每写完一次文件自动检查，拦截直接回传给 AI 修（装上就不用管）；<b>② AI 助手对话（MCP）</b>——让你直接在 AI 的对话框里说「帮我检查这个项目」，AI 通过这条通道来调用平台（第一次要先到「设置」粘贴一段配置）。</div>
-    <div id="agent-rows" class="agent-rows"><div class="agent-row"><span class="agent-hint">检查中…</span></div></div>
-    <div class="agent-foot">
-      <span class="meta" id="live-ind" style="margin:0">看板盯文件：检测中…</span>
-      <a class="btn-link" href="/settings#sec-auto">到「设置 → 自动监理」安装 / 看说明 →</a>
-    </div>
-  </section>
+  <div id="approval-bar"></div>
 
   <div id="env-banner"></div>
   <div id="guide"></div>
@@ -691,6 +697,21 @@ INDEX_HTML = (
   <div class="meta">点项目卡片进入详情：看当前问题、做发布前验收、看控制台和日志。<br>
   不想自己点？<a href="/settings#sec-mcp">到「设置」复制 MCP 配置和一句话</a>，让 AI 助手替你登记、检查、修复。</div>
 </main>
+
+<div class="modal" id="agent-modal" hidden>
+  <div class="modal-box wide" id="agent-panel">
+    <div class="row" style="align-items:center;margin-bottom:0">
+      <h2 style="margin:0">Agent 连接</h2>
+      <button id="agent-modal-close" style="margin-left:auto">关闭</button>
+    </div>
+    <div class="sec-desc" style="margin:0">这个平台和你的 AI 编程工具之间有两条连接：<b>① 自动监理钩子</b>——AI 每写完一次文件自动检查，拦截直接回传给 AI 修（装上就不用管）；<b>② AI 助手对话（MCP）</b>——让你直接在 AI 的对话框里说「帮我检查这个项目」，AI 通过这条通道来调用平台（第一次要先到「设置」粘贴一段配置）。</div>
+    <div id="agent-rows" class="agent-rows"><div class="agent-row"><span class="agent-hint">检查中…</span></div></div>
+    <div class="agent-foot">
+      <span class="meta" id="live-ind" style="margin:0">看板盯文件：检测中…</span>
+      <a class="btn-link" href="/settings#sec-auto">到「设置 → 自动监理」安装 / 看说明 →</a>
+    </div>
+  </div>
+</div>
 <script>
 """
     + COMMON_JS
@@ -734,6 +755,7 @@ async function loadAgentPanel() {
   const glob = hk.global || {};
   const proj = hk.projects || {};
   const rows = [];
+  const chips = [];
   const agents = detected.length ? detected : Object.keys(AGENT_LABELS);
   for (const ag of agents) {
     const name = labels[ag] || AGENT_LABELS[ag] || ag;
@@ -746,15 +768,20 @@ async function loadAgentPanel() {
     else { pill = '<span class="pill gray">自动监理钩子：未装</span>'; hint = "装上后 AI 每写完一次文件自动检查，不用你手点"; }
     if (!detected.length) hint = "没检测到已安装的 AI 编程工具（默认按 Qoder CN 处理）";
     rows.push(`<div class="agent-row"><span class="agent-name">${esc(name)}</span>${pill}<span class="agent-hint">${esc(hint)}</span></div>`);
+    const agState = gOn ? "钩子已装（全局）" : (onCount > 0 ? `钩子已装 ${onCount}/${total}` : "钩子未装");
+    chips.push(`<span class="ast-chip ${gOn || onCount > 0 ? "on" : "off"}">${esc(name)} · ${esc(agState)}</span>`);
   }
   const m = (h && h.mcp) || {};
   const tool = (m.last_method || "").replace("tools/call:", "");
   if (m.connected) {
     rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill green">已接通</span><span class="agent-hint">最近活动 ${esc(fmtTime(m.last_seen))}${tool ? " · AI 在对话框里调用了平台的 " + esc(tool) : ""}</span></div>`);
+    chips.push('<span class="ast-chip on">AI 助手对话（MCP） · 已接通</span>');
   } else if (m.last_seen) {
     rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">已配置 · 最近没调用</span><span class="agent-hint">上次活动 ${esc(fmtTime(m.last_seen))}${tool ? " · " + esc(tool) : ""}${m.count ? "（累计 " + esc(String(m.count)) + " 次）" : ""}。这条只在 AI 于对话框里用到平台工具时才有活动——超过 5 分钟没调用就会这样显示，下次调用会自动变成「已接通」，不用管</span></div>`);
+    chips.push('<span class="ast-chip warn">AI 助手对话（MCP） · 已配置 · 最近没调用</span>');
   } else {
     rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">未配置</span><span class="agent-hint">还没配过：到「设置 → AI 助手接入」把那段配置粘贴给你的 AI 客户端一次，之后就能在对话框里让 AI 帮你登记、检查、修复</span></div>`);
+    chips.push('<span class="ast-chip off">AI 助手对话（MCP） · 未配置</span>');
   }
   el.innerHTML = rows.join("");
   const ind = document.getElementById("live-ind");
@@ -762,10 +789,14 @@ async function loadAgentPanel() {
   if (w.alive) {
     ind.textContent = "看板盯文件：运行中（改完文件约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动复查）";
     ind.className = "meta ok";
+    chips.push('<span class="ast-chip on">看板盯文件 · 运行中</span>');
   } else {
     ind.textContent = "看板盯文件：未运行（用 supervision start 启动即可自动盯文件）";
     ind.className = "meta";
+    chips.push('<span class="ast-chip off">看板盯文件 · 未运行</span>');
   }
+  const strip = document.getElementById("agent-strip-items");
+  if (strip) strip.innerHTML = chips.join("");
 }
 
 
@@ -858,6 +889,15 @@ async function loadEnvBanner() {
     else { b.disabled = false; b.textContent = "一键安装 " + b.dataset.tool; msg.className = "bad"; msg.textContent = `没能自动装：${res.error || ""}；可手动执行 ${res.command || ""}`; }
   });
 }
+const AGENT_STRIP = document.getElementById("agent-strip");
+const AGENT_MODAL = document.getElementById("agent-modal");
+if (AGENT_STRIP) {
+  AGENT_STRIP.onclick = () => { if (AGENT_MODAL) { AGENT_MODAL.hidden = false; loadAgentPanel(); } };
+  AGENT_STRIP.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); AGENT_STRIP.onclick(); } };
+}
+const AGENT_CLOSE = document.getElementById("agent-modal-close");
+if (AGENT_CLOSE) AGENT_CLOSE.onclick = () => { if (AGENT_MODAL) AGENT_MODAL.hidden = true; };
+if (AGENT_MODAL) AGENT_MODAL.onclick = (e) => { if (e.target === AGENT_MODAL) AGENT_MODAL.hidden = true; };
 loadAgentPanel();
 setInterval(() => { if (!document.hidden) loadAgentPanel(); }, 15000);
 load();
