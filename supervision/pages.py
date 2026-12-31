@@ -783,14 +783,19 @@ async function loadAgentPanel() {
     const gOn = !!(glob[ag] && glob[ag].installed);
     let onCount = 0, total = 0;
     for (const pid of Object.keys(proj)) { total++; if (proj[pid] && proj[pid][ag] && proj[pid][ag].installed) onCount++; }
+    const missing = Object.keys(proj).filter(pid => !(proj[pid] && proj[pid][ag] && proj[pid][ag].installed));
     let pill, hint;
     if (gOn) { pill = '<span class="pill green">自动监理钩子：已装（全局）</span>'; hint = "AI 每次写完文件自动检查，拦截回传给 AI 修"; }
-    else if (onCount > 0) { pill = `<span class="pill green">自动监理钩子：已装（${onCount}/${total} 个项目）</span>`; hint = "AI 每次写完文件自动检查，拦截回传给 AI 修"; }
+    else if (onCount > 0) {
+      pill = `<span class="pill green">自动监理钩子：已装（${onCount}/${total} 个项目）</span>`;
+      hint = "AI 每次写完文件自动检查，拦截回传给 AI 修" + (missing.length ? `（还没装的项目：${missing.join("、")}）` : "");
+    }
     else { pill = '<span class="pill gray">自动监理钩子：未装</span>'; hint = "装上后 AI 每写完一次文件自动检查，不用你手点"; }
     if (!detected.length) hint = "没检测到已安装的 AI 编程工具（默认按 Qoder CN 处理）";
     rows.push(`<div class="agent-row"><span class="agent-name">${esc(name)}</span>${pill}<span class="agent-hint">${esc(hint)}</span></div>`);
     const agState = gOn ? "钩子已装（全局）" : (onCount > 0 ? `钩子已装 ${onCount}/${total}` : "钩子未装");
-    chips.push(`<span class="ast-chip ${gOn || onCount > 0 ? "on" : "off"}">${esc(name)} · ${esc(agState)}</span>`);
+    const chipTitle = !gOn && onCount > 0 && missing.length ? `未装的项目：${missing.join("、")}` : "";
+    chips.push(`<span class="ast-chip ${gOn || onCount > 0 ? "on" : "off"}"${chipTitle ? ` title="${esc(chipTitle)}"` : ""}>${esc(name)} · ${esc(agState)}</span>`);
   }
   const m = (h && h.mcp) || {};
   const tool = (m.last_method || "").replace("tools/call:", "");
@@ -1106,8 +1111,8 @@ PROJECT_HTML = (
       <div class="meta" id="p-path"></div>
     </div>
     <div class="head-actions">
-      <button id="btn-pause" title="总开关：暂停后看板不再盯这个项目、AI 钩子不再拦截、查状态也不自动补检">暂停监理</button>
-      <button id="btn-check-fallback" hidden title="只在自动监理没在运行时出现的备用按钮（平时检查全自动，不需要你点）">立即重查</button>
+      <button id="btn-pause" title="总开关：暂停后看板不再盯这个项目、AI 钩子不再拦截、查状态也不自动补检；随时可点「启动监理」恢复">暂停监理</button>
+      <button id="btn-check-fallback" hidden title="只在没暂停、但看板没在盯文件时出现的备用按钮（正常开着看板/钩子时永远不用点）">立即重查</button>
       <button class="danger" id="btn-remove">删除登记</button>
     </div>
   </div>
@@ -1491,7 +1496,8 @@ async function refreshLive() {
   const lineEl = document.getElementById("auto-line");
   if (lineEl) lineEl.innerHTML = parts.join("　");
   const fb = document.getElementById("btn-check-fallback");
-  if (fb) fb.hidden = !!(L.watch && L.watch.alive) && !CUR.paused;
+  // 暂停时只留「启动监理」；没暂停且看板在盯文件时也不需要它——避免并排出现两个含义相近的按钮
+  if (fb) fb.hidden = !!CUR.paused || !!(L.watch && L.watch.alive);
   const btn = document.getElementById("btn-hook");
   if (btn) {
     btn.textContent = projOn ? "撤掉 Agent 钩子" : (globalOn ? "给本项目单独装钩子" : "给 AI 装自动检查钩子");
@@ -1598,7 +1604,7 @@ async function load() {
   document.querySelectorAll(".f-confirm").forEach(b => b.onclick = () => openSign(b.dataset.rule, b.dataset.file));
   const pauseBtn = document.getElementById("btn-pause");
   pauseBtn.textContent = p.paused ? "启动监理" : "暂停监理";
-  pauseBtn.title = p.paused ? "恢复这个项目的自动监理（看板盯文件 + AI 钩子 + 状态自动补检）" : "暂停这个项目的自动监理：看板不再盯它、AI 钩子不再拦截、查状态也不自动补检；手动「检查一下」仍可用";
+  pauseBtn.title = p.paused ? "恢复这个项目的自动监理（看板盯文件 + AI 钩子 + 状态自动补检）" : "暂停这个项目的自动监理：看板不再盯它、AI 钩子不再拦截、查状态也不自动补检；随时可点「启动监理」恢复";
   const eff = (w) => w.status === "active" ? (w.days == null ? "生效（长期）" : `生效（还剩 ${w.days} 天）`) : `已过期 ${w.days} 天`;
   const wl = document.getElementById("w-list"), sl = document.getElementById("s-list");
   document.getElementById("w-count").textContent = (p.waivers || []).length;
@@ -1765,7 +1771,22 @@ document.getElementById("btn-check-fallback").onclick = async () => {
 };
 document.getElementById("btn-pause").onclick = async () => {
   if (!CUR) return;
-  await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/${CUR.paused ? "resume" : "pause"}`, {});
+  if (CUR.paused) {
+    await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/resume`, {});
+    await load();
+    return;
+  }
+  const ok = await uiConfirm({
+    title: "暂停监理？",
+    lines: [
+      "暂停后：看板不再盯这个项目、AI 写文件不会被自动检查/拦截、查状态也不会自动补检。",
+      "不会动你项目里的任何文件；想恢复时点「启动监理」即可。",
+    ],
+    okText: "暂停监理",
+    danger: true,
+  });
+  if (!ok) return;
+  await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/pause`, {});
   await load();
 };
 document.getElementById("btn-remove").onclick = async () => {
