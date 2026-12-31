@@ -2541,6 +2541,17 @@ SETTINGS_HTML = (
     </div>
   </section>
 
+  <section id="sec-daemon">
+    <h2>后台常驻与开机自启</h2>
+    <div class="hint info">开启后：登录这台电脑时自动在后台运行监理（<code>http://127.0.0.1:9211</code> 看板 + 盯文件自动检查，不弹浏览器），异常退出自动重启，不用开着终端窗口；只监听本机 127.0.0.1。关闭后不再随开机启动。</div>
+    <div id="daemon-line" class="meta" style="margin-top:0">检查中…</div>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="daemon-toggle">开启开机自启（后台常驻）</button>
+      <span id="daemon-msg"></span>
+    </div>
+    <div class="meta" id="daemon-note" style="margin:0"></div>
+  </section>
+
   <section id="sec-env">
     <h2>运行环境（检查程序要用到的工具）</h2>
     <div class="meta" style="margin-top:0">内置规则（命名/大小/禁用词/图片尺寸…）不需要任何额外工具；只有规则包里的 <code>command</code> / <code>script</code> 检查程序和方法论带的程序才需要对应运行环境（node / ruby / python3 / go…）。启动看板时若有缺的会提示，这里可以一键安装。</div>
@@ -2666,7 +2677,7 @@ async function loadAutoSettings() {
   if (w.alive) {
     parts.push('<span class="pill green">看板盯文件中</span> 每 ' + esc(String(w.interval ?? "?")) + " 秒看一次文件，改完约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动复查");
   } else {
-    parts.push('<span class="pill yellow">看板未盯文件</span> 用 <code>supervision start</code> 启动看板，或 <code>supervision daemon install</code> 后台常驻');
+    parts.push('<span class="pill yellow">看板未盯文件</span> 用 <code>supervision start</code> 启动看板，或在下方「后台常驻与开机自启」一键开启');
   }
   const g = hk.global || {};
   const gl = Object.keys(g).filter(k => (g[k] || {}).installed).map(k => labels[k] || k);
@@ -2755,10 +2766,80 @@ document.getElementById("auto-copy").onclick = async () => {
   catch (e) { ta.select(); try { document.execCommand("copy"); m.className = "hint ok"; m.textContent = "已复制"; } catch (e2) { m.className = "hint warn"; m.textContent = "请手动全选复制"; } }
 };
 
+let DAEMON_STATE = null;
+async function loadDaemonSettings() {
+  const line = document.getElementById("daemon-line");
+  const btn = document.getElementById("daemon-toggle");
+  const note = document.getElementById("daemon-note");
+  const d = await api("GET", "/api/v1/daemon");
+  DAEMON_STATE = d;
+  if (!d || !d.supported) {
+    line.innerHTML = '<span class="pill gray">当前系统不支持</span> ' + esc((d && d.error) || "仅 macOS / Linux 支持开机自启与后台常驻");
+    btn.hidden = true; note.textContent = "";
+    return;
+  }
+  btn.hidden = false;
+  if (d.installed) {
+    line.innerHTML = d.healthy
+      ? '<span class="pill green">已开启</span> 开机自动启动 · 后台运行中（' + esc(d.url || "") + '）'
+      : '<span class="pill yellow">已开启</span> 开机自动启动 · 当前未响应（可能正在启动，或刚被关闭）';
+    btn.textContent = "关闭开机自启 / 后台常驻";
+    btn.className = "";
+    note.textContent = "随时可以在这里关闭；关闭会停止后台服务，但不会删除项目、规则包、报告或日志。";
+  } else {
+    line.innerHTML = '<span class="pill gray">未开启</span> 现在只是手动打开的看板；开启后登录电脑会自动在后台运行。';
+    btn.textContent = "开启开机自启（后台常驻）";
+    btn.className = "primary";
+    note.textContent = "开启前会先请你确认授权（写入当前用户的开机启动项，不需要管理员权限）。";
+  }
+}
+document.getElementById("daemon-toggle").onclick = async () => {
+  const msg = document.getElementById("daemon-msg");
+  const d = DAEMON_STATE || {};
+  if (d.installed) {
+    const ok = await uiConfirm({
+      title: "关闭开机自启 / 后台常驻？",
+      lines: [
+        "会停止并移除后台服务：看板 http://127.0.0.1:9211 将不可用，之后开机也不再自动启动。",
+        "不会删除任何项目、规则包、报告或日志；需要时用 ./start.sh 或 supervision start 重新打开。",
+      ],
+      okText: "关闭并停止",
+      danger: true,
+    });
+    if (!ok) return;
+    msg.className = "hint info"; msg.textContent = "正在关闭后台服务…";
+    await api("POST", "/api/v1/daemon", { action: "uninstall" }).catch(() => null);
+    await new Promise(r => setTimeout(r, 800));
+    const chk = await api("GET", "/api/v1/daemon").catch(() => null);
+    if (chk && chk.supported) {
+      msg.className = "hint ok"; msg.textContent = "已关闭开机自启并停止后台服务。";
+      DAEMON_STATE = chk; await loadDaemonSettings();
+    } else {
+      msg.className = "hint ok"; msg.textContent = "已关闭开机自启，后台服务已停止（页面刷新将不可用；需要时用 ./start.sh 重新打开）。";
+    }
+    return;
+  }
+  const ok = await uiConfirm({
+    title: "开启开机自启 / 后台常驻？",
+    lines: [
+      "会在当前用户目录写入开机启动项（macOS LaunchAgent / Linux systemd --user，不需要管理员权限）：登录电脑后自动在后台运行监理。",
+      "后台运行 = localhost:9211 看板 + 盯文件自动检查，不弹浏览器；只监听本机 127.0.0.1，不对公网开放。",
+      "随时可以回到这里关闭（或运行 supervision daemon uninstall）。",
+    ],
+    okText: "授权并开启",
+  });
+  if (!ok) return;
+  msg.className = "hint info"; msg.textContent = "正在开启…";
+  const r = await api("POST", "/api/v1/daemon", { action: "install", consent: true }).catch(() => null);
+  if (r && r.ok) { msg.className = "hint ok"; msg.textContent = "已开启：开机自动启动、后台常驻运行中。"; }
+  else { msg.className = "hint bad"; msg.textContent = "开启失败：" + ((r && (r.error || r.load_error)) || "请稍后再试"); }
+  await loadDaemonSettings();
+};
 initHeader();
 loadSettings();
 loadMcpConfig();
 loadAutoSettings();
+loadDaemonSettings();
 loadEnvSettings();
 </script>
 </body>

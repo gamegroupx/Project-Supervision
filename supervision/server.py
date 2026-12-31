@@ -194,6 +194,15 @@ def rulepack_usage(home):
     return usage
 
 
+def _daemon_payload(home):
+    from . import daemon
+
+    st = daemon.daemon_status(home)
+    st["supported"] = "error" not in st
+    st["autostart"] = bool(st.get("installed"))
+    return st
+
+
 def _hooks_row(per_project, global_on):
     """这个项目的 AI 钩子装没装（有任一 Agent 的项目级或全局钩子就算装了）。"""
     agents = [ag for ag, v in (per_project or {}).items() if isinstance(v, dict) and v.get("installed")]
@@ -512,6 +521,8 @@ class Handler(BaseHTTPRequestHandler):
             from . import approvals
 
             return self._json(200, {"ok": True, "approvals": approvals.list_pending(home)})
+        if path == "/api/v1/daemon":
+            return self._json(200, {"ok": True, **_daemon_payload(home)})
         if path == "/api/v1/fs":
             return self._handle_fs(query)
         if path == "/api/v1/mcp-config":
@@ -640,6 +651,8 @@ class Handler(BaseHTTPRequestHandler):
                 raw_tool = body.get("tool") if isinstance(body.get("tool"), str) and body.get("tool").strip() else None
                 res = envcheck.install_missing(self.server.home, tools=[raw_tool] if raw_tool else None)
                 return self._json(200, {"ok": True, "results": res["results"], "env": res["env"]})
+            if path == "/api/v1/daemon":
+                return self._handle_daemon_post(body)
             if path == "/api/v1/strategies":
                 return self._handle_strategy_put(body)
             if len(parts) == 5 and parts[:3] == ["api", "v1", "projects"]:
@@ -1390,6 +1403,38 @@ class Handler(BaseHTTPRequestHandler):
                 "projects": projects,
             },
         )
+
+    def _handle_daemon_post(self, body):
+        """开机自启 / 后台常驻开关 —— 开启必须先拿到用户的明确授权（consent: true）。"""
+        from . import daemon
+
+        home = self.server.home
+        action = str(body.get("action") or "").strip()
+        if action == "uninstall":
+            try:
+                res = daemon.uninstall_daemon(home, unload=True)
+            except Exception as e:  # noqa: BLE001
+                return self._json(500, {"ok": False, "error": f"关闭失败：{type(e).__name__}: {e}"})
+            return self._json(200, {"ok": True, **res, "status": _daemon_payload(home)})
+        if action != "install":
+            return self._json(400, {"ok": False, "error": "action 必须是 install 或 uninstall"})
+        if body.get("consent") is not True:
+            return self._json(
+                400,
+                {
+                    "ok": False,
+                    "error": "需要用户明确授权：请在看板设置页确认开启，或运行 supervision daemon install（本接口需要 consent: true）",
+                },
+            )
+        try:
+            res = daemon.install_daemon(home, port=daemon._default_port(home), load=True)
+        except Exception as e:  # noqa: BLE001
+            return self._json(500, {"ok": False, "error": f"开启失败：{type(e).__name__}: {e}"})
+        ok = bool(res.get("loaded"))
+        payload = {"ok": ok, **res, "status": _daemon_payload(home)}
+        if not ok:
+            payload["error"] = res.get("load_error") or "服务文件已写入，但加载失败；可重试或运行 supervision daemon install"
+        return self._json(200 if ok else 500, payload)
 
     def _handle_agent_hooks(self, body):
         from . import agenthooks
