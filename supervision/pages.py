@@ -157,6 +157,9 @@ section > label { margin-bottom:10px; }
 .fitem { font-size:14px; color:var(--muted); }
 .fitem b { font-size:21px; font-weight:650; color:var(--ink); margin-right:6px; font-variant-numeric:tabular-nums; }
 .fitem.good b { color:var(--green); }
+.fitem small { font-size:12.5px; color:var(--muted); margin-left:4px; font-weight:500; }
+.stat small { font-size:12px; color:var(--muted); font-weight:500; }
+.funnel-note { font-size:12.5px; color:var(--muted); line-height:1.55; margin-top:6px; }
 
 /* ---------- 项目详情：监理控制台（实时） ---------- */
 .ctl-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0 0 12px; }
@@ -425,6 +428,27 @@ function fmtTime(iso) {
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 function statusLabel(st) { return ({green: "通过", yellow: "有提醒", red: "有拦截", unknown: "未检查"})[st] || st; }
+
+const FUNNEL_NOTE = "指标说明：检查次数 = 累计检查了多少次（自动检查 + 手动「检查一下」）；发现问题 = 历次检查里出现过的不重复问题数（按 规则 + 文件）；已解决 = 出现过、现在不再出现的问题数；发布前验收 = 你点过多少次「做一次验收」（交付前的总验收，日常自动检查不算），括号/小字里是通过的次数。";
+function verdictLine(p) {
+  if (!p.summary) return { cls: "unknown", text: "还没检查过：点「检查一下」开始第一次检查" };
+  const s = p.summary;
+  const parts = [];
+  if (s.block) parts.push(s.block + " 条规则拦截（必须修）");
+  if (s.warn) parts.push(s.warn + " 条提醒");
+  if (s.review) parts.push(s.review + " 条待确认");
+  if (s.pass) parts.push(s.pass + " 条规则通过");
+  if (s.waived) parts.push(s.waived + " 条已豁免");
+  if (s.error) parts.push(s.error + " 条检查出错");
+  return { cls: p.status || "unknown", text: "最新检查：" + (parts.join(" · ") || "没有可检查的规则") };
+}
+function funnelStatsHtml(st) {
+  st = st || {};
+  return `<span class="stat"><b>${st.checks || 0}</b>检查次数</span>
+    <span class="stat"><b>${st.issues_found || 0}</b>发现问题</span>
+    <span class="stat green"><b>${st.issues_resolved || 0}</b>已解决</span>
+    <span class="stat blue"><b>${st.gate_runs || 0}</b>次发布前验收 <small>通过 ${st.gate_passed || 0} 次</small></span>`;
+}
 
 // 写操作审批（面板确认）：AI 通过 MCP 发起的写操作会先挂起，这里每 2.5 秒拉一次待确认列表，任何页面都会弹出确认条。
 async function loadApprovals() {
@@ -744,18 +768,6 @@ async function loadAgentPanel() {
   }
 }
 
-function verdictLine(p) {
-  if (!p.summary) return { cls: "unknown", text: "还没检查过：点「检查一下」开始第一次检查" };
-  const s = p.summary;
-  const parts = [];
-  if (s.block) parts.push(s.block + " 条规则拦截（必须修）");
-  if (s.warn) parts.push(s.warn + " 条提醒");
-  if (s.review) parts.push(s.review + " 条待确认");
-  if (s.pass) parts.push(s.pass + " 条规则通过");
-  if (s.waived) parts.push(s.waived + " 条已豁免");
-  if (s.error) parts.push(s.error + " 条检查出错");
-  return { cls: p.status || "unknown", text: "最新检查：" + (parts.join(" · ") || "没有可检查的规则") };
-}
 
 async function load() {
   loadEnvBanner();
@@ -782,11 +794,12 @@ async function load() {
       <div class="proj-path">${esc(p.path)}</div>
       <div class="proj-latest"><span class="dot ${esc(v.cls)}"></span><span>${esc(v.text)}</span></div>
       <div class="proj-funnel">
-        <span class="fitem" title="累计检查次数"><b>${st.checks || 0}</b>检查次数</span>
-        <span class="fitem" title="累计发现过的不重复问题（按规则 + 文件）"><b>${st.issues_found || 0}</b>发现问题</span>
-        <span class="fitem good" title="发现过的问题里，现在已经不再出现的"><b>${st.issues_resolved || 0}</b>已解决</span>
-        <span class="fitem" title="点过多少次「发布前验收」，其中通过多少次"><b>${st.gate_runs || 0}</b>次验收（通过 ${st.gate_passed || 0}）</span>
+        <span class="fitem" title="累计检查了多少次：自动检查 + 手动「检查一下」"><b>${st.checks || 0}</b>检查次数</span>
+        <span class="fitem" title="历次检查里出现过的不重复问题（按 规则 + 文件 去重）"><b>${st.issues_found || 0}</b>发现问题</span>
+        <span class="fitem good" title="出现过、现在已经不再出现的问题"><b>${st.issues_resolved || 0}</b>已解决</span>
+        <span class="fitem" title="点过多少次「做一次验收」（交付前的总验收，日常自动检查不算），其中通过多少次"><b>${st.gate_runs || 0}</b>次发布前验收<small>通过 ${st.gate_passed || 0} 次</small></span>
       </div>
+      <div class="funnel-note">${FUNNEL_NOTE}</div>
       <div class="proj-bottom">
         <span class="proj-bound">${bound}</span>
         <div class="proj-actions">
@@ -1052,6 +1065,17 @@ PROJECT_HTML = (
   <div id="p-msg"></div>
 
   <div id="p-body">
+    <section id="progress-sec">
+      <div class="row" style="align-items:center;margin-bottom:4px">
+        <h2 style="margin:0">监理进度</h2>
+        <span class="meta" style="margin:0">和首页卡片同一组数字（累计）</span>
+      </div>
+      <div class="sec-desc">最新结论 + 累计指标，和首页卡片一致；下面的「当前问题」是最近一次检查的快照。</div>
+      <div id="p-verdict" class="proj-latest" style="margin-top:6px"></div>
+      <div id="p-funnel" class="stat-row"></div>
+      <div class="funnel-note" id="p-funnel-note"></div>
+    </section>
+
     <section id="results-sec">
       <div class="row" style="align-items:center;margin-bottom:4px">
         <h2 style="margin:0">当前问题</h2>
@@ -1065,7 +1089,7 @@ PROJECT_HTML = (
 
     <section id="gate-sec">
       <h2>发布前验收</h2>
-      <p class="sec-desc">把成果交出去之前（上线、发布、发给别人 / 客户），点一下做次总验收：只回答一件事——<b>现在能不能交付</b>。它会确认最新代码检查过、没有未处理的「拦截」项；开了人工确认要求的，还会确认所有「待确认」项都由你本人确认过。只给结论，不改任何文件。</p>
+      <p class="sec-desc">把成果交出去之前（上线、发布、发给别人 / 客户），点一下做次总验收：只回答一件事——<b>现在能不能交付</b>。它会确认最新代码检查过、没有未处理的「拦截」项；开了人工确认要求的，还会确认所有「待确认」项都由你本人确认过。只给结论，不改任何文件。每点一次「做一次验收」都会记一次数（显示在顶部「监理进度」的「发布前验收」里）；日常自动检查不计入。</p>
       <div class="row">
         <button class="primary big" id="btn-gate">做一次验收</button>
         <span class="meta" style="margin:0">「检查一下」= 把项目跑一遍看有什么问题；「发布前验收」= 交出去前确认能不能交付。</span>
@@ -1498,16 +1522,22 @@ async function load() {
   document.getElementById("p-checking-pill").hidden = !p.checking;
   document.getElementById("p-time").textContent = (report && report.generated_at) || p.generated_at ? "最近检查 " + fmtTime((report && report.generated_at) || p.generated_at) : "还没检查过：保持看板运行会自动检查，也可点右上角「检查一下」";
   const s = (report && report.summary) || p.summary;
+  const vd = verdictLine(p);
+  document.getElementById("p-verdict").innerHTML = `<span class="dot ${esc(vd.cls)}"></span><span>${esc(vd.text)}</span>`;
+  document.getElementById("p-funnel").innerHTML = funnelStatsHtml(p.stats || {});
+  document.getElementById("p-funnel-note").textContent = FUNNEL_NOTE;
   document.getElementById("p-counts").innerHTML = s ? `
-    <span class="stat red"><b>${s.block}</b>条拦截（必须修）</span>
-    <span class="stat yellow"><b>${s.warn}</b>条提醒</span>
-    <span class="stat blue"><b>${s.review}</b>条待确认</span>
-    <span class="stat green"><b>${s.pass}</b>条规则通过</span>
-    <span class="stat gray"><b>${s.waived}</b>条已豁免</span>${s.baselined ? `<span class="stat gray"><b>${s.baselined}</b>条基线内（存量）</span>` : ""}${s.error ? `<span class="stat gray"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
+    <span class="stat red" title="最新一次检查里必须修的拦截项"><b>${s.block}</b>条拦截（必须修）</span>
+    <span class="stat yellow" title="最新一次检查里的提醒项（不拦，但建议处理）"><b>${s.warn}</b>条提醒</span>
+    <span class="stat blue" title="最新一次检查里的待确认项（发布前验收要求人工确认时需本人签核）"><b>${s.review}</b>条待确认</span>
+    <span class="stat green" title="最新一次检查里通过的规则数"><b>${s.pass}</b>条规则通过</span>
+    <span class="stat gray" title="最新一次检查里已被限时豁免的项"><b>${s.waived}</b>条已豁免</span>${s.baselined ? `<span class="stat gray" title="在存量基线内的旧问题：不阻断、不计入当前问题"><b>${s.baselined}</b>条基线内（存量）</span>` : ""}${s.error ? `<span class="stat gray" title="检查出错（规则参数 / 程序异常等）：不算拦截，但要看"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
   const lg = (p.stats && p.stats.last_gate) || null;
-  document.getElementById("gate-last").innerHTML = lg
+  const gst = p.stats || {};
+  const gateCount = `累计点过 ${gst.gate_runs || 0} 次「做一次验收」，通过 ${gst.gate_passed || 0} 次——就是上面「监理进度」里的「发布前验收」；日常自动检查不算。`;
+  document.getElementById("gate-last").innerHTML = (lg
     ? `上次验收：<span class="pill ${lg.ok ? "green" : "red"}">${lg.ok ? "通过" : "未通过"}</span> · ${esc(fmtTime(lg.at))}`
-    : "还没做过验收——把成果交出去前点一次「做一次验收」。";
+    : "还没做过验收——把成果交出去前点一次「做一次验收」。") + `<div class="meta" style="margin-top:4px">${esc(gateCount)}</div>`;
   document.getElementById("p-lanes").innerHTML = (p.lanes || []).length > 1 ? "这个项目有 " + p.lanes.length + " 条检查通道：" + p.lanes.map(l => `<span class="pill ${esc(l.status)}" style="margin-right:4px">${esc(l.lane)} · ${esc(statusLabel(l.status))}</span>`).join(" ") : "";
   const findings = (report && report.findings) || p.findings || [];
   const boundAnything = (p.rulepacks || []).length || (p.methodologies || []).length || (p.strategies || []).length;

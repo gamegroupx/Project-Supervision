@@ -156,6 +156,13 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             # 指标条用说人话的标签（都是「N 条」），问题卡片可见
             expect(page.locator("#p-counts")).to_contain_text("条拦截", timeout=10000)
             expect(page.locator("#p-counts")).to_contain_text("条规则通过")
+            # 详情页包含首页卡片的进度维度（检查次数 / 发现问题 / 已解决 / 发布前验收）+ 指标说明
+            expect(page.locator("#p-funnel")).to_contain_text("检查次数", timeout=6000)
+            expect(page.locator("#p-funnel")).to_contain_text("发现问题")
+            expect(page.locator("#p-funnel")).to_contain_text("已解决")
+            expect(page.locator("#p-funnel")).to_contain_text("发布前验收")
+            expect(page.locator("#p-funnel-note")).to_contain_text("指标说明")
+            expect(page.locator("#p-funnel-note")).to_contain_text("日常自动检查不算")
             expect(page.locator(".finding-card").first).to_be_visible(timeout=6000)
             page.click("#btn-check")
             expect(page.locator("#p-counts")).to_contain_text("条拦截", timeout=8000)
@@ -241,7 +248,8 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(card).to_contain_text("监理中")
             expect(card.locator(".proj-latest")).to_contain_text("拦截")
             expect(card.locator(".proj-funnel")).to_contain_text("检查次数")
-            expect(card.locator(".proj-funnel")).to_contain_text("次验收")
+            expect(card.locator(".proj-funnel")).to_contain_text("发布前验收")
+            expect(card.locator(".funnel-note")).to_contain_text("指标说明")
             page.screenshot(path=str(shot_dir / "home.png"), full_page=True)
 
             # 11) 监理库 · 规则包：列表 → 详情弹框（人话规则卡片）→ 上传 zip → 删除（确认弹框）

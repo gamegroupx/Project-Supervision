@@ -51,13 +51,16 @@ def server(home):
 
 def test_newbie_pages_have_guided_entries():
     for token in ('id="new-project-btn"', 'id="list"', 'id="demo-btn"', "一键体验示例", "第一次使用", "我的项目",
-                  'id="agent-panel"', "Agent 连接", 'id="agent-rows"', "检查次数", "发现问题", "已解决", "次验收",
+                  'id="agent-panel"', "Agent 连接", 'id="agent-rows"', "检查次数", "发现问题", "已解决", "次发布前验收",
+                  "指标说明", "日常自动检查不算", 'class="funnel-note"',
                   "监理中", 'id="live-ind"', 'id="env-banner"', "AI 助手对话（MCP）", "① 自动监理钩子", "② AI 助手对话（MCP）",
                   "已配置 · 最近没调用", "未配置"):
         assert token in INDEX_HTML, token
     for token in ('id="pick-btn"', 'id="fs-modal"', 'id="fs-list"', 'id="pick-list"', 'id="add-path"', "选择文件夹", 'id="add-hooks"', "自动检查钩子"):
         assert token in REGISTER_HTML, token
-    for token in ('id="journal"', 'id="j-pager"', 'id="btn-pause"', 'id="btn-bind"', 'id="btn-gate"', "监理日志",
+    for token in ('id="progress-sec"', 'id="p-verdict"', 'id="p-funnel"', 'id="p-funnel-note"', "监理进度",
+                  "和首页卡片同一组数字", "次发布前验收", "指标说明", "日常自动检查不算",
+                  'id="journal"', 'id="j-pager"', 'id="btn-pause"', 'id="btn-bind"', 'id="btn-gate"', "监理日志",
                   "发布前验收", "做一次验收", "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
                   'id="live-feed"', 'id="ctl-last"', 'id="ctl-progs"', 'id="checks-sec"', "这个项目在查什么",
                   'id="p-sup-pill"', "监理中", "已暂停监理", "条拦截", "条规则通过",
