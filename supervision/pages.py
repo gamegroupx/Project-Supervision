@@ -845,10 +845,13 @@ async function load() {
       ? '<span class="deliver-tag ok" title="自动判定：最新代码检查通过、没有未豁免拦截、要求人工确认的都已确认">✓ 可交付</span>'
       : `<span class="deliver-tag bad" title="自动判定：${esc(deliverReasonsText(dl))}">✗ 还不能交付</span>`;
     const supPill = p.paused ? '<span class="pill gray">已暂停监理</span>' : '<span class="pill green">监理中</span>';
+    const noHook = !!(p.hooks && !p.hooks.installed && !p.paused);
+    const hookPill = noHook ? '<span class="pill yellow" title="还没给这个项目的 AI 装「自动检查钩子」：AI 写/改文件时不会自动触发检查、拦截也不会回传给你；点进去可一键装">AI 钩子未装</span>' : "";
     return `<div class="proj-card" data-card="${esc(p.id)}" role="link" tabindex="0">
       <div class="proj-top">
         <a class="proj-name" href="/project/${encodeURIComponent(p.id)}">${esc(p.name)}</a>
         ${supPill}
+        ${hookPill}
         ${p.checking ? '<span class="pill blue">正在检查…</span>' : ""}
         <span class="proj-time" style="margin-left:auto">${p.generated_at ? "最近检查 " + esc(fmtTime(p.generated_at)) : "还没检查"}</span>
       </div>
@@ -1118,6 +1121,7 @@ PROJECT_HTML = (
   </div>
   <div id="p-missing" class="empty" hidden>找不到这个项目，<a href="/">回「我的项目」</a>。</div>
   <div id="p-msg"></div>
+  <div id="hook-warn"></div>
 
   <div id="p-body">
     <section id="progress-sec">
@@ -1579,6 +1583,21 @@ async function load() {
     <span class="stat blue" title="最新一次检查里的待确认项（发布前验收要求人工确认时需本人签核）"><b>${s.review}</b>条待确认</span>
     <span class="stat green" title="最新一次检查里通过的规则数"><b>${s.pass}</b>条规则通过</span>
     <span class="stat gray" title="最新一次检查里已被限时豁免的项"><b>${s.waived}</b>条已豁免</span>${s.baselined ? `<span class="stat gray" title="在存量基线内的旧问题：不阻断、不计入当前问题"><b>${s.baselined}</b>条基线内（存量）</span>` : ""}${s.error ? `<span class="stat gray" title="检查出错（规则参数 / 程序异常等）：不算拦截，但要看"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
+  const hkWarn = document.getElementById("hook-warn");
+  if (hkWarn) {
+    const hk = p.hooks || {};
+    if (hk.installed || p.paused) hkWarn.innerHTML = "";
+    else hkWarn.innerHTML = `<div class="hint warn" style="margin:0 0 12px">⚠ 还没给这个项目的 AI 装「自动检查钩子」：AI 写 / 改文件时不会自动触发检查，拦截也不会回传给 AI（现在只有看板盯文件）。<button class="mini" id="hook-warn-install" style="margin-left:8px">给 AI 装钩子</button><div class="meta" style="margin:4px 0 0">装好后：AI 每写完一次文件自动检查、拦截回传、没修完不让停（WorkBuddy / Codex 还需在它的 /hooks 面板信任一次）。</div></div>`;
+    const hb = document.getElementById("hook-warn-install");
+    if (hb) hb.onclick = async () => {
+      hb.disabled = true; hb.textContent = "安装中…";
+      const r = await api("POST", "/api/v1/agent-hooks", { action: "install", project: PID, scope: "project" });
+      await load(); refreshLive();
+      document.getElementById("p-msg").innerHTML = r && r.ok
+        ? '<div class="hint ok">已给这个项目的 AI 装好钩子：以后 AI 写文件自动检查、拦截回传、没修完不让停。</div>'
+        : `<div class="hint bad">安装失败：${esc((r && r.error) || "未知错误")}</div>`;
+    };
+  }
   const dl = p.deliverable || {};
   const dEl = document.getElementById("p-deliver");
   if (dl.ok) {

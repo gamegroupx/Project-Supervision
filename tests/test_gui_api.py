@@ -366,3 +366,19 @@ def test_signoffs_rulepack_uninstall_and_gui_tokens(env):
     code, html = _http(port, "GET", "/strategies")
     for token in ("rp-compose", "compose-modal", "组合规则包", "绑定到项目", "bind-proj-modal", "规则 · 最小单元"):
         assert token in html, token
+
+def test_project_rows_expose_hook_installed_flag(env, tmp_path):
+    port = env["port"]
+    game = tmp_path / "hookless-game"
+    game.mkdir()
+    code, res = _http(port, "POST", "/api/v1/projects", {"path": str(game), "id": "hookless-game"})
+    assert code == 200 and res["ok"] is True
+    code, rows = _http(port, "GET", "/api/v1/projects")
+    row = next(p for p in rows["projects"] if p["id"] == "hookless-game")
+    assert row["hooks"]["installed"] is False and row["hooks"]["agents"] == []
+
+    code, r = _http(port, "POST", "/api/v1/agent-hooks", {"action": "install", "project": "hookless-game", "scope": "project"})
+    assert code == 200 and r["ok"] is True
+    code, rows = _http(port, "GET", "/api/v1/projects")
+    row = next(p for p in rows["projects"] if p["id"] == "hookless-game")
+    assert row["hooks"]["installed"] is True and row["hooks"]["agents"]

@@ -53,7 +53,7 @@ def test_newbie_pages_have_guided_entries():
     for token in ('id="new-project-btn"', 'id="list"', 'id="demo-btn"', "一键体验示例", "第一次使用", "我的项目",
                   'id="agent-strip"', 'id="agent-strip-items"', 'id="agent-modal"', 'id="agent-modal-close"', "详情 →",
                   'id="agent-panel"', "Agent 连接", 'id="agent-rows"', "检查次数", "发现问题", "已解决",
-                  "指标说明", "每次改完文件自动查", 'class="funnel-note"', "可交付", "deliver-tag",
+                  "指标说明", "每次改完文件自动查", 'class="funnel-note"', "可交付", "deliver-tag", "AI 钩子未装",
                   "监理中", 'id="live-ind"', 'id="env-banner"', "AI 助手对话（MCP）", "① 自动监理钩子", "② AI 助手对话（MCP）",
                   "已配置 · 最近没调用", "未配置"):
         assert token in INDEX_HTML, token
@@ -62,6 +62,7 @@ def test_newbie_pages_have_guided_entries():
     for token in ('id="progress-sec"', 'id="p-verdict"', 'id="p-deliver"', 'id="p-funnel"', 'id="p-funnel-note"',
                   "监理进度", "和首页卡片同一组数字", "全自动更新", "指标说明", "每次改完文件自动查",
                   "现在可以交付", "还不能交付", "自动判定", 'id="btn-check-fallback"', "立即重查",
+                  'id="hook-warn"', "给 AI 装钩子", "自动检查钩子",
                   'id="journal"', 'id="j-pager"', 'id="btn-pause"', 'id="btn-bind"', "监理日志",
                   "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
                   'id="live-feed"', 'id="ctl-last"', 'id="ctl-progs"', 'id="checks-sec"', "这个项目在查什么",

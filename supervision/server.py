@@ -194,6 +194,12 @@ def rulepack_usage(home):
     return usage
 
 
+def _hooks_row(per_project, global_on):
+    """这个项目的 AI 钩子装没装（有任一 Agent 的项目级或全局钩子就算装了）。"""
+    agents = [ag for ag, v in (per_project or {}).items() if isinstance(v, dict) and v.get("installed")]
+    return {"installed": bool(global_on or agents), "global": bool(global_on), "agents": agents}
+
+
 def _deliverable_row(home, entry):
     """自动「可交付 / 还不能交付」判定（只读、不记日志/计数）。"""
     try:
@@ -204,6 +210,15 @@ def _deliverable_row(home, entry):
 
 def project_rows(home):
     registry = load_registry(home)
+    try:
+        from . import agenthooks
+
+        _hk = agenthooks.hooks_status(home)
+    except Exception:  # noqa: BLE001 — hook status is advisory; the dashboard must still render
+        _hk = {}
+    _hk_global = _hk.get("global") or {}
+    _hk_projects = _hk.get("projects") or {}
+    _global_hooks_on = any(isinstance(v, dict) and v.get("installed") for v in _hk_global.values())
     rows = []
     for entry in registry.get("projects", []):
         pid = entry["id"]
@@ -269,6 +284,7 @@ def project_rows(home):
                 "lanes": lanes,
                 "stats": stats_summary(home, pid),
                 "deliverable": _deliverable_row(home, entry),
+                "hooks": _hooks_row(_hk_projects.get(pid) or {}, _global_hooks_on),
                 "checking": bool(checking_info(home, pid).get("checking")),
             }
         )
