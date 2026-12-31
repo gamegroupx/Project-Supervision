@@ -52,9 +52,9 @@ MATRIX = [
     ("通用软件工程 · 整套做法", "方法论 `steel-frame`", "9 门禁（文档指针 / 治理 / 反模式 / i18n / 分层 / 归属…）+ 10 红线 + 零依赖门禁程序"),
     ("有美术素材的项目 / 游戏", "`art.pixel-basics`、`art.export-budget`", "素材命名 / 尺寸 / 体积 / 引用存在；导出数量 / 色板 / 清单引用"),
     ("游戏研发 · 整套做法", "方法论 `game-engineering-methodology`", "26 门禁（可玩空间 / 数值 / 回放 / 存档 / 美术 / 音频 / 触控…）+ 10 红线 + 3 个脚本模板"),
-    ("想做一款 RPG 但没头绪", "指导型 `rpg-design` + 可选 `rpg.design-baseline`", "先按指南带做（世界观 / 地图 / 角色…）；想让缺失的设计文档被点名再绑底线包（提醒，不拦发布）"),
+    ("需要 RPG 设计指导", "指导型 `rpg-design` + 可选 `rpg.design-baseline`", "先按设计指南推进（世界观、地图、角色等）；如需提示缺失的设计文档，可绑定底线包（提醒级，不阻断发布）"),
     ("导出 / 发布前卫生", "方法论 `export-kit`", "示例：导出目录无临时文件 + 发布命名人工评审（演示 `methodology apply`）"),
-    ("只属于某个项目的检查", "**项目级**规则包（`scope: \"project\"` + `project: <项目 id>`）", "查该项目自己的文档 / 脚本 / 命令——由使用方（人 / AI）本地创建，不进本仓库"),
+    ("仅针对单个项目的检查", "**项目级**规则包（`scope: \"project\"` + `project: <项目 id>`）", "检查该项目自身的文档、脚本或命令；由使用方在本地创建，不纳入本仓库"),
 ]
 
 
@@ -209,7 +209,7 @@ def build_catalog():
     add("> 改动自带规则包 / 方法论后运行 `python scripts/gen_rules_catalog.py` 重新生成，")
     add("> `python scripts/gen_rules_catalog.py --check` 校验是否同步（CI 会跑）。")
     add("")
-    add("## 这份清单是什么")
+    add("## 清单范围")
     add("")
     add(
         f"- 收录仓库自带的**全部通用规则资源**：规则包 **{len(packs)} 个**"
@@ -218,19 +218,19 @@ def build_catalog():
     )
     add("- 它们**全部是通用级（`scope: \"generic\"`）**：任何项目都能绑定；**不含任何具体项目的数据、路径、脚本或私有信息**。")
     add(
-        "- **项目级**（`scope: \"project\"` + `project: <项目 id>`）是使用方（人 / AI）为**某个项目单独创建**的规则包 / 方法论："
-        "只属于那个项目，别的项目不能绑定或引用；不在本仓库里。"
+        "- **项目级**（`scope: \"project\"` + `project: <项目 id>`）由使用方针对单个项目创建："
+        "仅归属于该项目，其它项目无法绑定或引用，不包含在本仓库内。"
     )
     add("")
-    add("### 通用级 vs 项目级")
+    add("### 通用级与项目级")
     add("")
     add("| | 通用级 generic | 项目级 project |")
     add("| --- | --- | --- |")
-    add("| 谁能绑 | 任何项目 | 只有 `project` 指定的那个项目 |")
-    add("| 放什么 | 跨项目可复用的规则（命名 / 禁用词 / 体积 / 文档 / 基线清单…） | 查该项目自己的文档、脚本、命令的规则 |")
+    add("| 可绑定范围 | 任何项目 | 仅 `project` 指定的项目 |")
+    add("| 内容 | 跨项目可复用的规则（命名、禁用词、体积、文档、基线清单等） | 针对该项目文档、脚本、命令的检查规则 |")
     add(f"| 本仓库自带 | 全部 {len(packs)} 个规则包 + {len(meth_info)} 个方法论 | 无（由使用方在本地创建） |")
-    add("| 清单里怎么声明 | `\"scope\": \"generic\"` | `\"scope\": \"project\", \"project\": \"<项目 id>\"` |")
-    add("| 跨项目引用 | 可以 | 会被拒绝（绑定 / 组合引用 / 方法论继承都会校验归属） |")
+    add("| 声明方式 | `\"scope\": \"generic\"` | `\"scope\": \"project\", \"project\": \"<项目 id>\"` |")
+    add("| 跨项目引用 | 允许 | 拒绝（绑定、组合引用、方法论继承均校验归属关系） |")
     add("")
     add("## 验收标准与结果")
     add("")
@@ -238,7 +238,7 @@ def build_catalog():
     add("")
     add("- **层级干净**：清单显式写 `\"scope\": \"generic\"`，不得出现 `project` 字段；")
     add("- **规则包完整**：schema 校验通过、带 fixtures 且试跑通过（`verified`）；规则 id 全局唯一；每条检查规则都有标题 / 消息 / 修复建议，内置原子必须是已实现的 11 个之一，提示词规则必须有 `check.prompt`；")
-    add("- **方法论可导入**：可解析；带程序的门禁型方法论导入后会生成 `<id>.gates` 规则包（每个检查程序两条：已接入项目 `*.installed` + 能跑通 `*.run`，均为 `block`）；")
+    add("- **方法论可导入**：可解析；带程序的门禁型方法论导入后会生成 `<id>.gates` 规则包（每个检查程序两条：已接入项目 `*.installed` + 运行通过 `*.run`，均为 `block`）；")
     add("- **卫生干净**：仓库内没有本机绝对路径、私钥 / 云密钥、私有项目信息；")
     add("- **本清单与仓库同步**：`scripts/gen_rules_catalog.py --check` 无差异。")
     add("")
@@ -259,7 +259,7 @@ def build_catalog():
         m = info["manifest"]
         c = info["counts"]
         content = (
-            f"{len(info['rules'])} 条规则（拦截 {c['block']} · 提醒 {c['warn']} · 待确认 {c['review']}"
+            f"{len(info['rules'])} 条规则（拦截 {c['block']} · 提醒 {c['warn']} · 人工确认 {c['review']}"
             + (f" · 提示词 {c['prompt']}" if c["prompt"] else "")
             + "）"
         )
@@ -281,18 +281,18 @@ def build_catalog():
             f"{content} | {verified} |"
         )
     add("")
-    add("## 怎么选（给 Agent / 用户的建议）")
+    add("## 选用建议")
     add("")
     add("| 场景 | 推荐（通用级） | 说明 |")
     add("| --- | --- | --- |")
     for scene, rec, why in MATRIX:
         add(f"| {scene} | {rec} | {why} |")
     add("")
-    add("> 帮用户「立规矩」前先说清层级：上面这些自带资源都是**通用级**（任何项目可绑）；如果规则只查某个项目自己的文档 / 脚本 / 命令，就新建**项目级**规则包（`scope: \"project\"` + `project: \"<项目 id>\"`）。")
+    add("> 建立检查规则前需先说明层级：本仓库自带资源均为**通用级**，任何项目均可绑定；若检查对象为某个项目自身的文档、脚本或命令，应新建**项目级**规则包（`scope: \"project\"` + `project: \"<项目 id>\"`）。")
     add("")
     add("## 规则类型（`rulepack/v0`）")
     add("")
-    add("| kind | 是什么 | 运行条件 |")
+    add("| kind | 含义 | 运行条件 |")
     add("| --- | --- | --- |")
     for kind, what, how in KINDS:
         add(f"| `{kind}` | {what} | {how} |")
@@ -319,7 +319,7 @@ def build_catalog():
         add(f"- 说明：{_cell(m.get('description'))}")
         add(f"- 导入：`supervision rulepack import {rel}`")
         add("")
-        add("| 规则 id | 标题 | 级别 | 类型 | 查什么 | 怎么改 |")
+        add("| 规则 id | 标题 | 级别 | 类型 | 检查内容 | 修复方式 |")
         add("| --- | --- | --- | --- | --- | --- |")
         for row in _pack_rule_rows(m):
             add(row)
@@ -348,7 +348,7 @@ def build_catalog():
         if info["kind"] == "指导型":
             topics = draft.get("topics") or []
             add(f"- 主题词：{'、'.join(_code(t) for t in topics) or '—'}")
-            add(f"- 取用：`supervision guide <主题>` / `supervision guide --id {draft['id']}`（MCP `supervision_guidance`）——按需取用，不注入上下文；不生成规则包、不能绑定。")
+            add(f"- 调用方式：`supervision guide <主题>` / `supervision guide --id {draft['id']}`（MCP `supervision_guidance`）；按需调用，不注入上下文，不生成规则包，不可绑定。")
             add("- 文档：")
             for doc in draft["docs"]:
                 add(f"  - `{_cell(doc['path'])}` — {_cell(doc.get('title') or '')}")
@@ -399,7 +399,7 @@ def build_catalog():
                     f"| `{base}.program.{slug}.installed` | `block` / `builtin exists` | 检查程序 {_cell(p.get('name'))} 已接入项目（需要 `{_cell(p.get('install_to'))}`） |"
                 )
                 add(
-                    f"| `{base}.program.{slug}.run` | `block` / `command` | 运行 `{_cell(' '.join(p.get('run') or []))}` 并须退出码 0（检查程序能跑通） |"
+                    f"| `{base}.program.{slug}.run` | `block` / `command` | 运行 `{_cell(' '.join(p.get('run') or []))}` 并须退出码 0（检查程序运行通过） |"
                 )
             add("")
         add("**文档**")
@@ -409,7 +409,7 @@ def build_catalog():
         add("")
     add("---")
     add("")
-    add("相关：[Rulepack 规范](rulepack-spec.md) · [接入你的方法论与规则包](authoring-methodology.md) · [MCP 与 Agent 接入](mcp.md) · [操作手册](OPERATIONS.md) · [README](../README.md)")
+    add("相关：[Rulepack 规范](rulepack-spec.md) · [方法论与规则包编写指南](authoring-methodology.md) · [MCP 与 Agent 接入](mcp.md) · [操作手册](OPERATIONS.md) · [README](../README.md)")
     add("")
     return "\n".join(lines)
 
