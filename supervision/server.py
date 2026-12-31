@@ -85,6 +85,7 @@ from .state import (
     merged_waiver_rows,
     now_iso,
     read_json_lenient,
+    remove_waiver,
     signoff_status,
     stats_summary,
     waiver_status,
@@ -663,6 +664,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._handle_allow_command(pid, body)
                 if action == "waivers":
                     return self._handle_waiver_add(pid, body)
+                if action == "waiver_remove":
+                    return self._handle_waiver_remove(pid, body)
                 if action == "config":
                     return self._handle_config_put(pid, body)
                 if action == "strategies":
@@ -1483,10 +1486,19 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"ok": False, "error": f"未找到项目：{pid}"})
         override = body.get("rulepacks") if isinstance(body.get("rulepacks"), list) else None
         lane = body.get("lane") if isinstance(body.get("lane"), str) and body.get("lane") else None
-        with self.server.project_lock(entry["id"]):
-            _lanes, outcomes = perform_checks(
-                home, entry, rulepacks_override=override, lane_filter=lane, trigger="manual"
-            )
+        try:
+            with self.server.project_lock(entry["id"]):
+                _lanes, outcomes = perform_checks(
+                    home, entry, rulepacks_override=override, lane_filter=lane, trigger="manual"
+                )
+        except ConfigError as e:
+            # 刚解绑完最后一个规则包 / 方法论：没有可跑的通道不是错误——返回空结果（页面照常刷新）
+            if "未挂载任何规则包" in str(e) and override is None and lane is None:
+                return self._json(
+                    200,
+                    {"ok": True, "project": entry["id"], "multi_lane": True, "lanes": {}, "note": "未绑定任何检查内容"},
+                )
+            raise
         if len(outcomes) == 1:
             return self._json(200, outcomes[0].report)
         return self._json(
@@ -1540,6 +1552,38 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"ok": False, "error": f"豁免参数非法：{e}"})
         status, days = waiver_status(waiver)
         return self._json(200, {"ok": True, "waiver": waiver, "status": status, "days": days})
+
+    def _handle_waiver_remove(self, pid, body):
+        """移除一条「先不管」记录（恢复检查）：waivers.json + project.json 里的都删。"""
+        home = self.server.home
+        entry = _registry_entry(home, pid)
+        if entry is None:
+            return self._json(404, {"ok": False, "error": f"未找到项目：{pid}"})
+        rule = str(body.get("rule") or "").strip()
+        glob = str(body.get("glob") or "**/*").strip() or "**/*"
+        if not rule:
+            return self._json(400, {"ok": False, "error": "缺少参数 rule"})
+        removed = remove_waiver(home, entry["id"], rule, glob)
+        try:
+            cfg_path = project_config_path(Path(entry["path"]))
+            if cfg_path.exists():
+                raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict) and isinstance(raw.get("waivers"), list):
+                    keep = [
+                        w for w in raw["waivers"]
+                        if not (
+                            isinstance(w, dict)
+                            and str(w.get("rule") or "").strip() == rule
+                            and ((str(w.get("glob") or "**/*").strip() or "**/*") == glob)
+                        )
+                    ]
+                    if len(keep) != len(raw["waivers"]):
+                        raw["waivers"] = keep
+                        write_json_atomic(cfg_path, raw)
+                        removed = True
+        except (OSError, json.JSONDecodeError, ConfigError):
+            pass
+        return self._json(200, {"ok": True, "removed": removed, "rule": rule, "glob": glob})
 
     # -- rulepack handlers (P2-2) ----------------------------------------
 

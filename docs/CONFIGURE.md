@@ -63,7 +63,7 @@ supervision demo           # 或 supervision start --demo（先建示例再启�
 | `commands.allow` | object[] | `command` 规则白名单：`{"bin": "npm", "args_prefix": ["run", "gates"]}` | 见 §4 示例 |
 | `trust.scripts` | bool | 信任所有 `script` 规则（默认 false；也可导入时 `--trust-script`） | `false` |
 | `trust.llm` | bool | 允许 `llm` 规则（还需全局 `~/.supervision/config.toml [llm].enabled=true`） | `false` |
-| `waivers` | object[] | 限时豁免：`{rule, glob, reason, owner, expires(YYYY-MM-DD)}` | 见 §4 示例 |
+| `waivers` | object[] | 豁免：`{rule, glob, reason, owner, expires?}`（`expires` 可省略 = 长期有效直到手动恢复） | 见 §4 示例 |
 
 **永远内置忽略（无需声明）**：`.git .svn .hg node_modules __pycache__ .supervision .DS_Store` 以及敏感屏蔽（`.env* *.pem *.key *.p12 *.pfx *.keystore .netrc .npmrc .pypirc id_rsa* id_ed25519* credentials.json secrets.*` —— 永不读、不哈希、不进快照/报告/LLM 输入）。软链接一律跳过。
 

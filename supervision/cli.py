@@ -404,12 +404,13 @@ def cmd_waive(args):
     glob = (args.glob or "").strip()
     reason = (args.reason or "").strip()
     expires = (args.expires or "").strip()
-    if not rule or not glob or not reason or not expires:
-        raise ConfigError("waive 需要 <rule>、--glob、--reason、--expires 均非空")
-    try:
-        datetime.date.fromisoformat(expires)
-    except ValueError:
-        raise ConfigError(f"--expires 必须是 YYYY-MM-DD，实际为 {expires!r}")
+    if not rule or not glob or not reason:
+        raise ConfigError("waive 需要 <rule>、--glob、--reason 均非空（--expires 可选，不填 = 长期有效）")
+    if expires:
+        try:
+            datetime.date.fromisoformat(expires)
+        except ValueError:
+            raise ConfigError(f"--expires 必须是 YYYY-MM-DD，实际为 {expires!r}")
     from .state import add_waiver
 
     new_w = add_waiver(home, entry["id"], rule, glob, reason, expires, owner=args.owner or "")
@@ -421,7 +422,7 @@ def cmd_waive(args):
         _emit_json({"ok": True, "waiver": new_w, "status": status, "days": days, "count": count})
         return 0
     _out(
-        f"已写入豁免：{rule} @ {glob}（到期 {expires}，负责人 {new_w['owner'] or '未填'}）"
+        f"已写入豁免：{rule} @ {glob}（{'到期 ' + expires if expires else '长期有效（直到手动恢复）'}，负责人 {new_w['owner'] or '未填'}）"
     )
     if status == "expired":
         _out(f"注意：该豁免已过期 {days} 天，不会生效")
@@ -582,14 +583,14 @@ def cmd_waivers(args):
         return 0
     for r in rows:
         if r["status"] == "active":
-            desc = f"生效（剩余 {r['days']} 天）"
+            desc = "生效（长期）" if r["days"] is None else f"生效（剩余 {r['days']} 天）"
         elif r["status"] == "expired":
             desc = f"已过期 {r['days']} 天"
         else:
             desc = "无效（缺原因或到期日非法）"
         _out(
             f"[{desc}] {r['rule']} @ {r['glob']} — 原因：{r['reason'] or '（空）'}"
-            f" · 负责人：{r['owner'] or '-'} · 到期：{r['expires']} · 来源：{r['source']}"
+            f" · 负责人：{r['owner'] or '-'} · 到期：{r['expires'] or '长期'} · 来源：{r['source']}"
         )
     if not args.expired:
         expired_n = sum(1 for r in rows if r["status"] == "expired")
@@ -1942,11 +1943,11 @@ def build_parser():
     p_gate.add_argument("--require-review", action="store_true", help="本次校验强制要求 review 项已签核（或由 config.toml [gate] require_review 配置）")
     p_gate.set_defaults(func=cmd_gate)
 
-    p_waive = sub.add_parser("waive", help="登记一条限时豁免（rule + glob + reason + expires）")
+    p_waive = sub.add_parser("waive", help="登记一条豁免（rule + glob + reason；--expires 可选，不填 = 长期有效直到手动恢复）")
     p_waive.add_argument("rule")
     p_waive.add_argument("--glob", required=True)
     p_waive.add_argument("--reason", required=True)
-    p_waive.add_argument("--expires", required=True, help="YYYY-MM-DD")
+    p_waive.add_argument("--expires", required=False, default="", help="YYYY-MM-DD；不填 = 长期有效（直到手动恢复）")
     p_waive.add_argument("--owner")
     p_waive.add_argument("--project", help="项目 id 或路径（默认当前目录）")
     p_waive.add_argument("--json", action="store_true")

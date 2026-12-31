@@ -63,6 +63,7 @@ def test_newbie_pages_have_guided_entries():
                   "监理进度", "和首页卡片同一组数字", "全自动更新", "指标说明", "每次改完文件自动查",
                   "现在可以交付", "还不能交付", "自动判定", 'id="btn-check-fallback"', "立即重查",
                   'id="hook-warn"', "给 AI 装钩子", "自动检查钩子",
+                  'id="waive-term"', "一直不管（直到我恢复）", "原因（可留空）", "手动忽略", "w-unwaive", "恢复检查",
                   'id="journal"', 'id="j-pager"', 'id="btn-pause"', 'id="btn-bind"', "监理日志",
                   "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
                   'id="live-feed"', 'id="ctl-last"', 'id="ctl-progs"', 'id="checks-sec"', "这个项目在查什么",

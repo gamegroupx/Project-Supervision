@@ -160,6 +160,12 @@ def detach_strategy(home, key, strategy_id):
     entry["strategies"] = ids
     save_registry(registry, home)
     journal_append(home, entry["id"], "detach", f"解绑策略：{strategy_id}")
+    try:
+        from .state import archive_lane
+
+        archive_lane(home, entry["id"], strategy_id)
+    except OSError:
+        pass
     return entry
 
 
@@ -193,7 +199,22 @@ def detach_methodology(home, key, methodology_id):
         raise ConfigError(f"未找到项目：{key}")
     entry["methodologies"] = [m for m in (entry.get("methodologies") or []) if m != methodology_id]
     save_registry(registry, home)
+    try:
+        cfg_path = project_config_path(Path(entry["path"]))
+        if cfg_path.exists():
+            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("methodologies"), list) and methodology_id in data["methodologies"]:
+                data["methodologies"] = [m for m in data["methodologies"] if m != methodology_id]
+                write_json_atomic(cfg_path, data)
+    except (OSError, json.JSONDecodeError, ConfigError):
+        pass
     journal_append(home, entry["id"], "detach", f"解绑方法论：{methodology_id}")
+    try:
+        from .state import archive_lane
+
+        archive_lane(home, entry["id"], methodology_id)
+    except OSError:
+        pass
     return entry
 
 
@@ -234,6 +255,20 @@ def detach_rulepack(home, key, pack_id):
     except (OSError, json.JSONDecodeError, ConfigError):
         pass
     journal_append(home, entry["id"], "detach", f"解绑规则包：{pack_id}")
+    # 最后一个直绑规则包解绑后 default 通道已不存在：把旧通道的 state/报告归档，避免旧 findings 继续显示
+    try:
+        remaining = list(entry.get("rulepacks") or [])
+        try:
+            cfg = load_project_config(Path(entry["path"]))
+            remaining += list(getattr(cfg, "rulepacks", []) or [])
+        except Exception:  # noqa: BLE001
+            pass
+        if not remaining:
+            from .state import archive_lane
+
+            archive_lane(home, entry["id"], "default")
+    except OSError:
+        pass
     return entry
 
 

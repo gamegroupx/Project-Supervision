@@ -1197,7 +1197,7 @@ PROJECT_HTML = (
 
     <section id="records-sec" class="sec-quiet">
       <h2>我已确认与先放过的记录</h2>
-      <div class="meta">「先放过」（豁免）= 这条问题暂时不要求改，到期后自动重新算；「人工确认」= 你对一条「待确认」项说：我看过了，没问题。要新增请到「当前问题」里点对应按钮。</div>
+      <div class="meta">「先不管」= 这条问题不再提示（拦截 / 提醒都适用；可以设期限或长期一直不管，随时点「恢复检查」取消）；「人工确认」= 你对一条「待确认」项说：我看过了，没问题。要新增请到「当前问题」里点对应按钮。</div>
       <details class="waivers"><summary>先放过（豁免）<span id="w-count">0</span> 条</summary><div id="w-list"></div></details>
       <details class="waivers"><summary>人工确认<span id="s-count">0</span> 条</summary><div id="s-list"></div></details>
     </section>
@@ -1207,13 +1207,21 @@ PROJECT_HTML = (
     <div class="modal-box">
       <h2 style="margin:0">先不管这条问题？</h2>
       <div class="meta" id="waive-target" style="margin:0"></div>
-      <div class="hint info" style="margin:0">到期前这条不再算拦截；到期后会自动恢复检查。</div>
-      <label>原因（必填）<input type="text" id="waive-reason" placeholder="比如：历史素材，下批统一重命名"></label>
+      <div class="hint info" style="margin:0">标成「先不管」后这条不再提示（拦截和提醒都适用）——可以设期限，也可以一直不管；随时能在下方记录里点「恢复检查」取消。</div>
+      <label>原因（可留空）<input type="text" id="waive-reason" placeholder="比如：历史素材，下批统一重命名（留空 = 手动忽略）"></label>
       <div class="row">
-        <label>到哪天为止<input type="text" id="waive-expires" style="width:140px" placeholder="2027-01-15"></label>
+        <label>多久
+          <select id="waive-term">
+            <option value="forever">一直不管（直到我恢复）</option>
+            <option value="14">14 天</option>
+            <option value="30">30 天</option>
+            <option value="custom">自定义日期…</option>
+          </select>
+        </label>
+        <label id="waive-expires-wrap" hidden>到哪天为止<input type="text" id="waive-expires" style="width:140px" placeholder="2027-01-15"></label>
         <label>谁负责<input type="text" id="waive-owner" style="width:110px" value="我"></label>
       </div>
-      <div class="row"><button class="primary big" id="waive-save">先不管，到期再算</button><button id="waive-cancel">取消</button><span id="waive-msg"></span></div>
+      <div class="row"><button class="primary big" id="waive-save">先不管</button><button id="waive-cancel">取消</button><span id="waive-msg"></span></div>
     </div>
   </div>
 
@@ -1628,7 +1636,19 @@ async function load() {
   const wl = document.getElementById("w-list"), sl = document.getElementById("s-list");
   document.getElementById("w-count").textContent = (p.waivers || []).length;
   document.getElementById("s-count").textContent = (p.signoffs || []).length;
-  wl.innerHTML = (p.waivers || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires)}</div>`).join("") || `<div class="meta">暂无「先放过」记录</div>`;
+  wl.innerHTML = (p.waivers || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")} <button class="mini w-unwaive" data-rule="${esc(w.rule)}" data-glob="${esc(w.glob || "**/*")}">恢复检查</button></div>`).join("") || `<div class="meta">暂无「先不管」记录</div>`;
+  wl.querySelectorAll(".w-unwaive").forEach(b => b.onclick = async () => {
+    const ok = await uiConfirm({
+      title: "恢复这条检查？",
+      lines: [`会取消这条「先不管」记录：${b.dataset.rule} @ ${b.dataset.glob}，检查立即重新生效。`],
+      okText: "恢复检查",
+    });
+    if (!ok) return;
+    await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/waiver_remove`, { rule: b.dataset.rule, glob: b.dataset.glob });
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已恢复检查：${esc(b.dataset.rule)}</div>`;
+    await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
+    await load();
+  });
   sl.innerHTML = (p.signoffs || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")}</div>`).join("") || `<div class="meta">暂无人工确认记录</div>`;
   await loadJournal(1);
   await loadHistory();
@@ -1664,23 +1684,35 @@ function openWaive(rule, file) {
   WAIVE_CTX = { rule, file };
   document.getElementById("waive-target").textContent = "规则：" + rule + " · 文件：" + (file || "整个项目");
   document.getElementById("waive-reason").value = "";
-  const d = new Date(Date.now() + 14 * 86400000);
-  document.getElementById("waive-expires").value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  document.getElementById("waive-term").value = "forever";
+  document.getElementById("waive-expires").value = "";
+  document.getElementById("waive-expires-wrap").hidden = true;
   document.getElementById("waive-msg").textContent = "";
   document.getElementById("waive-modal").hidden = false;
 }
+document.getElementById("waive-term").onchange = () => {
+  const custom = document.getElementById("waive-term").value === "custom";
+  document.getElementById("waive-expires-wrap").hidden = !custom;
+};
 document.getElementById("waive-cancel").onclick = () => { document.getElementById("waive-modal").hidden = true; };
 document.getElementById("waive-save").onclick = async () => {
   const msg = document.getElementById("waive-msg");
-  const reason = document.getElementById("waive-reason").value.trim();
-  const expires = document.getElementById("waive-expires").value.trim();
-  if (!reason || !expires) { msg.className = "hint warn"; msg.textContent = "原因和到期日都要填（到期日格式如 2027-01-15）。"; return; }
+  const reason = document.getElementById("waive-reason").value.trim() || "手动忽略";
+  const term = document.getElementById("waive-term").value;
+  let expires = "";
+  if (term === "custom") {
+    expires = document.getElementById("waive-expires").value.trim();
+    if (!expires) { msg.className = "hint warn"; msg.textContent = "选了自定义日期就要填到哪天（YYYY-MM-DD）。"; return; }
+  } else if (term !== "forever") {
+    const d = new Date(Date.now() + Number(term) * 86400000);
+    expires = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
   const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/waivers`, {
     rule: WAIVE_CTX.rule, glob: WAIVE_CTX.file || "**/*", reason, expires, owner: document.getElementById("waive-owner").value.trim(),
   });
-  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "豁免没保存成功：" + (r.error || "请检查原因和到期日"); return; }
+  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "没保存成功：" + (r.error || "请检查填写"); return; }
   document.getElementById("waive-modal").hidden = true;
-  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已加入「先放过」：到期 ${esc(expires)} 前不再算这条。</div>`;
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">${expires ? `已加入「先不管」：到期 ${esc(expires)} 前不再提示。` : "已加入「先不管」：一直有效（可在下方记录里点「恢复检查」）。"}</div>`;
   await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
   await load();
 };

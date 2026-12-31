@@ -105,7 +105,7 @@ supervision doctor --project 名字                    # 诊断 + 修复命令
    - 网页 `/` 卡片（最新 findings 带 fix）→「查看报告」Markdown/历史/按通道/导出 HTML；
    - CLI：`supervision check --project P`（全部通道）或 `--lane <通道>`；`--json` 输出 `report.json`（多通道为 `multi-report/v0`）；`supervision report --project P [--lane] [--html] [--open]`。
 3. 按 `findings[].fix` 修复；退出码：`0` 无未豁免 block / `1` 有 block / `2` 用法配置错 / `3` 引擎内部错。
-4. 临时接受的违规：`supervision waive <rule> --glob <glob> --reason ... --owner ... --expires YYYY-MM-DD --project P`（过期自动失效，`waivers --expired` 查台账）；`review` 级项用 `supervision signoff <rule> --reason ...` 签核（可选到期）。
+4. 临时接受的违规：`supervision waive <rule> --glob <glob> --reason ... --owner ... [--expires YYYY-MM-DD] --project P`（不填 `--expires` = 长期有效直到手动恢复；填了到期自动失效，`waivers --expired` 查台账；页面「先不管」支持 一直不管 / 14 天 / 30 天 / 自定义日期，且记录里可点「恢复检查」= `POST /api/v1/projects/<id>/waiver_remove`）；`review` 级项用 `supervision signoff <rule> --reason ...` 签核（可选到期）。
 5. 出口门禁：`supervision gate --project P --stage pack|release|export [--format json] [--verify-only]`
    - 通过需要：① 当前快照 hash 与通过戳一致（改了文件没重检 → `stale_stamp` + 变更清单）② 最近报告覆盖当前工作区 ③ 无未豁免 block ④（`require_review` 启用时）无未签核 review。
    - 多通道项目逐通道校验，默认聚合（全部通过才 ok）；通过即更新该通道通过戳（`--verify-only` 不更新）。

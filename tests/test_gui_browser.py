@@ -197,9 +197,14 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             page.locator(".f-waive").first.click()
             expect(page.locator("#waive-modal")).to_be_visible(timeout=4000)
             page.fill("#waive-reason", "UI 添加的豁免")
+            # 默认是「一直不管（直到我恢复）」，日期不用填；这里测自定义日期路径
+            expect(page.locator("#waive-expires-wrap")).to_be_hidden()
+            page.select_option("#waive-term", "custom")
+            expect(page.locator("#waive-expires")).to_be_visible(timeout=2000)
             page.fill("#waive-expires", "2030-01-01")
             page.click("#waive-save")
             expect(page.locator("#w-list")).to_contain_text("UI 添加的豁免", timeout=8000)
+            expect(page.locator("#w-list")).to_contain_text("恢复检查", timeout=4000)
             expect(page.locator("#w-count")).to_have_text("1", timeout=5000)
 
             # 7) 绑定弹框：再绑定一个规则包（prd.docs），chip 出现

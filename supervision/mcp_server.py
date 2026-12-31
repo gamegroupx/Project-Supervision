@@ -164,7 +164,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_waive",
-        "description": "登记一条限时豁免（rule + glob + reason + expires 必填，负责人可选）。需用户明确同意后才调用；不得用来掩盖 block",
+        "description": "登记一条豁免（rule + glob + reason；expires 可选：不填 = 长期有效，直到用户手动恢复；负责人可选）。需用户明确同意后才调用；不得用来掩盖 block",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -172,10 +172,10 @@ TOOL_DEFS = [
                 "rule": {"type": "string"},
                 "glob": {"type": "string"},
                 "reason": {"type": "string"},
-                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD"},
+                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD（可空 = 长期有效，直到手动恢复）"},
                 "owner": {"type": "string"},
             },
-            "required": ["project", "rule", "glob", "reason", "expires"],
+            "required": ["project", "rule", "glob", "reason"],
         },
     },
     {
@@ -510,7 +510,7 @@ def approval_summary(name, args):
         prefix = " ".join(str(x) for x in (args.get("args_prefix") or []))
         return f"放行命令：{args.get('bin')} {prefix}".rstrip() + f"（项目 {args.get('project')}）"
     if name == "supervision_waive":
-        return f"登记豁免：{args.get('rule')} @ {args.get('glob')}（项目 {args.get('project')}，到期 {args.get('expires')}）"
+        return f"登记豁免：{args.get('rule')} @ {args.get('glob')}（项目 {args.get('project')}，到期 {args.get('expires') or '长期'}）"
     if name == "supervision_signoff":
         return f"人工签核：{args.get('rule')}（项目 {args.get('project')}，原因：{args.get('reason')}）"
     if name == "supervision_baseline":
@@ -555,7 +555,7 @@ MCP_INSTRUCTIONS = (
     "1) 先 supervision_status 看各项目/通道状态（自动刷新），需要全量结果时调用 supervision_check。"
     "2) 修复严格按 findings[].fix；存在未豁免 block（severity=block,status=fail）时不得声称可出包/可发布。"
     "3) 出口是否放行以 supervision gate 的 ok/退出码为准（CLI `supervision gate --verify-only --stage pack|release|export`），check 通过不等于 gate 通过。"
-    "4) review 项必须人工签核（supervision signoff）；不要用 waive 掩盖 block——豁免需要负责人+原因+到期。"
+    "4) review 项必须人工签核（supervision signoff）；不要用 waive 掩盖 block——豁免需要负责人+原因（可设到期日或长期，由用户决定）。"
     "5) 方法论模板用 supervision_methodology_apply 接入（只写缺失文件，不覆盖）；绑定（规则包/方法论）为配置即加载。"
     "5b) 你新建或导入规则包/方法论时，自己判断它的层级并在调用里声明：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ scope:\"project\" + project:\"<项目id>\"——项目级只属于那个项目，别的项目不能绑定也不能引用它的规则；跨项目可复用的通用规则（命名/禁用词/体积/文档链接…）→ scope:\"generic\"（缺省即通用级）。supervision_rulepack_create / supervision_import_rulepack / supervision_import_methodology 都接受 scope/project 参数（也可写进 manifest 的 scope/project）。"
     "5c) 接通后的主动引导：先 supervision_status 看清项目；对已登记但还没绑任何规则包 / 方法论的项目，或用户刚让你给某个项目上监理时，先主动向用户提议建立监理门禁规则——按项目类型给 2-3 条具体建议（通用规则包 common.anti-patterns / prd.docs / art.pixel-basics 等、整套方法论 steel-frame / game-engineering-methodology、或为该项目新建项目级规则包；清单与选用建议见仓库 docs/rules-catalog.md / README），每条说清查什么、是拦还是提醒，并说清它是「通用级（任何项目可绑）」还是「项目级（只属于项目 <id>）」；先问用户要不要，同意后再 import/create/attach（一次别装太多，2-3 条即可）。"

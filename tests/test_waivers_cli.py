@@ -163,3 +163,23 @@ def test_waivers_merges_project_json_waivers(run_cli, tmp_path):
     assert len(rows) == 1 and rows[0]["source"] == "project.json" and rows[0]["status"] == "active"
     code, out, _ = run_cli("check", "--project", str(game), "--json")
     assert json.loads(out)["summary"]["waived"] == 1
+
+
+def test_waive_without_expires_is_long_term(run_cli, tmp_path):
+    game = _setup(run_cli, tmp_path)
+    code, out, _ = run_cli(
+        "waive", "w.no_debug", "--glob", "src/*.ts", "--reason", "长期不管",
+        "--project", str(game), "--json",
+    )
+    assert code == 0
+    data = json.loads(out)
+    assert data["status"] == "active" and data["days"] is None
+    assert data["waiver"]["expires"] == ""
+    code, out, _ = run_cli("check", "--project", str(game), "--json")
+    rep = json.loads(out)
+    assert rep["summary"]["block"] == 0 and rep["summary"]["waived"] == 1
+    code, out, _ = run_cli("waivers", "--project", str(game), "--json")
+    rows = json.loads(out)["waivers"]
+    assert rows[0]["expires"] == "" and rows[0]["status"] == "active" and rows[0]["days"] is None
+    code, out, _ = run_cli("waivers", "--project", str(game))
+    assert "生效（长期）" in out and "到期：长期" in out

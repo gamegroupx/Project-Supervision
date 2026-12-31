@@ -1249,6 +1249,13 @@ def remove_methodology(home, mid, keep_rulepacks=False):
                 pass
         if changed:
             save_registry(registry, home)
+        for pid in unbound_from:
+            try:
+                from .state import archive_lane
+
+                archive_lane(home, pid, mid)
+            except Exception:  # noqa: BLE001
+                pass
     except Exception:  # noqa: BLE001
         pass
     index = load_methodology_index(home)

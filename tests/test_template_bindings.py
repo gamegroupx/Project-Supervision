@@ -262,11 +262,11 @@ def test_methodology_binding_api_and_gui(home, tmp_path, examples_dir, run_cli, 
         code, g = _http(port, "GET", "/api/v1/projects/api-game/gate?stage=pack&lane=export-kit")
         assert code == 200 and g["ok"] is True
 
-        # 解绑 → 无通道请求 400
+        # 解绑最后一个通道后旧通道被归档；再请求 check 返回空结果（不是错误）
         code, res = _http(port, "POST", "/api/v1/projects/api-game/methodologies", {"remove": ["export-kit"]})
         assert code == 200 and res["methodologies"] == []
         code, err = _http(port, "POST", "/api/v1/projects/api-game/check", {})
-        assert code == 400
+        assert code == 200 and err.get("lanes") == {}
 
         # 页面元素：方法论页挂载 UI + 首页模板标记
         code, page = _http(port, "GET", "/methodologies")

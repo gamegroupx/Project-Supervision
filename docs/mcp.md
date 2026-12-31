@@ -54,7 +54,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 1. 先 `supervision_status` 看各项目/通道状态（会自动补检有改动的项目），需要全量结果时调用 `supervision_check`。
 2. 修复严格按 `findings[].fix`；存在未豁免 block（`severity=block,status=fail`）时**不得声称可出包/可发布**。
 3. 出口是否放行以 `supervision gate` 的 `ok`/退出码为准（CLI `supervision gate --verify-only --stage pack|release|export`），**check 通过 ≠ gate 通过**。
-4. `review` 项必须人工签核（`supervision signoff`）；不要用 `waive` 掩盖 block——豁免需要负责人+原因+到期。
+4. `review` 项必须人工签核（`supervision signoff`）；不要用 `waive` 掩盖 block——豁免需要负责人+原因（可设到期日或长期，由用户决定）。
 5. 方法论模板用 `supervision_methodology_apply` 接入（只写缺失文件，不覆盖）；绑定（规则包 / 方法论）为配置即加载。
 5b. **层级（通用级 / 项目级）由 AI 自己判断并在调用里声明**：只给某个项目用的检查（查该项目自己的文档 / 脚本 / 命令）→ `scope: "project"` + `project: "<项目 id>"`（只属于那个项目，别的项目不能绑定或引用）；跨项目可复用的通用规则 → `scope: "generic"`（缺省）。`supervision_import_rulepack` / `supervision_rulepack_create` / `supervision_import_methodology` 都接受 `scope` / `project`，返回值带 `scope_label`（通用级 / 项目级）。
 5c. **接通后的主动引导**：先 `supervision_status` 看清项目；对已登记但还没绑任何规则包 / 方法论的项目（或用户刚让你给某个项目上监理时），**主动向用户提议建立监理门禁规则**——按项目类型给 2-3 条具体建议（通用规则包 / 方法论，或为该项目建设项目级规则包；清单与选用建议见 [docs/rules-catalog.md](rules-catalog.md)），每条说清查什么、拦还是提醒、是「通用级（任何项目可绑）」还是「项目级（只属于项目 <id>）」；先问用户要不要，同意后再 import / create / attach，一次别装太多。
@@ -78,7 +78,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 | `supervision_import_methodology` | `path`（目录 / zip / md）、`with_llm_review?`、`trust_script?`、`scope?`、`project?`（同 import_rulepack，层级由 AI 判断；生成规则包跟随同一层级） | 导入方法论为模板：`methodology`（带 `scope / project`）`/ checklist / warnings` |
 | `supervision_attach` | `project`、`rulepacks?`、`methodologies?`、`remove_rulepacks?`、`remove_methodologies?` | 绑定 / 解绑规则包，或挂上 / 卸下方法论模板（配置即加载：模板成为独立通道 + 接入程序）→ 当前 `rulepacks / methodologies`。**项目级（只属于某个项目）的规则包 / 方法论不能绑到别的项目**（返回 ok:false，报「项目级」） |
 | `supervision_gate` | `project`、`stage?`（pack/release/export，默认 pack）、`lane?`、`require_review?` | 出口门禁（只校验不写戳）：`ok / reasons / lanes`；是否可出包/可发布以此为准 |
-| `supervision_waive` | `project`、`rule`、`glob`、`reason`、`expires`、`owner?` | 登记限时豁免（需用户明确同意）；参数非法返回 `ok:false` |
+| `supervision_waive` | `project`、`rule`、`glob`、`reason`、`expires?`、`owner?` | 登记豁免（需用户明确同意）；`expires` 可空 = 长期有效直到手动恢复；参数非法返回 `ok:false` |
 | `supervision_baseline` | `project`、`action?`（show / update / clear，默认 show）、`force?` | 存量基线（只减不增）：`update` 用最近一次检查结果重设基线——已有基线时只允许收紧（缩小 / 去掉已修的），要扩大或初次新建传 `force:true`（先向用户说明）；基线内旧问题不阻断、不计入当前问题，新增照常拦截 → `count / entries / previous_count / forced` |
 | `supervision_relocate_project` | `project`（id 或旧路径）、`path`（新目录） | 项目目录搬走 / 改名后重新定位登记（只改登记的 path，不动项目文件）→ `project / path / changed` |
 | `supervision_signoff` | `project`、`rule`、`reason`、`glob?`、`owner?`、`expires?` | 人工签核 review 项（不得代签）；返回 `signoff / status / days` |

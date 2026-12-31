@@ -333,6 +333,8 @@ def deliverability(home, entry, config=None):
         cfg = config if config is not None else load_project_config(root)
         lanes = strat.resolve_lanes(home, entry, cfg)
     except Exception as e:  # noqa: BLE001 — a broken project config shouldn't break the dashboard
+        if "未挂载任何规则包" in str(e):
+            return {"ok": False, "reasons": [{"code": "no_rules", "message": "还没绑定任何检查内容"}], "lanes": {}}
         return {"ok": False, "reasons": [{"code": "config_error", "message": f"读取项目配置失败：{e}"}], "lanes": {}}
     specs = [s for s in (lanes or []) if s.rulepacks]
     if not specs:

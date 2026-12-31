@@ -82,7 +82,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 2. **跑检查**：MCP `supervision_check {project, lane?}` 或 `supervision check --project <id>`（全通道；`--lane <通道>` 单通道；`--json` 拿 `report.json`）。退出码：`0` 无未豁免 block / `1` 有 block / `2` 用法配置错 / `3` 内部错。**每次改完文件都要跑**（装了钩子会自动跑并把拦截回传给你）。
 3. **按 fix 修**：逐条读 `findings[].fix` 改文件，block 必须清零。多通道项目每个通道独立报告，都要看。
 4. **豁免与签核（要用户确认，不要自作主张）**：
-   - 限时豁免：`supervision waive <rule> --glob <glob> --reason ... --owner ... --expires YYYY-MM-DD --project <id>`（过期自动失效；**不要用 waive 掩盖 block 来"通过"**）。
+   - 豁免（先不管）：`supervision waive <rule> --glob <glob> --reason ... [--expires YYYY-MM-DD] --owner ... --project <id>`（不填 expires = 长期有效，直到用户手动恢复；填了到期自动失效；**不要用 waive 掩盖 block 来"通过"**）。
    - `review` 级项必须人工签核：`supervision signoff <rule> --reason ... [--owner] [--expires] --project <id>`（由用户/负责人签，AI 不得代签）。
 5. **出口门禁**：`supervision gate --project <id> --stage pack|release|export [--verify-only] [--format json]`。**check 通过 ≠ gate 通过**：gate 还会校验通过戳（stamp）、快照是否过期（`stale_stamp` / `report_stale`）、未签核 review（`unsigned_review`）。是否可出包/可发布一律以 gate 的 `ok` / 退出码为准。
 6. **方法论模板**：`supervision methodology import <目录|zip|md>` 导入别人的方法论；`supervision methodology use <模板> --project <id>` 绑定（配置即加载：模板规则包自动成独立通道 + 程序命令白名单）；模板带程序时 `supervision methodology apply <模板> --project <id>`（只写缺失文件，不覆盖）。MCP 用 `supervision_methodology_apply`。
@@ -92,7 +92,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 - **写操作审批（平台强制，面板确认）**：登记/移除项目、绑定/解绑、导入/创建/组合/卸载规则包与方法论、装/卸钩子、放行命令、豁免、签核、改基线、重定位、启停、demo、doctor fix、改全局配置——调用时若没带有效 `approval_id`，平台**不执行**，返回 `needs_approval: true` + `approval_id` + `approval.summary`。把「AI 请求：<summary>」告诉用户，请他在**看板任意页面顶部的确认条**点「允许」或「拒绝」（没开看板就让他运行 `supervision approvals allow <id>`）；用户允许后带上同一个 `approval_id` 以相同参数重试同一调用才会真正执行（一次性，15 分钟有效，参数不同作废）。不得伪造/复用 `approval_id`，不得把 pending 说成已完成。只读工具（`status` / `check` / `report` / `gate` / `list` / `brief` / `guidance` / `journal` / `insights`）不需要审批。不得自行扫描磁盘或顺手登记其它目录。
 - **未豁免 block 清零前，不得声称项目"可出包 / 可发布 / 通过"**；引用具体 findings 的 `rule_id` 与 `file`。
 - **check 通过 ≠ gate 通过**；出口结论只引用 `supervision gate` 的结果。
-- **不得用 waive 掩盖 block**；豁免必须由用户确认，且带规则、glob、原因、负责人、到期日。
+- **不得用 waive 掩盖 block**；豁免必须由用户确认，且带规则、glob、原因、负责人（到期日可选：不填 = 长期有效，由用户决定）。
 - **review 项不得代签**：提示用户运行 `supervision signoff`。
 - 修复优先改项目文件，不要改规则包 / 降 severity 来"让它过"；规则不合适就告诉用户，由用户决定豁免、调规则级别（组合规则包）或换规则包。
 - 每次 check 会写报告 / state / stamp 到 `~/.supervision/projects/<id>/`（或 `$SUPERVISION_HOME`）；敏感文件（`.env*` / `*.pem` / `*.key` 等）永不进快照与报告。

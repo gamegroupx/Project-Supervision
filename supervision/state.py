@@ -150,6 +150,43 @@ def save_rulecache(home, project_id, lane, cache):
         pass
 
 
+def archive_lane(home, project_id, lane):
+    """把已解绑通道的状态/报告移到 lanes-archive/ —— 避免旧 findings 继续显示在页面上。"""
+    import shutil
+
+    base = project_state_dir(home, project_id)
+    arch_root = base / "lanes-archive"
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S")
+    if not lane or lane == "default":
+        files = [base / n for n in ("state.json", "stamp.json", "rulecache.json", "checklog.json")]
+        rep = base / "reports"
+        if not any(p.exists() for p in files) and not (rep.is_dir() and any(rep.iterdir())):
+            return False
+        arch = arch_root / f"default-{ts}"
+        n = 1
+        while arch.exists():
+            n += 1
+            arch = arch_root / f"default-{ts}-{n}"
+        arch.mkdir(parents=True, exist_ok=True)
+        for p in files:
+            if p.exists():
+                shutil.move(str(p), str(arch / p.name))
+        if rep.is_dir():
+            shutil.move(str(rep), str(arch / "reports"))
+        return True
+    src = base / "lanes" / lane
+    if not src.is_dir():
+        return False
+    arch_root.mkdir(parents=True, exist_ok=True)
+    dst = arch_root / f"{lane}-{ts}"
+    n = 1
+    while dst.exists():
+        n += 1
+        dst = arch_root / f"{lane}-{ts}-{n}"
+    shutil.move(str(src), str(dst))
+    return True
+
+
 def prune_reports(home, project_id, keep, lane=None):
     """Keep only the newest `keep` reports (json + md). Returns removed count."""
     if not keep or keep <= 0:
@@ -311,14 +348,16 @@ def load_waivers(home, project_id, project_waivers=None):
 
 
 def waiver_status(waiver, today=None):
-    """Return (status, days): status in active/expired/invalid; days = remaining or overdue."""
+    """Return (status, days): status in active/expired/invalid; days = remaining or overdue (None = 长期有效)."""
     today = today or datetime.date.today()
     rule = str(waiver.get("rule") or "").strip()
     glob = str(waiver.get("glob") or "").strip()
     reason = str(waiver.get("reason") or "").strip()
     expires = str(waiver.get("expires") or "").strip()
-    if not rule or not glob or not reason or not expires:
+    if not rule or not glob or not reason:
         return "invalid", None
+    if not expires:
+        return "active", None  # 长期有效（直到手动恢复）
     try:
         exp = datetime.date.fromisoformat(expires)
     except ValueError:
@@ -356,17 +395,22 @@ def load_project_waivers_file(home, project_id):
 def add_waiver(home, project_id, rule, glob, reason, expires, owner=""):
     """Validate + persist a waiver into ~/.supervision/projects/<id>/waivers.json.
 
-    Replaces an existing waiver with the same (rule, glob). Raises ValueError on bad date.
+    Replaces an existing waiver with the same (rule, glob). `expires` optional ("" = 长期有效)；
+    `reason` 留空时记为「手动忽略」。Raises ValueError on bad inputs/date.
     """
     import datetime
 
     rule = (rule or "").strip()
     glob = (glob or "").strip()
-    reason = (reason or "").strip()
+    reason = (reason or "").strip() or "手动忽略"
     expires = (expires or "").strip()
-    if not rule or not glob or not reason or not expires:
-        raise ValueError("rule / glob / reason / expires 均不能为空")
-    datetime.date.fromisoformat(expires)
+    if not rule or not glob:
+        raise ValueError("rule / glob 不能为空")
+    if expires:
+        try:
+            datetime.date.fromisoformat(expires)
+        except ValueError:
+            raise ValueError("expires 必须是 YYYY-MM-DD") from None
     waiver = {
         "rule": rule,
         "glob": glob,
@@ -382,11 +426,27 @@ def add_waiver(home, project_id, rule, glob, reason, expires, owner=""):
         home,
         project_id,
         "waive",
-        f"豁免：{rule} @ {glob}（到期 {expires}）",
+        f"豁免：{rule} @ {glob}（{'到期 ' + expires if expires else '长期有效'}）",
         owner=(owner or "").strip() or None,
-        expires=expires,
+        expires=expires or None,
     )
     return waiver
+
+
+def remove_waiver(home, project_id, rule, glob):
+    """Remove a waiver from waivers.json (same rule+glob); returns True if removed."""
+    rule = (rule or "").strip()
+    glob = (glob or "**/*").strip() or "**/*"
+    waivers, _ = load_project_waivers_file(home, project_id)
+    keep = [
+        w for w in waivers
+        if not ((str(w.get("rule") or "").strip() == rule) and ((str(w.get("glob") or "**/*").strip() or "**/*") == glob))
+    ]
+    if len(keep) == len(waivers):
+        return False
+    save_project_waivers(home, project_id, keep)
+    journal_append(home, project_id, "waive", f"恢复检查（取消豁免）：{rule} @ {glob}")
+    return True
 
 
 def merged_waiver_rows(home, project_id, project_waivers=None):
