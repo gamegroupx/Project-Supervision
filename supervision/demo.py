@@ -1,10 +1,10 @@
-"""Demo workspace (第一次使用的一键体验).
+"""Demo workspace（首次使用示例）.
 
-`supervision demo` / 网页「一键体验示例」/ `supervision start --demo`:
+`supervision demo`、网页「生成示例项目」或 `supervision start --demo` 调用：
 在 ~/.supervision/demo 下生成两个示例项目（pixel-quest / tiny-farm），安装示例规则包与
-策略，导入示例方法论模板并绑定/接入程序，跑首次检查——让 localhost 看板一开始就有
-真实的多通道数据可看（默认通道 + 策略通道 + 方法论模板通道 + 豁免台账）。
-只在平台目录（~/.supervision）内读写；不碰任何已登记的外部项目。
+组合规则包，导入示例方法论模板并完成绑定与检查程序接入，随后执行首次检查，
+使看板立即具备可浏览的多通道数据（默认通道、组合规则包通道、方法论通道与豁免台账）。
+仅在平台目录（~/.supervision）内读写，不修改任何已登记的外部项目。
 """
 
 import datetime
@@ -30,8 +30,8 @@ DEMO_PROJECTS = ("demo-pixel-quest", "demo-tiny-farm")
 DEMO_STRATEGY = {
     "schema": "strategy/v0",
     "id": "demo-art-strict",
-    "name": "美术严格监理（示例策略）",
-    "description": "示例：把超尺寸/超体积从 warn 升为 block；发布/导出阶段要求 review 已签核",
+    "name": "美术严格监理（示例组合规则包）",
+    "description": "示例：将超尺寸与超体积提醒升级为拦截；发布与导出阶段要求人工确认项已签核",
     "rulepacks": ["art.pixel-basics"],
     "severity_overrides": {"art.png.max_size": "block", "art.file.max_kb": "block"},
     "gate": {"require_review": ["release", "export"]},
@@ -63,7 +63,7 @@ def run_demo(home):
     repo = Path(__file__).resolve().parent.parent
     examples = repo / "examples"
     if not (examples / "games" / "pixel-quest").is_dir():
-        raise ConfigError("未找到 examples/games（当前安装不含示例；请在仓库内运行或 pip install -e .）")
+        raise ConfigError("未找到 examples/games。当前安装未包含示例文件，请在仓库内运行，或执行 pip install -e .")
     demo_root = (home / "demo").resolve()
     steps = []
     warnings = []
@@ -78,7 +78,7 @@ def run_demo(home):
     existing_ids = {e.get("id") for e in load_registry(home).get("projects", [])}
     for pid in DEMO_PROJECTS:
         if pid in existing_ids:
-            raise ConfigError(f"项目 id 已被占用：{pid}（demo 需要该 id；请先 supervision remove {pid}）")
+            raise ConfigError(f"项目 id 已存在：{pid}。示例工作区需要该 id，请先执行 supervision remove {pid}。")
 
     for name in ("pixel-quest", "tiny-farm"):
         shutil.copytree(examples / "games" / name, demo_root / name)
@@ -185,7 +185,7 @@ def run_demo(home):
             }
         )
     else:
-        warnings.append("export-kit 模板不可用：跳过方法论绑定")
+        warnings.append("export-kit 模板不可用，已跳过方法论绑定")
 
     projects_out = []
     for pid in DEMO_PROJECTS:
