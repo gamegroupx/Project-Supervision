@@ -68,7 +68,7 @@ def test_newbie_pages_have_guided_entries():
                   "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
                   'id="live-feed"', 'id="ctl-last"', 'id="ctl-progs"', 'id="checks-sec"', "这个项目在查什么",
                   'id="p-sup-pill"', "监理中", "已暂停监理", "条拦截", "条规则通过",
-                  "chk-path", "在项目里跑命令", "在项目目录里运行检查程序",
+                  "chk-path", "运行命令", "运行脚本", "每个检查程序", "只是文字要求",
                   "项目级 · 仅本项目可用", "属于其它项目的项目级内容不在此列出"):
         assert token in PROJECT_HTML, token
     # 手动「检查一下 / 做一次验收」按钮已撤掉（全自动）
@@ -79,7 +79,7 @@ def test_newbie_pages_have_guided_entries():
         'id="rp-drop"', 'id="rp-files"', 'id="rp-export-all"', 'id="rp-modal"', 'id="rp-compose"', 'id="compose-modal"',
         'id="cm-name"', 'id="cm-rules"', 'id="cm-save"', 'id="cm-req"',
         'id="m-drop"', 'id="m-files"',
-        "规则包 = 一份检查清单", "方法论 = 别人整理的一整套做法",
+        "规则包 = 一组检查规则", "方法论 = 别人整理的一整套做法",
         'id="lib-map"', "层级关系", "规则 · 最小单元 · 可复用", "规则包 · 唯一绑定单位",
         "绑定到项目…", "组合规则包", "规则可以复用", "来自方法论",
         "谁来写都行", "AI 也能帮你写", "只给一个项目用不必写方法论——写规则包就够",

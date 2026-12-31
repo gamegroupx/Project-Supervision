@@ -26,7 +26,7 @@
 
 - **层级干净**：清单显式写 `"scope": "generic"`，不得出现 `project` 字段；
 - **规则包完整**：schema 校验通过、带 fixtures 且试跑通过（`verified`）；规则 id 全局唯一；每条检查规则都有标题 / 消息 / 修复建议，内置原子必须是已实现的 11 个之一，提示词规则必须有 `check.prompt`；
-- **方法论可导入**：可解析；带程序的门禁型方法论导入后会生成 `<id>.gates` 规则包（每个程序两条：接入检查 `*.installed` + 执行检查 `*.run`，均为 `block`）；
+- **方法论可导入**：可解析；带程序的门禁型方法论导入后会生成 `<id>.gates` 规则包（每个检查程序两条：已接入项目 `*.installed` + 能跑通 `*.run`，均为 `block`）；
 - **卫生干净**：仓库内没有本机绝对路径、私钥 / 云密钥、私有项目信息；
 - **本清单与仓库同步**：`scripts/gen_rules_catalog.py --check` 无差异。
 
@@ -200,12 +200,12 @@ python -m pytest -q tests/test_generic_catalog.py
 | --- | --- | --- | --- |
 | check_export | `scripts/check_export.template.py` | `scripts/check_export.py` | `python3 scripts/check_export.py` |
 
-导入时自动生成规则包 `export-kit.gates`（每个程序两条，`block`；带 fixtures → verified）：
+导入时自动生成规则包 `export-kit.gates`（每个检查程序两条，`block`；带 fixtures → verified）：
 
 | 生成的规则 | 级别 / 类型 | 作用 |
 | --- | --- | --- |
-| `export-kit.gates.program.check_export.installed` | `block` / `builtin exists` | 程序 check_export 已接入项目（需要 `scripts/check_export.py`） |
-| `export-kit.gates.program.check_export.run` | `block` / `command` | 运行 `python3 scripts/check_export.py` 并须退出码 0 |
+| `export-kit.gates.program.check_export.installed` | `block` / `builtin exists` | 检查程序 check_export 已接入项目（需要 `scripts/check_export.py`） |
+| `export-kit.gates.program.check_export.run` | `block` / `command` | 运行 `python3 scripts/check_export.py` 并须退出码 0（检查程序能跑通） |
 
 **文档**
 
@@ -271,12 +271,12 @@ python -m pytest -q tests/test_generic_catalog.py
 | --- | --- | --- | --- |
 | governance-gates | `scripts/governance-gates.template.mjs` | `scripts/governance-gates.mjs` | `node scripts/governance-gates.mjs` |
 
-导入时自动生成规则包 `game-engineering-methodology.gates`（每个程序两条，`block`；带 fixtures → verified）：
+导入时自动生成规则包 `game-engineering-methodology.gates`（每个检查程序两条，`block`；带 fixtures → verified）：
 
 | 生成的规则 | 级别 / 类型 | 作用 |
 | --- | --- | --- |
-| `game-engineering-methodology.gates.program.governance_gates.installed` | `block` / `builtin exists` | 程序 governance-gates 已接入项目（需要 `scripts/governance-gates.mjs`） |
-| `game-engineering-methodology.gates.program.governance_gates.run` | `block` / `command` | 运行 `node scripts/governance-gates.mjs` 并须退出码 0 |
+| `game-engineering-methodology.gates.program.governance_gates.installed` | `block` / `builtin exists` | 检查程序 governance-gates 已接入项目（需要 `scripts/governance-gates.mjs`） |
+| `game-engineering-methodology.gates.program.governance_gates.run` | `block` / `command` | 运行 `node scripts/governance-gates.mjs` 并须退出码 0（检查程序能跑通） |
 
 **文档**
 
@@ -342,12 +342,12 @@ python -m pytest -q tests/test_generic_catalog.py
 | --- | --- | --- | --- |
 | steel_frame_gates | `scripts/steel_frame_gates.template.py` | `scripts/steel_frame_gates.py` | `python3 scripts/steel_frame_gates.py` |
 
-导入时自动生成规则包 `steel-frame.gates`（每个程序两条，`block`；带 fixtures → verified）：
+导入时自动生成规则包 `steel-frame.gates`（每个检查程序两条，`block`；带 fixtures → verified）：
 
 | 生成的规则 | 级别 / 类型 | 作用 |
 | --- | --- | --- |
-| `steel-frame.gates.program.steel_frame_gates.installed` | `block` / `builtin exists` | 程序 steel_frame_gates 已接入项目（需要 `scripts/steel_frame_gates.py`） |
-| `steel-frame.gates.program.steel_frame_gates.run` | `block` / `command` | 运行 `python3 scripts/steel_frame_gates.py` 并须退出码 0 |
+| `steel-frame.gates.program.steel_frame_gates.installed` | `block` / `builtin exists` | 检查程序 steel_frame_gates 已接入项目（需要 `scripts/steel_frame_gates.py`） |
+| `steel-frame.gates.program.steel_frame_gates.run` | `block` / `command` | 运行 `python3 scripts/steel_frame_gates.py` 并须退出码 0（检查程序能跑通） |
 
 **文档**
 

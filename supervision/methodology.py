@@ -783,11 +783,11 @@ def build_generated_pack(draft, with_llm_review=False, fragment_rules=None):
         rules.append(
             {
                 "id": f"{base_id}.program.{slug}.installed",
-                "title": f"方法论程序 {p['name']} 已接入项目",
+                "title": f"检查程序 {p['name']} 已接入项目",
                 "severity": "block",
                 "kind": "builtin",
                 "check": {"type": "exists", "paths": [p["install_to"]]},
-                "message": f"方法论程序 {p['name']} 尚未接入项目（缺少 {p['install_to']}）",
+                "message": f"检查程序 {p['name']} 尚未接入项目（缺少 {p['install_to']}）",
                 "fix": (
                     f"运行 supervision methodology apply {draft['id']} --project <path> 接入程序与命令白名单，"
                     f"或手动把 {p['source']} 拷贝为 {p['install_to']}"
@@ -797,11 +797,11 @@ def build_generated_pack(draft, with_llm_review=False, fragment_rules=None):
         rules.append(
             {
                 "id": f"{base_id}.program.{slug}.run",
-                "title": f"方法论程序 {p['name']} 执行通过",
+                "title": f"检查程序 {p['name']} 能跑通（运行命令）",
                 "severity": "block",
                 "kind": "command",
                 "check": {"cmd": list(p["run"]), "cwd": ".", "timeout_sec": 120, "expect_exit": 0, "parse": "exit_code"},
-                "message": f"方法论程序 {p['name']} 未通过（{cmd_str}）",
+                "message": f"检查程序 {p['name']} 没跑通（{cmd_str}）",
                 "fix": f"运行 `{cmd_str}` 查看阻断项并按失败提示修复；模板脚本需先按其配置区块适配本项目",
             }
         )
@@ -871,7 +871,7 @@ def render_checklist(meta):
             + "、".join(f"`{p}`" for p in meta["rule_files"]),
         )
     if meta["programs"]:
-        lines.append("## 方法论程序（由平台管理）")
+        lines.append("## 检查程序（由平台管理）")
         lines.append("")
         lines.append("| 程序 | 源码 | 接入到项目 | 执行命令 | 白名单 |")
         lines.append("| --- | --- | --- | --- | --- |")

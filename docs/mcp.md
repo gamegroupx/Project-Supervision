@@ -129,7 +129,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
   1. `supervision_rulepack_list` / `supervision_methodology_list` 看现有 `id / version`；
   2. 改内容、**保持 id 不变、升 version（semver）**；
   3. 重新 `supervision_import_rulepack` / `supervision_rulepack_create` / `supervision_import_methodology`（同一 id 自动替换旧安装副本并重新校验；已绑定项目不用重绑，下次 `check` 用新版；**不要先 remove**——会连带解绑）；
-  4. 方法论程序脚本已 `apply` 进项目：apply 只补缺失（新增程序再 apply；改了已有脚本内容需显式更新项目里的脚本）；
+  4. 方法论的检查程序已 `apply` 进项目：apply 只补缺失（新增检查程序再 apply；改了已有脚本内容需显式更新项目里的脚本）；
   5. 只有做全新一套才换新 id（同 id 不保留旧版并存）。
 
 ## 5. 自测与直连调试

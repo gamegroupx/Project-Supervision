@@ -6,7 +6,7 @@
 
 [![状态页](docs/screenshots/home.png)](docs/OPERATIONS.md)
 
-[配置项目](docs/CONFIGURE.md) · [操作手册](docs/OPERATIONS.md) · [架构说明](docs/ARCHITECTURE.md) · [MCP 接入](docs/mcp.md) · [Rulepack 规范](docs/rulepack-spec.md) · [接入你的方法论](docs/authoring-methodology.md) · [方法论库](docs/methodology/) · [参与贡献](CONTRIBUTING.md) · [治理与发布](GOVERNANCE.md)
+[配置项目](docs/CONFIGURE.md) · [操作手册](docs/OPERATIONS.md) · [架构说明](docs/ARCHITECTURE.md) · [MCP 接入](docs/mcp.md) · [Rulepack 规范](docs/rulepack-spec.md) · [术语表](docs/GLOSSARY.md) · [接入你的方法论](docs/authoring-methodology.md) · [方法论库](docs/methodology/) · [参与贡献](CONTRIBUTING.md) · [治理与发布](GOVERNANCE.md)
 
 ---
 
@@ -41,7 +41,7 @@ Project Supervision 补的就是这一层：**写时自动查 → 按「怎么�
   - **通用级**（`scope: generic`，缺省）：任何项目都能绑；
   - **项目级**（`scope: project` + `project: <项目 id>`）：只属于那个项目——查的是它自己的文档 / 脚本 / 命令；别的项目不能绑定、不能引用，组合包引用它也会继承归属。
 - **组合规则包**：从已有规则里挑出来打成一包（引用复用），可把某条「提醒」升级为「拦截」、可要求发布前验收时本人确认——用于**同一项目内合并 + 调严**。
-- **方法论** = 一整套做法（门禁描述 + 检查程序 + 规则文件）的**导入来源**：`methodology import` 后产出规则并自动打成一个规则包（`<id>.gates`），可绑到任意项目；`methodology apply` 把自带检查程序复制进项目并加命令白名单。
+- **方法论** = 一整套做法（文档：门禁 / 红线 / 指南 + 可选**检查程序** + 可选规则文件）的**导入来源**：`methodology import` 后，每个**检查程序生成 2 条规则**（已接入项目 + 能跑通）、规则文件原样成为规则，统一打成一个规则包（`<id>.gates`）；**门禁 / 红线是文字要求，不会自动逐条检查**。`methodology apply` 把自带检查程序复制进项目并加命令白名单。概念与数量关系见 **[术语表](docs/GLOSSARY.md)**。
 
 ## 特性
 
@@ -196,7 +196,7 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 | --- | --- | --- |
 | `builtin` | 内置原子（11 个：`exists` `text_contains` `forbidden_regex` `naming` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `asset_refs`） | 能判就用它——确定性、零依赖、fixtures 会试跑 |
 | `command` | 跑项目里一条命令（要 `commands.allow` 白名单；支持 `exit_code` / `json` / `json_file` / `sarif`） | 项目已有检查脚本 / 外部 linter（eslint / semgrep / ruff 的 SARIF 直接读） |
-| `script` | 跑规则包自带脚本（需信任） | 规则自带检查程序，跟着规则包走 |
+| `script` | 跑规则包自带脚本（需信任） | 规则包自己带的脚本，跟着规则包走 |
 | `llm` | 模型审阅（只给 `warn` / `review`，永不 `block`，默认关） | 只能主观判的项；只作建议 |
 | `prompt` | 提示词规则（不是检查；`check.prompt` 写正文，按需出现在 brief） | 要跟 AI 交代「怎么做」的注意事项 / 指引 |
 

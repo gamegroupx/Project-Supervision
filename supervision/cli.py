@@ -1138,7 +1138,7 @@ def cmd_methodology_show(args):
         _out(f"  规则文件（{len(data['rule_files'])}）：" + "、".join(data["rule_files"]))
     _out(f"  审计清单：{store / 'CHECKLIST.md'}")
     if data.get("programs"):
-        _out("  方法论程序（由平台管理）：")
+        _out("  检查程序（由平台管理）：")
         for p in data["programs"]:
             _out(
                 f"    - {p['name']}：{p['source']} → {p['install_to']}；执行 {' '.join(p['run'])}"

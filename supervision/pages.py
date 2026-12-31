@@ -244,6 +244,7 @@ section > label { margin-bottom:10px; }
 .cm-src { display:block; font-family:var(--mono); font-size:12px; color:var(--faint); }
 .cm-sev { flex:none; font-size:13.5px; padding:4px 8px; }
 .lib-path { font-family:var(--mono); font-size:12.5px; color:var(--faint); margin-top:4px; word-break:break-all; }
+.chk-note { font-size:13px; color:var(--muted); line-height:1.6; margin:4px 0 8px; }
 .chk-path { font-family:var(--mono); font-size:12px; color:var(--faint); font-weight:400; word-break:break-all; margin-top:2px; }
 
 /* ---------- 看板：项目卡 ---------- */
@@ -540,8 +541,8 @@ function describeWhen(when) {
 function describeCheck(r) {
   const kind = r.kind || "builtin";
   const c = r.check || {};
-  if (kind === "command") return `在项目目录里运行检查程序：${(c.cmd || []).join(" ")}（cwd = 项目根；退出码 0 算通过）`;
-  if (kind === "script") return `运行规则包自带的检查脚本：${c.entry || "（未指定）"}`;
+  if (kind === "command") return `运行命令：${(c.cmd || []).join(" ")}（在项目根执行，退出码 0 算通过）`;
+  if (kind === "script") return `运行规则包自带的脚本：${c.entry || "（未指定）"}（需信任）`;
   if (kind === "llm") return `交给 AI 按要点给建议（只算「仅参考」，永远不会拦截）：${String(c.rubric || "").split("\\n")[0].slice(0, 60)}`;
   if (kind === "prompt") return `提示词规则（不是检查）：写给 AI 的指引，需要时随简报交给 Agent —— ${String(c.prompt || r.message || "").slice(0, 60)}`;
   switch (c.type || "") {
@@ -968,7 +969,7 @@ REGISTER_HTML = (
 
   <section>
     <h2>2 · 选要一起用的检查（可以跳过，登记后也能绑）</h2>
-    <div class="tab-explain"><b>规则包 = 一份检查清单；方法论 = 别人的整套做法（自带的检查程序会自动接入）</b>选好的内容登记后在项目页里绑。<strong>不知道选什么就先留空。</strong></div>
+    <div class="tab-explain"><b>规则包 = 一组检查规则（唯一绑到项目上的东西）；方法论 = 别人的整套做法（导入后产出规则包 + 检查程序）</b>选好的内容登记后在项目页里绑。<strong>不知道选什么就先留空。</strong></div>
     <div id="pick-list" class="pick-list"><span class="meta">加载中…</span></div>
   </section>
 
@@ -1035,7 +1036,7 @@ async function loadPicks() {
   for (const m of meths) {
     const bindable = (m.rulepacks || []).length > 0;
     cards.push(`<label class="pick-card"><input type="checkbox" data-kind="methodology" value="${esc(m.id)}" ${bindable ? "" : "disabled"}>
-      <span><span class="pk-name">${esc(m.name || m.id)}</span> <span class="pk-meta">方法论 · ${m.gate_count} 条门禁 · ${m.program_count} 个检查程序${bindable ? "" : " · 只有清单，不能绑定"}</span>
+      <span><span class="pk-name">${esc(m.name || m.id)}</span> <span class="pk-meta">方法论 · 自动检查 ${m.program_count} 个检查程序 · 文字要求 ${m.gate_count} 条门禁 / ${m.redline_count || 0} 条红线${bindable ? "" : " · 只有清单，不能绑定"}</span>
       <div class="pk-desc">${esc(m.description || "（没有说明）")}</div></span></label>`);
   }
   if (hidden) cards.push(`<div class="meta" style="margin:2px 0 0">另有 ${hidden} 个<b>项目级</b>内容（只属于某个项目）不在此列出——如果登记的就是那个项目，登记后到项目页「绑定检查内容」里绑定。</div>`);
@@ -1398,16 +1399,18 @@ function packRulesHtml(pid, overrides, showName) {
     const kind = r.kind || "builtin";
     const c = r.check || {};
     let kindTxt = "";
-    if (kind === "command") kindTxt = "命令：" + ((c.cmd || []).join(" "));
-    else if (kind === "script") kindTxt = "脚本：" + (c.entry || "");
+    if (kind === "command") kindTxt = "运行命令：" + ((c.cmd || []).join(" "));
+    else if (kind === "script") kindTxt = "运行脚本：" + (c.entry || "");
     else if (kind === "llm") kindTxt = "AI 审阅";
-    else if (kind === "prompt") kindTxt = "提示词（给 AI 的指引）";
+    else if (kind === "prompt") kindTxt = "提示词（不是检查）";
     return `<li class="chk-rule"><span class="pill ${cls}">${esc(label)}</span><span class="chk-rule-title">${esc(r.title || r.message || r.id)}${upgraded ? ` <span class="chk-up">已从「${esc(sevLabel(baseSev, false, null))}」升级为「拦截」</span>` : ""}</span>${kindTxt ? `<span class="chk-rule-kind">${esc(kindTxt)}</span>` : ""}</li>`;
   }).join("");
   const cmdN = rules.filter(r => r && r.kind === "command").length;
+  const instN = rules.filter(r => r && r.kind === "builtin" && typeof r.id === "string" && r.id.endsWith(".installed")).length;
   const isMethPack = String(pk.author || "").startsWith("methodology:");
-  const cmdHeadTxt = cmdN ? (isMethPack ? ` · 自带检查程序 ${cmdN} 个` : ` · 在项目里跑命令 ${cmdN} 条`) : "";
-  const head = showName === false ? "" : `<div class="chk-pack-name">规则包《${esc(pk.name)}》（${esc(pid)}）· ${rules.length} 条规则${cmdHeadTxt}</div>${pk.dir ? `<div class="chk-path">位置：${esc(pk.dir)}</div>` : ""}`;
+  const progN = isMethPack ? Math.min(instN, cmdN) : 0;
+  const subTxt = progN ? ` · 由 ${progN} 个检查程序生成（每个检查程序 = 2 条规则：已接入项目 + 能跑通）` : (cmdN ? ` · 含运行命令 ${cmdN} 条` : "");
+  const head = showName === false ? "" : `<div class="chk-pack-name">规则包《${esc(pk.name)}》（${esc(pid)}）· ${rules.length} 条规则${subTxt}</div>${pk.dir ? `<div class="chk-path">位置：${esc(pk.dir)}</div>` : ""}`;
   return head + `<ul class="chk-rules">${lis || '<li class="chk-rule"><span class="meta">没有可读的规则清单</span></li>'}</ul>`;
 }
 
@@ -1439,12 +1442,21 @@ async function loadChecks() {
       </div>`);
     }
     for (const mid of (CUR.methodologies || [])) {
-      const m = METHS.find(x => x.id === mid) || { id: mid, name: mid, rulepacks: [], program_count: 0 };
+      const m = METHS.find(x => x.id === mid) || { id: mid, name: mid, rulepacks: [], program_count: 0, gate_count: 0, redline_count: 0 };
+      const mPacks = m.rulepacks || [];
+      const mRules = mPacks.reduce((n, pid) => n + (((CUR_PACKS[pid] || {}).rules || []).length), 0);
+      const mProg = m.program_count || 0;
+      const gateN = m.gate_count || 0, redN = m.redline_count || 0;
+      const autoTxt = mPacks.length
+        ? `已加载：规则包 ${mPacks.length} 个（${mPacks.join("、")}）· 实际检查 ${mRules} 条规则${mProg ? `（来自 ${mProg} 个检查程序，每个程序 = 2 条规则：已接入项目 + 能跑通）` : ""}`
+        : "这个方法论没有生成可检查的规则包（不能自动检查）";
+      const textTxt = (gateN || redN) ? `；不自动检查：${gateN} 条门禁${redN ? ` / ${redN} 条红线` : ""}只是文字要求（给人和 AI 对照用）` : "";
       groups.push(`<div class="chk-group">
         <div class="chk-head"><span class="chk-kind method">方法论</span><b class="chk-name">${esc(m.name || m.id)}</b>
-          <span class="chk-meta">整套做法：自带 ${m.program_count || 0} 个检查程序；绑定 = 用它生成的规则包 + 接入程序</span>
+          <span class="chk-meta">绑定 = 用它的规则包 + 把检查程序复制进项目</span>
           <button class="mini chip-x chk-detach" data-kind="methodologies" data-id="${esc(mid)}">解绑</button></div>
-        ${(m.rulepacks || []).map(pid => packRulesHtml(pid, {})).join("") || '<div class="meta">这个方法论没有生成可检查的规则包</div>'}
+        <div class="chk-note">${esc(autoTxt)}${esc(textTxt)}</div>
+        ${mPacks.map(pid => packRulesHtml(pid, {})).join("")}
       </div>`);
     }
     CHECKS_READY = true;
@@ -1815,11 +1827,11 @@ async function openBind() {
   const packs = allPacks.filter(p => p.scope !== "project" || p.project === PID).map(p => {
     const auth = String(p.author || "");
     const tag = p.scope === "project" ? "项目级 · 仅本项目可用" : (p.composed ? "组合包" : (auth.startsWith("methodology:") ? "来自方法论《" + auth.slice("methodology:".length) + "》" : "规则包"));
-    const cmdTxt = (p.command_count || 0) > 0 ? (auth.startsWith("methodology:") ? " · 自带检查程序 " + p.command_count + " 个" : " · 在项目里跑命令 " + p.command_count + " 条") : "";
+    const cmdTxt = (p.command_count || 0) > 0 ? " · 含运行命令 " + p.command_count + " 条" : "";
     return { id: p.id, _name: p.name || p.id, _meta: tag + " · " + p.rule_count + " 条规则" + cmdTxt, _desc: p.description };
   });
-  const meths = allMeths.filter(m => m.scope !== "project" || m.project === PID).map(m => ({ id: m.id, _name: m.name || m.id, _meta: (m.scope === "project" ? "项目级 · 仅本项目可用 · " : "") + `方法论 · ${m.gate_count} 门禁 · ${m.program_count} 程序` + ((m.rulepacks || []).length ? " · 绑定 = 它的规则包 + 接入程序" : " · 只有清单，不能绑定"), _desc: m.description, _disabled: !(m.rulepacks || []).length }));
-  const body = group("规则包（挑要用的，可多选——全部生效）", "rulepack", packs, curRp) + group("方法论（整套做法：绑定 = 把它产出的规则包绑过来 + 接入检查程序）", "methodology", meths, curM);
+  const meths = allMeths.filter(m => m.scope !== "project" || m.project === PID).map(m => ({ id: m.id, _name: m.name || m.id, _meta: (m.scope === "project" ? "项目级 · 仅本项目可用 · " : "") + `方法论 · 自动检查 ${m.program_count} 个检查程序 · 文字要求 ${m.gate_count} 门禁 / ${m.redline_count || 0} 红线` + ((m.rulepacks || []).length ? " · 绑定 = 用它的规则包 + 接入检查程序" : " · 只有清单，不能绑定"), _desc: m.description, _disabled: !(m.rulepacks || []).length }));
+  const body = group("规则包（挑要用的，可多选——全部生效）", "rulepack", packs, curRp) + group("方法论（整套做法：绑定 = 用它的规则包 + 接入检查程序）", "methodology", meths, curM);
   const hiddenNote = hidden ? `<div class="meta" style="margin:0 0 6px">另有 ${hidden} 个属于其它项目的项目级内容不在此列出（别的项目不能勾选、也不能引用）。</div>` : "";
   document.getElementById("bind-pick").innerHTML = hiddenNote + (body || `<div class="hint info" style="margin:0">监理库里还没有检查内容——到「监理库」导入规则包 / 方法论，或先回「我的项目」点「一键体验示例」。</div>`);
   document.querySelectorAll("#bind-pick input").forEach(cb => cb.onchange = () => cb.closest(".pick-card").classList.toggle("on", cb.checked));
@@ -1945,17 +1957,17 @@ LIBRARY_HTML = (
   <div class="lib-hier">
     <div class="hier-box">
       <div class="h-t">方法论 · 来源</div>
-      <div class="h-d"><b>方法论 = 别人整理的一整套做法</b>：门禁描述 + 检查脚本。它是导入来源，不是执行层。</div>
+      <div class="h-d"><b>方法论 = 别人整理的一整套做法</b>：文档（门禁 / 红线）、可选检查程序、可选规则文件。它是导入来源，不是执行层。</div>
     </div>
     <div class="hier-arrow">导入<br>→ 产出</div>
     <div class="hier-box">
       <div class="h-t">规则 · 最小单元 · 可复用</div>
-      <div class="h-d"><b>规则</b>是一条条检查项，真正执行检查的就是它。同一 id 可被多个规则包引用复用；带「命令」的规则会在被绑项目里跑脚本——这类通常是项目专属的（如 my-app 的 tools/*.py）。</div>
+      <div class="h-d"><b>规则</b>是一条条检查项，真正执行检查的就是它（查法：内置检查 / 运行命令 / 运行脚本 / AI 审阅 / 提示词）。同一 id 可被多个规则包引用复用；「运行命令」类规则会在被绑项目里执行一条命令——通常是项目专属的（如 my-app 的 tools/check.py）。</div>
     </div>
     <div class="hier-arrow">挑规则<br>→ 打包</div>
     <div class="hier-box core">
       <div class="h-t">规则包 · 唯一绑定单位</div>
-      <div class="h-d"><b>规则包 = 一份检查清单</b>：把若干规则打成一包（可来自不同来源），可调严（升级为拦截 / 要求本人确认）。</div>
+      <div class="h-d"><b>规则包 = 一组规则的打包</b>（唯一绑到项目上的东西）：可来自不同来源，可调严（升级为拦截 / 要求本人确认）。</div>
     </div>
     <div class="hier-arrow">绑定<br>→</div>
     <div class="hier-box">
@@ -1971,7 +1983,7 @@ LIBRARY_HTML = (
   </div>
 
   <div class="tab-panel" id="tab-rulepacks">
-    <div class="tab-explain"><b>规则包 = 一份检查清单（也是唯一绑到项目上的东西）</b>一组检查规则：文件命名、尺寸大小、禁用词、图片体积……检查时逐条对照，不达标就报给你。
+    <div class="tab-explain"><b>规则包 = 一组检查规则（也是唯一绑到项目上的东西）</b>每条规则写明一种查法：文件命名、尺寸大小、禁用词、图片体积……检查时逐条对照，不达标就报给你。
       <div class="ex">例：《像素美术基础规范》= 素材名必须小写、单张图不超过 512×512、单张不超过 32KB、代码引用的素材必须存在。</div>
       <div class="meta" style="margin-top:6px"><b>谁来写都行：</b>你、同事、或让 AI 助手把规范写成规则包（manifest + 好坏样例）再导入。想把几个包的规则合起来、或把某条「提醒」升级为「拦截」→ 用右上角<b>「＋ 组合规则包」</b>挑规则打成一包（规则复用，不复制、不用建别的概念）。</div></div>
     <section>
@@ -1991,7 +2003,7 @@ LIBRARY_HTML = (
         <button class="primary" id="rp-compose" style="margin-left:auto">＋ 组合规则包</button>
         <button id="rp-export-all">全部导出（zip）</button>
       </div>
-      <div class="meta" style="margin-top:-6px">「自检通过」= 自带好坏样例并试跑通过；「未自检」= 没带样例，里面的「拦截」会按「提醒」处理。全部导出可备份或分享，在别的电脑拖进来就能导入。</div>
+      <div class="meta" style="margin-top:-6px">「已验证」= 自带好坏样例并试跑通过；「未验证」= 没带样例，里面的「拦截」会按「提醒」处理。全部导出可备份或分享，在别的电脑拖进来就能导入。</div>
       <div class="scope-tabs" id="rp-scope-tabs" role="tablist" aria-label="规则包层级">
         <button class="scope-tab on" data-scope="generic">通用级<span class="cnt" id="rp-cnt-generic"></span></button>
         <button class="scope-tab" data-scope="project">项目级<span class="cnt" id="rp-cnt-project"></span></button>
@@ -2002,8 +2014,8 @@ LIBRARY_HTML = (
   </div>
 
   <div class="tab-panel" id="tab-methodologies" hidden>
-    <div class="tab-explain"><b>方法论 = 别人整理的一整套做法（来源：导入后产出规则，并自动打成一个规则包）</b>作者写的是「门禁」（必须满足的条件）和「红线」+ 可能带检查程序。导入时平台做三件事：① 带检查程序、能自动判的门禁 → 变成<b>规则</b>（并自动打进它生成的规则包，在「规则包」里能看到、带「来自方法论」标）；② 没有程序判的门禁 → 只进《检查清单》，不假装能自动判；③ 检查程序原样保存，绑定项目时复制进去并允许运行。<b>绑定方法论 = 把它产出的规则包绑到项目 + 接入检查程序</b>。
-      <div class="ex">例：《导出卫生检查套件》= 2 条门禁 + 1 个检查程序（scripts/check_export.py）：导入后生成 1 个规则包，2 条门禁各成为里面的一条规则（运行时跑那个检查程序）；只有文字、没有可检查规则的方法论只保存清单，不能绑定。</div>
+    <div class="tab-explain"><b>方法论 = 别人整理的一整套做法（导入来源）</b>里面有三类东西：<b>① 文档</b>（门禁 / 红线 / 指南——只是文字要求，<b>不会自动逐条检查</b>）；<b>② 检查程序</b>（可选，scripts/ 下的脚本）；<b>③ 规则文件</b>（可选，rules/*.json / rulepack.json）。导入时：每个<b>检查程序</b>生成 <b>2 条规则</b>（「检查程序已接入项目」+「检查程序能跑通（运行命令）」），规则文件原样成为规则，统一打进它生成的规则包 <code>&lt;id&gt;.gates</code>；门禁/红线只进《检查清单》，不假装能自动判。<b>绑定方法论 = 绑定它生成的规则包 + 把检查程序复制进项目并允许运行</b>。
+      <div class="ex">例：《导出卫生检查套件》= 2 条门禁文字 + 1 个检查程序（scripts/check_export.py）→ 导入后生成 1 个规则包、2 条规则（程序已接入 + 程序能跑通）；2 条门禁文字不会自动检查。只有文字、没有检查程序和规则文件的方法论只保存清单，不能绑定。</div>
       <div class="meta" style="margin-top:6px"><b>谁来写：</b>团队 / 领域专家 / 你自己总结的整套做法；AI 也能帮你写——把门禁表 + 规则文件 + 检查程序整理成 methodology.json（或 SKILL.md）再导入。<b>只给一个项目用不必写方法论——写规则包就够。</b></div></div>
     <section>
       <h2>导入方法论</h2>
@@ -2169,7 +2181,7 @@ async function uploadPacks(files) {
   for (const f of zips) {
     try {
       const data = await api("POST", "/api/v1/rulepacks/import", { zip_base64: await fileToB64(f), trust_script: trust });
-      if (data.ok) lines.push("已导入《" + (data.pack.name || data.pack.id) + "》： " + data.pack.rule_count + " 条规则" + (data.pack.verified ? "，自检通过" : "，未自检（拦截会按提醒处理）"));
+      if (data.ok) lines.push("已导入《" + (data.pack.name || data.pack.id) + "》： " + data.pack.rule_count + " 条规则" + (data.pack.verified ? "，已验证（样例试跑通过）" : "，未验证（拦截会按提醒处理）"));
       else { bad++; lines.push("《" + f.name + "》不是有效的规则包 zip：" + (data.error || (data.errors || []).join("；") || "格式不对")); }
     } catch (e) { bad++; lines.push("《" + f.name + "》导入失败：" + e); }
   }
@@ -2213,19 +2225,19 @@ async function showPackDetail(id) {
   const scopeProj = p.project || m.project || "";
   const isScoped = (p.scope || m.scope) === "project";
   const scopeTxt = isScoped ? `项目级 · 只属于 ${scopeProj}` : "通用级";
-  document.getElementById("rp-modal-meta").textContent = `${scopeTxt} · v${p.version} · ${authTxt}${p.verified ? "自检通过" : "未自检"} · ${rules.length} 条规则 · 在 ${inUse} 个项目里生效`;
+  document.getElementById("rp-modal-meta").textContent = `${scopeTxt} · v${p.version} · ${authTxt}${p.verified ? "已验证（样例试跑通过）" : "未验证"} · ${rules.length} 条规则 · 在 ${inUse} 个项目里生效`;
   const scopeNote = isScoped
     ? `<div class="hint warn" style="margin:8px 0">这是<b>项目级</b>规则包：只属于项目 <b>${esc(scopeProj)}</b>——其它项目不能绑定它、也不能引用它的规则（用它的规则做组合规则包，组合包同样只归该项目）。</div>` : "";
   const srcNote = author.startsWith("methodology:")
-    ? `<div class="hint info" style="margin:8px 0">这个规则包是导入方法论时自动生成的：方法论里能自动判的门禁变成了下面的规则；纯文字的门禁 / 红线不在这里（只进方法论的 CHECKLIST 清单）。</div>` : "";
+    ? `<div class="hint info" style="margin:8px 0">这个规则包是导入方法论时自动生成的：每个<b>检查程序</b>生成 2 条规则（已接入项目 + 能跑通），规则文件原样成为规则；方法论里的门禁 / 红线是文字要求，只进 CHECKLIST，不在这里。</div>` : "";
   const compNote = author === "compose"
     ? `<div class="hint info" style="margin:8px 0">组合规则包：下面每条规则都来自别的规则包（引用复用，不是抄过来的副本）——标了「来自」的是它所在的原规则包；原规则包更新，这条规则跟着变。</div>` : "";
   const cmdCount = rules.filter(r => r && r.kind === "command").length;
   const pathLine = `<div class="lib-path" style="margin:2px 0 8px">安装位置（全路径）：${esc(p.install_path || "")}</div>`;
   const cmdNote = cmdCount > 0
     ? (author.startsWith("methodology:")
-      ? `<div class="hint info" style="margin:8px 0">这个规则包含 ${cmdCount} 条「命令」规则：跑的是<b>方法论自带的检查程序</b>（绑定方法论时由平台把程序复制进项目 <code>scripts/</code> 并加入命令白名单；cwd = 项目根，退出码 0 算通过）。程序随方法论一起带过去，所以任何项目都能绑——<b>通用级</b>。</div>`
-      : `<div class="hint warn" style="margin:8px 0">这个规则包有 ${cmdCount} 条「命令」规则：会在<b>被绑的项目目录</b>里运行（cwd = 项目根，如 <code>python tools/check_docs.py</code>）——它依赖项目里真有这些脚本，所以通常是<b>项目专属</b>的；绑到别的项目多半跑不通。</div>`) : "";
+      ? `<div class="hint info" style="margin:8px 0">这个规则包含 ${cmdCount} 条「运行命令」规则：跑的是<b>方法论自带的检查程序</b>（每个检查程序生成 2 条规则：已接入项目 + 能跑通；绑定方法论时由平台把程序复制进项目 <code>scripts/</code> 并加入命令白名单；退出码 0 算通过）。</div>`
+      : `<div class="hint warn" style="margin:8px 0">这个规则包有 ${cmdCount} 条「运行命令」规则：会在<b>被绑的项目目录</b>里执行命令（如 <code>python3 tools/check_docs.py</code>）——它依赖项目里真有这条命令/脚本，所以通常是<b>项目专属</b>的；绑到别的项目多半跑不通。</div>`) : "";
   document.getElementById("rp-modal-body").innerHTML = `
     <p>${esc(m.description || "这个规则包没有写说明。")}</p>
     ${pathLine}
@@ -2252,14 +2264,14 @@ function renderRulepacks() {
     if (auth.startsWith("methodology:")) badges.push(`<span class="pill blue">来自方法论《${esc(auth.slice("methodology:".length))}》</span>`);
     if (!p.composed && auth && !auth.startsWith("methodology:")) badges.push(`<span class="pk-meta">作者 ${esc(auth)}</span>`);
     if ((p.command_count || 0) > 0) {
-      if (auth.startsWith("methodology:")) badges.push('<span class="pill gray" title="绑定方法论时，检查程序会被复制进项目 scripts/ 并加入命令白名单">自带检查程序 ' + p.command_count + ' 个</span>');
-      else badges.push('<span class="pill yellow">在项目里跑命令 ' + p.command_count + ' 条</span>');
+      if (auth.startsWith("methodology:")) badges.push('<span class="pill gray" title="来自方法论的检查程序：导入时每个检查程序生成 2 条规则（已接入项目 + 能跑通）">来自检查程序 ' + p.command_count + ' 个</span>');
+      else badges.push('<span class="pill yellow">含运行命令 ' + p.command_count + ' 条</span>');
     }
     return `<div class="lib-row">
       <div class="lib-main">
         <div class="lib-name">${esc(p.name || p.id)} <span class="pk-meta">${esc(p.id)} · v${esc(p.version)}</span></div>
         <div class="lib-desc">${esc(p.description || "（这个规则包没有写说明）")}</div>
-        <div class="lib-meta"><span>${p.rule_count} 条规则</span><span class="pill ${p.verified ? "green" : "yellow"}">${p.verified ? "自检通过" : "未自检"}</span>${badges.join(" ")}<span>${countTxt}</span></div>
+        <div class="lib-meta"><span>${p.rule_count} 条规则</span><span class="pill ${p.verified ? "green" : "yellow"}">${p.verified ? "已验证" : "未验证"}</span>${badges.join(" ")}<span>${countTxt}</span></div>
         <div class="lib-path">位置：${esc(p.install_path || "")}</div>
         ${(direct.length || via.length) ? `<div class="lib-bound">${direct.length ? boundChips("rulepacks", p.id, "r-detach") : ""}${viaChips}</div>` : ""}
       </div>
@@ -2320,7 +2332,7 @@ function renderMethodologies() {
         <div class="lib-desc">${esc(m.description || "（没有说明）")}</div>
         <div class="lib-meta">${scBadge}${guidanceOnly
           ? `<span class="pill blue">指导型 · 不是门禁</span><span>给 AI 或你的「怎么做」指南（让 AI 按主题取用）</span>`
-          : `<span>${m.gate_count} 条门禁</span><span>${m.program_count} 个检查程序</span><span>${m.redline_count} 条红线</span>${bindable ? `<span>生成规则包 ${esc((m.rulepacks || []).join("、"))}</span>` : `<span class="pill yellow">只有清单，不能绑定</span>`}`}</div>
+          : `<span>自动检查：${m.program_count} 个检查程序</span><span>文字要求：${m.gate_count} 条门禁 / ${m.redline_count || 0} 条红线</span>${bindable ? `<span>生成规则包 ${esc((m.rulepacks || []).join("、"))}</span>` : `<span class="pill yellow">只有清单，不能绑定</span>`}`}</div>
         <div class="lib-bound">${boundChips("methodologies", m.id, "m-detach")}</div>
         ${(m.rulepack_used_by || []).length ? `<div class="meta" style="margin:4px 0 0">它生成的规则包正在用：${(m.rulepack_used_by || []).map(u => u.via === "strategy" ? `${esc(u.project)}（经策略《${esc(u.via_name || u.via_id)}》）` : (u.via === "methodology" ? `${esc(u.project)}（绑定了这个方法论）` : esc(u.project))).join("、")}</div>` : ""}
       </div>
@@ -2377,21 +2389,21 @@ async function showMethodology(id) {
   const guidanceNote = dIsGuidance
     ? `<div class="hint info" style="margin:8px 0"><b>指导型方法论</b>（不是检查门禁）：它是「怎么做」的指南——让 AI 用 <code>supervision_guidance</code> 按主题取用（如 query: "RPG"），或 <code>supervision guide --id ${esc(id)}</code> 看全文；不会拦截、不产生问题。共 ${(d.docs || []).length} 篇文档。</div>`
     : "";
-  document.getElementById("m-modal-meta").textContent = `${mScoped ? "项目级 · 只属于 " + mProj : "通用级"} · 方法论 · v${meta.version || d.version || ""} · ${(d.gates || []).length} 条门禁 · ${(d.programs || []).length} 个检查程序 · ${(d.redlines || []).length} 条红线`;
+  document.getElementById("m-modal-meta").textContent = `${mScoped ? "项目级 · 只属于 " + mProj : "通用级"} · 方法论 · v${meta.version || d.version || ""} · 自动检查：${(d.programs || []).length} 个检查程序 · 文字要求：${(d.gates || []).length} 条门禁 / ${(d.redlines || []).length} 条红线`;
   const gates = (d.gates || []).map(g => `<div class="rule-card sev-gray"><div class="rc-head"><span class="pill ${String(g.type || "").toLowerCase() === "block" ? "red" : "yellow"}">${esc(g.type || "门禁")}</span> ${esc(g.name || g.id)} <span class="pk-meta">${esc(g.id)}</span></div>
-      ${g.checker ? `<div class="rc-line"><b>怎么查：</b>${esc(g.checker)}</div>` : ""}${g.fix ? `<div class="rc-fix">怎么改：${esc(g.fix)}</div>` : ""}</div>`).join("") || `<div class="meta">这份方法论没有列出可自动检查的门禁。</div>`;
+      ${g.checker ? `<div class="rc-line"><b>怎么查：</b>${esc(g.checker)}</div>` : ""}${g.fix ? `<div class="rc-fix">怎么改：${esc(g.fix)}</div>` : ""}</div>`).join("") || `<div class="meta">这份方法论没有列出文字门禁。</div>`;
   const progs = (d.programs || []).map(p => `<div class="rule-card sev-gray"><div class="rc-head">检查程序 ${esc(p.name)}</div>
-      <div class="rc-line">装到 <code>${esc(p.install_to)}</code> · 运行 <code>${esc((p.run || []).join(" "))}</code></div>
-      <div class="rc-line">绑定到项目时会自动复制（同名文件不覆盖）并允许运行。</div></div>`).join("") || `<div class="meta">不带检查程序。</div>`;
+      <div class="rc-line">导入时生成 2 条规则：「检查程序已接入项目」+「检查程序能跑通（运行命令 <code>${esc((p.run || []).join(" "))}</code>）」</div>
+      <div class="rc-line">绑定到项目时会把程序复制到 <code>${esc(p.install_to)}</code>（同名文件不覆盖）并允许运行。</div></div>`).join("") || `<div class="meta">不带检查程序（只有文字门禁 / 红线，不能自动检查）。</div>`;
   const reds = (d.redlines || []).map(r => `<li><b>${esc(r.id)}</b> ${esc(r.text || "")}${r.why ? " —— " + esc(r.why) : ""}</li>`).join("");
   document.getElementById("m-modal-body").innerHTML = `
     <p>${esc(d.description || "（没有说明）")}</p>
     ${mScopeNote}
     ${guidanceNote}
-    <h3>它会检查什么（门禁 → 规则）</h3>
-    <div class="hint info" style="margin:6px 0">门禁 = 方法论作者写的「必须满足的条件」。导入时：能自动判的门禁（带检查程序 / 查文件是否存在）已经变成它生成规则包里的检查规则；没有程序判的门禁只进《检查清单》，不假装能自动判。绑定这个方法论 = 绑上它生成的规则包 + 把下面的检查程序复制进项目并允许运行。</div>
+    <h3>门禁（文字要求，不自动逐条检查）</h3>
+    <div class="hint info" style="margin:6px 0">门禁 / 红线是方法论作者写的标准清单，给人和 AI 对照用——<b>不会逐条自动检查</b>。真正自动检查的只有两样：下面的<b>检查程序</b>（每个生成 2 条规则：已接入项目 + 能跑通）和规则文件；它们统一打进生成规则包 <code>&lt;id&gt;.gates</code>，绑定方法论时自动生效。</div>
     ${gates}
-    <h3>自带的检查程序</h3>${progs}
+    <h3>检查程序（自动检查）</h3>${progs}
     ${reds ? `<h3>红线（严重违纪）</h3><ul style="margin:4px 0;padding-left:20px;font-size:15px">${reds}</ul>` : ""}
     <details class="tech"><summary>技术细节（原始信息）</summary><pre>${esc(JSON.stringify(d, null, 2))}</pre></details>`;
   document.getElementById("m-modal").hidden = false;
@@ -2479,7 +2491,7 @@ async function openCompose() {
       const sev = r.severity || "warn";
       const opts = ["", "block", "warn", "review"].map(v => `<option value="${v}">${v === "" ? "默认级别（" + esc(sevLabel(sev, false, null)) + "）" : "改为「" + esc(sevLabel(v, false, null)) + "」"}</option>`).join("");
       const kind = r.kind || "builtin";
-      const kindTxt = kind === "command" ? " · 命令" : (kind === "script" ? " · 脚本" : (kind === "llm" ? " · AI 审阅" : ""));
+      const kindTxt = kind === "command" ? " · 运行命令" : (kind === "script" ? " · 运行脚本" : (kind === "llm" ? " · AI 审阅" : ""));
       return `<label class="cm-row"><input type="checkbox" class="cm-pick" value="${esc(r.id)}"><span class="cm-title">${esc(r.title || r.message || r.id)}<span class="cm-src">${esc(r.id)}${esc(kindTxt)}</span></span><select class="cm-sev" title="这条规则在这个规则包里的级别">${opts}</select></label>`;
     }).join("") + `</div>`;
   }).join("") || `<span class="meta">还没有可用的规则。先到「规则包」导入规则包，或「方法论」导入方法论。</span>`;
@@ -2629,7 +2641,7 @@ SETTINGS_HTML = (
 
   <section id="sec-env">
     <h2>运行环境（检查程序要用到的工具）</h2>
-    <div class="meta" style="margin-top:0">内置规则（命名/大小/禁用词/图片尺寸…）不需要任何额外工具；只有规则包里的 <code>command</code> / <code>script</code> 检查程序和方法论带的程序才需要对应运行环境（node / ruby / python3 / go…）。启动看板时若有缺的会提示，这里可以一键安装。</div>
+    <div class="meta" style="margin-top:0">内置检查（命名/大小/禁用词/图片尺寸…）不需要任何额外工具；只有「运行命令 / 运行脚本」类规则（包括方法论的检查程序）才需要对应运行环境（node / ruby / python3 / go…）。启动看板时若有缺的会提示，这里可以一键安装。</div>
     <div id="env-line" class="meta" style="margin-top:6px">检查中…</div>
     <div id="env-list" style="margin-top:6px"></div>
     <div class="row" style="margin-top:6px">
@@ -2793,14 +2805,14 @@ function renderEnv(d) {
   const reqs = d.requirements || [];
   const missing = d.missing || [];
   if (!reqs.length) {
-    line.innerHTML = '<span class="pill green">齐全</span> 目前没有需要额外运行环境的检查程序（内置规则不需要）';
+    line.innerHTML = '<span class="pill green">齐全</span> 目前没有需要额外运行环境的规则（内置检查不需要）';
     list.innerHTML = "";
     document.getElementById("env-install-all").hidden = true;
     return;
   }
   line.innerHTML = missing.length
-    ? `<span class="pill yellow">缺 ${missing.length} 样</span> 用到它们的检查程序会跑不起来——点下面「一键安装」（或复制命令手动装），装好点「重新检查」`
-    : '<span class="pill green">齐全</span> 所有检查程序的运行环境都装好了';
+    ? `<span class="pill yellow">缺 ${missing.length} 样</span> 用到它们的规则会跑不起来——点下面「一键安装」（或复制命令手动装），装好点「重新检查」`
+    : '<span class="pill green">齐全</span> 所有规则需要运行环境都装好了';
   list.innerHTML = reqs.map(r => {
     const who = (r.needed_by || []).map(n => `${n.kind}《${n.id}》`).join("、");
     const detail = (r.needed_by || []).map(n => n.detail).join(" · ");

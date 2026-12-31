@@ -46,7 +46,7 @@ my-methodology/
 
 ## 3. 从 0 到绑上：可照抄的流程（给 Agent 的剧本）
 
-1. **摆目录**：文档 → `docs/`（或根目录 `.md`）；检查脚本 → `scripts/`；能自动判的 → `rules/*.json` 或 `methodology.json` 的 `gates`；要 `apply` 进项目的检查程序 → `scripts/`（会被自动发现为 program）。
+1. **摆目录**：文档 → `docs/`（或根目录 `.md`）；要自动跑的程序 → `scripts/`（会被自动发现为**检查程序**，每个生成 2 条规则：已接入项目 + 能跑通）；纯规则 → `rules/*.json`；门禁 / 红线文字（不自动逐条查）→ `methodology.json` 的 `gates` / `redlines` 或 Markdown 表格。
 2. **导入并看结果**：`supervision methodology import <目录|zip|md> --json`（或 MCP `supervision_import_methodology`）。
    看返回：`gate_count` / `redline_count` / `program_count` / `rulepacks` / `warnings`（非 builtin 规则提示、脚本信任提示、指导型提示）。
 3. **接入**：`supervision methodology apply <id> --project <项目>`（复制程序 + 写白名单）→ `supervision methodology use <id> --project <项目>`（挂载为通道）。

@@ -495,7 +495,7 @@ def approval_summary(name, args):
         rules = args.get("rules") if isinstance(args.get("rules"), list) else []
         return f"创建组合规则包：{args.get('name') or '?'}（引用 {len(rules)} 条规则）"
     if name == "supervision_methodology_apply":
-        return f"接入方法论程序：{args.get('methodology')} → 项目 {args.get('project')}"
+        return f"接入检查程序：{args.get('methodology')} → 项目 {args.get('project')}"
     if name == "supervision_methodology_remove":
         return f"移除方法论：{args.get('id')}（keep_rulepacks={bool(args.get('keep_rulepacks'))}）"
     if name == "supervision_agent_hooks":

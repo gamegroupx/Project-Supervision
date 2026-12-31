@@ -59,7 +59,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 
 - **规则** = 最小单元，真正执行检查的就是它。规则**可复用**：同一个规则 id 可以被任意多个规则包编入（`ref` 引用，不复制定义；原规则包更新，组合包里的那条跟着变）。
 - **规则包** = 把若干规则打成一包（可来自不同来源；可调严：把某条「提醒」升为「拦截」、要求发布前验收时本人确认）。**规则包是唯一绑到项目上的东西**（可绑多个，全部生效；同一条规则命中多个包按最严算、不重复跑）。
-- **方法论** = 别人/用户的「整套做法」（门禁描述 + 检查脚本）——只是**导入来源**：导入后产出**规则**并自动打成一个规则包（带「来自方法论」标）；绑定方法论 = 绑它产出的规则包 + 接入检查程序。
+- **方法论** = 别人/用户的「整套做法」（文档：门禁 / 红线 / 指南 + 可选**检查程序** + 可选规则文件）——只是**导入来源**：每个**检查程序生成 2 条规则**（已接入项目 + 能跑通）、规则文件原样成为规则，自动打成一个规则包（带「来自方法论」标）；**门禁 / 红线是文字要求，不会自动逐条检查**；绑定方法论 = 绑它产出的规则包 + 接入检查程序。
 - **「策略」已取消**：原策略的「多包合并 / 调严 / 本人确认」现在都由「组合规则包」（`supervision_compose_rulepack`）承担；不要再用 `strategy_*` 工具或向用户提「策略」。
 - **通用级 vs 项目级（归属）——你（AI）自己判断并在调用里声明**：只给某个项目用的检查（查该项目自己的文档 / 脚本 / 命令）→ 项目级 `scope: "project"` + `project: "<项目id>"`；跨项目可复用的通用规则（命名 / 禁用词 / 体积 / 文档链接…）→ 通用级 `scope: "generic"`（缺省）。入口：`supervision_rulepack_create {manifest, fixtures, scope?, project?}`（scope/project 会写进 manifest；也可直接写在 manifest 里）、`supervision_import_rulepack {path, scope?, project?}`、`supervision_import_methodology {path, scope?, project?}`（CLI 同名 `--scope generic|project --project <id>`；不给 scope/project 就沿用清单自己的，缺省通用级）。**项目级只属于那个项目**：别的项目绑定 / 引用 / 勾选都会被拒（错误含「项目级」）；用项目级规则做组合包，组合包自动继承该项目归属；方法论生成的规则包继承方法论归属。`supervision_rulepack_list` / `supervision_methodology_list` 每项带 `scope` / `project`，动手前可先查。
 - **用户说「给这个项目做监理 / 立个规矩」——只写规则包**：把规范写成 Rulepack v0（能用 builtin 原子就用原子，其次 command / script；llm 只作 advisory；如果是「要交代给 AI 的注意事项/提示词」而不是检查，写成 `kind: "prompt"` 规则——`check.prompt` 正文，不阻断不进统计，按需出现在 brief 里）+ fixtures（good 全过、bad 至少一条失败），调 `supervision_rulepack_create {manifest, fixtures}` 建包 → `supervision_attach {project, rulepacks: ["<id>"]}` 绑定 → `supervision_check`。**不要顺手写方法论**：只为一个项目用不需要方法论——方法论不是给单个项目写的。

@@ -152,7 +152,7 @@ def test_status_page_html(env):
 
     code, html = _http(port, "GET", "/rulepacks")
     assert code == 200
-    assert "规则包" in html and "自检通过" in html and "信任" in html
+    assert "规则包" in html and "已验证" in html and "信任" in html
 
     code, packs = _http(port, "GET", "/api/v1/rulepacks")
     assert code == 200

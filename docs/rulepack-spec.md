@@ -345,7 +345,7 @@ max_calls = 4            # 单次 check 的 LLM 调用预算（按批：每条�
 
 ### 15.2 生成的模板规则包 `<id>.gates`
 
-- 每个程序两条规则（保证 verified：内置 exists 规则可跑 fixtures 正反例）：
+- 每个检查程序两条规则（保证 verified：内置 exists 规则可跑 fixtures 正反例；**门禁 / 红线只是文字清单，不逐条生成规则**）：
   - `<id>.gates.program.<slug>.installed`：`builtin exists [install_to]`，`block` —— 程序尚未接入项目时阻断，`fix` 指向 `methodology apply`；
   - `<id>.gates.program.<slug>.run`：`command`，`cmd = run`，`cwd: "."`、`timeout_sec: 120`、`expect_exit: 0`、`parse: "exit_code"`，`block` —— 程序非 0 退出即阻断（message 带输出尾部 2 KB）。
   - fixtures：`good` 含程序占位文件（exists 通过；command 不参与试跑），`bad` 只有 `README.md`（exists 失败）→ 试跑通过 → verified。
@@ -367,7 +367,7 @@ max_calls = 4            # 单次 check 的 LLM 调用预算（按批：每条�
 1. `programs[].source` → 项目 `install_to`（已存在则跳过并标 `exists`）；模板脚本原样拷贝，需使用者按项目改 CONFIG 区块；
 2. `.supervision/project.json`：`rulepacks` 追加缺失的规则包 id；`commands.allow` 追加缺失的 `{bin, args_prefix}`（已存在不重复；文件不存在则用 `init` 同款默认结构）；
 3. `docs/supervision/<id>-CHECKLIST.md` ← `CHECKLIST.md`（已存在跳过）。
-之后 `supervision check` 即通过白名单真正执行方法论程序；`gate` 与 `stamp` 照常因此阻断/放行。
+之后 `supervision check` 即通过白名单真正执行检查程序；`gate` 与 `stamp` 照常因此阻断/放行。
 
 `methodology remove <id>` 移除存储与索引并卸载其 `rulepacks[]`（`--keep-rulepacks` 保留）；重复导入同 id 替换旧版本目录（旧结果不继承）。
 

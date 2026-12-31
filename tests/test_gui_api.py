@@ -72,7 +72,7 @@ def test_pages_render_gui_controls(env):
 
     code, html = _http(port, "GET", "/rulepacks")
     assert code == 200
-    for token in ("导出 zip", "导入规则包", "自检通过", "信任", "监理库", "rp-detail"):
+    for token in ("导出 zip", "导入规则包", "已验证", "信任", "监理库", "rp-detail"):
         assert token in html, token
 
     code, html = _http(port, "GET", "/methodologies")
