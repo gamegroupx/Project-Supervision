@@ -55,6 +55,19 @@ my-methodology/
 
 > 常见报错与对应动作见第 5 节；每条门禁写清「怎么查 / 怎么改」。
 
+## 3.5 更新已有的规则包 / 方法论（不是新建）
+
+**`id` 是身份，`version` 是版本。** 升级已有内容不要新建 id，也不要先删：
+
+1. 先看现有：`supervision rulepack list` / `supervision methodology list`（或 MCP `supervision_rulepack_list` / `supervision_methodology_list`）确认要改的 `id / version`；
+2. 改内容（rules / fixtures 或文档 / scripts / 规则文件），保持 `id` 不变，`version` 按 semver 升（如 `1.0.0 → 1.1.0`）；
+3. 重新导入：`supervision rulepack import <目录|zip>` / `supervision methodology import <目录|zip|md>`（MCP 同名工具；写操作会弹面板审批）——同一 id 会**替换它自己的旧安装副本**（`~/.supervision/rulepacks/<id>@<新版本>/` / `methodologies/<id>@<新版本>/`）并重新校验；
+4. 已绑定的项目**不用解绑 / 重绑**（项目绑的是 id），下一次检查自动用新版；规则签名包含版本 / 规则内容，会自动重跑；
+5. 方法论带的程序脚本且已经 `apply` 进项目：`apply` 是「只补缺失、不覆盖」——新增的程序再 apply 一次即可；**改了已有脚本内容需要显式更新项目里那个脚本**（或换 `install_to`），平台不会偷偷覆盖项目文件；
+6. 层级（通用级 / 项目级）重新导入时保持一致（同样的 `scope` / `project`，或写进 manifest）。
+
+> 只有做全新一套才换新 `id`；同一 `id` 不保留旧版并存。
+
 ## 4. 吃得多大：几十万字的方法论、几百个脚本的规则包
 
 **能吃得下。** 实测（Apple arm64 · Python 3.10 · `SUPERVISION_HOME` 全新目录 · 合成压力样本）：

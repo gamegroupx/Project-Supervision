@@ -109,16 +109,19 @@ def test_agent_onboarding_proactive_gate_and_scope_wording():
     assert "主动向用户提议建立监理门禁规则" in MCP_INSTRUCTIONS
     assert "通用级" in MCP_INSTRUCTIONS and "项目级" in MCP_INSTRUCTIONS
     assert "scope_label" in MCP_INSTRUCTIONS
+    assert "5f)" in MCP_INSTRUCTIONS and "升 version" in MCP_INSTRUCTIONS and "同一 id" in MCP_INSTRUCTIONS
 
     skill = (ROOT / "skills" / "supervision" / "SKILL.md").read_text(encoding="utf-8")
     assert "主动提议建立监理门禁规则" in skill
     assert "通用级" in skill and "项目级" in skill and "scope_label" in skill
+    assert "更新已有的规则包 / 方法论" in skill and "semver" in skill and "不要先" in skill
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "给 AI Agent 的阅读指南" in readme
     assert "接通后：Agent 主动提议建立监理门禁规则" in readme
     assert "自己立规矩" in readme
     assert "docs/rules-catalog.md" in readme
+    assert "更新已有的规则包 / 方法论" in readme and "升 version" in readme
 
     ta = SETTINGS_HTML.split('id="ai-prompt"', 1)[1].split("</textarea>", 1)[0]
     assert "主动建议" in ta and "通用级" in ta and "项目级" in ta

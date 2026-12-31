@@ -98,7 +98,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_import_rulepack",
-        "description": "导入一个规则包（本机目录或 zip 路径）：schema 校验 → 试跑 fixtures → 安装。层级（通用级 / 项目级）由你判断并在 scope/project 里声明（不给就沿用规则包清单自己的 scope，缺省通用级）；回复用户时说明它是通用级还是项目级（返回 pack.scope_label）。",
+        "description": "导入一个规则包（本机目录或 zip 路径）：schema 校验 → 试跑 fixtures → 安装。层级（通用级 / 项目级）由你判断并在 scope/project 里声明（不给就沿用规则包清单自己的 scope，缺省通用级）；回复用户时说明它是通用级还是项目级（返回 pack.scope_label）。**更新已有规则包**：先 supervision_rulepack_list 看现有 id/version；保持同一 id、升 version 后重新导入即可（同一 id 会替换旧安装副本，已绑定项目不用重绑、下次 check 自动用新版；不要先 remove）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -116,7 +116,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_import_methodology",
-        "description": "导入别人的方法论（Skill 目录 / methodology.json / Markdown / zip 路径）为模板（生成模板规则包 + 审计清单）。层级由你判断并在 scope/project 里声明（不给就沿用方法论清单自己的，缺省通用级）；它的生成规则包跟随同一层级；回复用户时说明它是通用级还是项目级（返回 methodology.scope_label）。",
+        "description": "导入别人的方法论（Skill 目录 / methodology.json / Markdown / zip 路径）为模板（生成模板规则包 + 审计清单）。层级由你判断并在 scope/project 里声明（不给就沿用方法论清单自己的，缺省通用级）；它的生成规则包跟随同一层级；回复用户时说明它是通用级还是项目级（返回 methodology.scope_label）。**更新已有方法论**：先 supervision_methodology_list 看现有 id/version；保持同一 id、升 version 重新导入（替换模板 + 重新生成 <id>.gates；已绑定项目不用重绑、不要先 remove）；程序脚本已 apply 进项目的不覆盖（新增程序再 apply；改内容需显式更新项目里的脚本）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -259,7 +259,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_rulepack_create",
-        "description": "用 manifest + fixtures 直接创建并安装一个规则包（等价网页「高级：手动创建一个规则包」）。带 fixtures 才会是 verified。层级（通用级 / 项目级）由你判断：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ 传 scope:'project' + project:'<项目id>'；跨项目可复用的通用规则 → scope:'generic'（或省略，缺省通用级）。也可把 scope/project 写进 manifest。回复用户时说明它是通用级还是项目级（返回 pack.scope_label）。",
+        "description": "用 manifest + fixtures 直接创建并安装一个规则包（等价网页「高级：手动创建一个规则包」）。带 fixtures 才会是 verified。层级（通用级 / 项目级）由你判断：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ 传 scope:'project' + project:'<项目id>'；跨项目可复用的通用规则 → scope:'generic'（或省略，缺省通用级）。也可把 scope/project 写进 manifest。回复用户时说明它是通用级还是项目级（返回 pack.scope_label）。**更新已有规则包**：先 supervision_rulepack_list 看现有 id/version；保持同一 id、升 version + 新 fixtures 重新 create 即可（替换旧安装副本，已绑定项目不用重绑；不要先 remove）。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -297,7 +297,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_rulepack_remove",
-        "description": "卸载一个规则包（不动项目配置；项目仍挂载时下次检查会提示未安装）",
+        "description": "卸载一个规则包（不动项目配置；项目仍挂载时下次检查会提示未安装）。只想更新内容不用卸载——同一 id 升 version 重新导入即替换旧副本。",
         "inputSchema": {
             "type": "object",
             "properties": {"id": {"type": "string"}},
@@ -333,7 +333,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_methodology_remove",
-        "description": "移除一个方法论模板（默认同时卸载它安装的规则包；keep_rulepacks=true 时保留）",
+        "description": "移除一个方法论模板（默认同时卸载它安装的规则包；keep_rulepacks=true 时保留）。只想更新内容不用卸载——同一 id 升 version 重新导入即替换。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -561,6 +561,7 @@ MCP_INSTRUCTIONS = (
     "5c) 接通后的主动引导：先 supervision_status 看清项目；对已登记但还没绑任何规则包 / 方法论的项目，或用户刚让你给某个项目上监理时，先主动向用户提议建立监理门禁规则——按项目类型给 2-3 条具体建议（通用规则包 common.anti-patterns / prd.docs / art.pixel-basics 等、整套方法论 steel-frame / game-engineering-methodology、或为该项目新建项目级规则包；清单与选用建议见仓库 docs/rules-catalog.md / README），每条说清查什么、是拦还是提醒，并说清它是「通用级（任何项目可绑）」还是「项目级（只属于项目 <id>）」；先问用户要不要，同意后再 import/create/attach（一次别装太多，2-3 条即可）。"
     "5d) 对用户说话时只要提到规则包 / 方法论，就带上它的层级（如「《common.anti-patterns》是通用级」「《my-app.checks》是项目级，只属于 my-app」）；工具返回值里的 scope_label 就是「通用级」/「项目级」，可直接复述。"
     "5e) 写操作审批（平台强制，面板确认）：所有写操作工具（登记/移除项目、绑定、导入/创建/组合/卸载规则包与方法论、装/卸钩子、放行命令、豁免、签核、改基线、重定位、启停、demo、doctor fix、改全局配置）调用时若没带有效 approval_id，平台不会执行，而是返回 needs_approval=true + approval_id + approval（含 summary）；你把「AI 请求：<summary>」告诉用户，请他在看板首页（http://127.0.0.1:9211/）的确认条点「允许」或「拒绝」（没开看板就让他运行 supervision approvals allow <id>）；用户允许后，带上同一个 approval_id 以相同参数重试同一调用（一次性消费）。不得伪造/复用 approval_id，不得把 pending 说成已完成。只读工具（status / check / report / gate / 列表 / brief / guidance / journal / insights）不需审批。另：不得自行扫描磁盘或顺手把没提过的目录登记成项目。"
+    "5f) 更新已有的规则包 / 方法论（先认 id：id 是身份、version 是版本；不要新建 id、不要先删）：先 supervision_rulepack_list / supervision_methodology_list 看清现有 id/version。要改已有的 → 保持 id 不变、升 version（semver）、改内容 / fixtures，再调 supervision_import_rulepack / supervision_rulepack_create / supervision_import_methodology——同一 id 重新导入会替换该 id 的旧安装副本并重新校验；已绑定的项目不用解绑，下次 check 自动用新版；不要先 remove（会连带解绑）。方法论的程序脚本已 apply 进项目：apply 只补缺失文件（新增程序再 apply 一次；改了已有脚本内容要显式更新项目里那个脚本，平台不覆盖）。只有做全新一套才换新 id；同 id 不保留旧版并存。"
     "6) 多通道（default + 方法论模板）项目按 lane 逐通道出报告，报告带 lane 字段。"
     "7) 纯对话即可完成平台全部操作——用户只需告诉你目标，不必自己点页面或敲命令："
     "项目 supervision_add_project / supervision_remove_project；"

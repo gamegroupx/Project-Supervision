@@ -331,3 +331,34 @@ def test_rulepack_script_trust_recorded(run_cli, home, tmp_path):
     assert code == 0
     index = json.loads((home / "rulepacks" / "index.json").read_text())
     assert index["packs"]["script.pack"]["trusted_scripts"] is True
+
+
+def test_reimport_same_id_updates_pack_without_rebind(run_cli, home, tmp_path):
+    """更新已有规则包：同 id + 升 version 重新导入即替换旧副本；已绑定项目不用重绑。"""
+    src = _good_pack(tmp_path, name="upd-src")  # demo.pack v1.0.0, block
+    assert run_cli("rulepack", "import", str(src))[0] == 0
+    game = tmp_path / "game"
+    (game / "src").mkdir(parents=True)
+    (game / "src" / "a.ts").write_text("console.log(1);\n", encoding="utf-8")
+    assert run_cli("add", str(game), "--rulepacks", "demo.pack")[0] == 0
+    code, out, _ = run_cli("check", "--project", str(game), "--json")
+    assert code == 1 and json.loads(out)["status"] == "red"
+
+    mpath = src / "rulepack.json"
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    manifest["version"] = "1.1.0"
+    manifest["rules"][0]["severity"] = "warn"
+    mpath.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    assert run_cli("rulepack", "import", str(src))[0] == 0
+    assert not (home / "rulepacks" / "demo.pack@1.0.0").exists()
+    assert (home / "rulepacks" / "demo.pack@1.1.0").is_dir()
+    code, out, _ = run_cli("rulepack", "list", "--json")
+    pack = next(p for p in json.loads(out)["packs"] if p["id"] == "demo.pack")
+    assert pack["version"] == "1.1.0"
+    reg = json.loads((home / "projects.json").read_text(encoding="utf-8"))
+    entry = next(e for e in reg["projects"] if e["id"] == "game")
+    assert entry["rulepacks"] == ["demo.pack"]
+
+    code, out, _ = run_cli("check", "--project", str(game), "--json")
+    report = json.loads(out)
+    assert code == 0 and report["status"] == "yellow" and report["summary"]["warn"] == 1

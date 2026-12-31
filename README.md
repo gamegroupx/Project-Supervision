@@ -201,6 +201,7 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 
 - **带 fixtures 才会 `verified`**：`fixtures/good` 必须 0 条 block 失败且 0 条 error，`fixtures/bad` 至少 1 条失败；没带 fixtures 的 block 规则导入后会自动降级为提醒。
 - **建与绑**：MCP `supervision_rulepack_create {manifest, fixtures, scope?, project?}`（或写好目录 `supervision rulepack import <目录|zip>`）→ `supervision_attach {project, rulepacks: ["..."]}` → `supervision_check`。要「整套做法跨项目复用」才写方法论（见 [CONTRIBUTING.md](CONTRIBUTING.md) / [docs/rulepack-spec.md](docs/rulepack-spec.md)）。
+- **更新已有的规则包 / 方法论**：`id` 是身份、`version` 是版本——先 `rulepack list` / `methodology list` 看现有 id；改内容后**保持 id、升 version 重新导入**即可（同一 id 会替换旧副本，已绑定项目不用重绑、下次自动检查生效）；**不要先 remove**（会连带解绑）。方法论的程序脚本 `apply` 只补缺失：新增程序再 apply；改了已拷脚本内容要显式更新项目里那个脚本。详见 [docs/authoring-methodology.md](docs/authoring-methodology.md)。
 
 ## 接入自己的方法论（文档 / 脚本 / 几百条规则都行）
 

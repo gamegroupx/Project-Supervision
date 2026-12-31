@@ -69,6 +69,13 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 - **领域中立 + 任意语言的检查程序**：平台不假设项目类型或语言（示例里的像素美术/PRD 只是示例）。规则用 `when.include` glob 圈文件，哪门语言都行。检查程序三种写法都能跑：① `command` 规则跑项目里的命令（python3 / pytest / npm / go / 编译好的二进制）：**若 check 报「命令不在 commands.allow 白名单中」，把要运行的那条命令告诉用户、征得同意后调 `supervision_allow_command {project, bin, args_prefix}`（或 `supervision allow-command --project <id> --bin python3 --prefix tools/check.py`）放行**，再 check；② `script` 规则跑规则包自带脚本：`.py/.js/.mjs/.cjs/.sh/.rb/.pl/.php/.lua`，其它语言在脚本首行写 `#!` 或做成可执行文件即可；③ 方法论 `programs[]`：`.py/.js/.sh/.rb/.pl/.php/.lua` 或 `#!` 自动推导 run，其它语言显式 `run`（如 `["go","run","."]`），绑定模板自动带白名单。**跑不起来时看 finding 的 message：会明确写缺什么（解释器不在 PATH / 缺文件 / 未信任 / 未白名单），按其提示修。**
 - **缺运行环境（找不到解释器：node/ruby/python3…）**：`supervision_doctor`（或 `supervision doctor`）会列出缺哪个工具、哪条规则/方法论需要它；把要装的告诉用户，经同意后调 `supervision_doctor {fix: true}`（或 `supervision doctor --fix`）一键安装（macOS 有 Homebrew 直接装；其它系统返回可复制的命令）；用户在网页「设置 → 运行环境」也能一键装。装好后重新 check。**启动项目/看板**用仓库根的 `./start.sh`（macOS 双击 `start.command`、Windows `start.bat`）或 `supervision start` —— 启动时会自动预检并自动装缺的运行环境。
 
+## 更新已有的规则包 / 方法论（先认 id：不要删、不要换 id）
+
+- **id 是身份、version 是版本**：每行 `supervision_rulepack_list` / `supervision_methodology_list` 都有 `id` / `version`；动手前先看清要改的是哪个 id。
+- **更新规则包**：保持 `id` 不变，改 rules / fixtures，`version` 按 semver 升（如 1.0.0 → 1.1.0）→ `supervision rulepack test <目录>`（或 import 自动试跑）→ `supervision_import_rulepack {path}` / `supervision_rulepack_create {manifest, fixtures}`（写操作会弹面板确认）→ **同一 id 重新导入自动替换旧安装副本**；已绑定的项目不用解绑/重绑，下次 `supervision_check` 自动用新版。**不要先 `rulepack_remove`**（会连同解绑）。
+- **更新方法论**：保持 `id`、升 `version`，改文档 / `scripts/` / 规则文件 → `supervision_import_methodology {path}`（替换模板 + 重新生成 `<id>.gates`）→ `use` 绑定保留、下次 check 自动用新版。**程序脚本**：`methodology apply` 只补缺失——新增程序再 apply 一次；**已拷进项目的同名脚本不会被覆盖**（改了内容要显式更新项目里那个脚本，或换 `install_to`）。
+- 层级（通用级 / 项目级）重新导入时保持一致（同样的 `scope` / `project` 或写进 manifest）；只有做全新一套才换新 `id`；同 id 不保留旧版并存。
+
 ## 工作流程
 
 1. **看状态**：`supervision_status`（自动补检有改动的项目；或 `supervision list` + `supervision report --project <id>`）。
