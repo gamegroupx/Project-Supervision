@@ -220,12 +220,22 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             page.click("#uc-ok")
             expect(page.locator("#checks-tree")).not_to_contain_text("prd.docs", timeout=8000)
 
-            # 9) 暂停 / 启动
+            # 9) 暂停（要确认弹框）/ 启动（直接恢复）；暂停时只留「启动监理」，不再并排出现「立即重查」
             page.click("#btn-pause")
+            expect(page.locator("#ui-confirm")).to_be_visible(timeout=4000)
+            expect(page.locator("#ui-confirm")).to_contain_text("暂停监理")
+            page.click("#uc-cancel")
+            expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=3000)
+            page.click("#btn-pause")
+            expect(page.locator("#ui-confirm")).to_be_visible(timeout=4000)
+            page.click("#uc-ok")
             expect(page.locator("#p-sup-pill")).to_have_text("已暂停监理", timeout=5000)
             expect(page.locator("#auto-line")).to_contain_text("已暂停", timeout=6000)
+            expect(page.locator("#btn-check-fallback")).to_be_hidden()
+            expect(page.locator("#btn-pause")).to_have_text("启动监理")
             page.click("#btn-pause")
             expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=5000)
+            expect(page.locator("#btn-check-fallback")).to_be_hidden()
 
             # 9b) 自动监理：撤掉 / 再装回 Agent 钩子（项目页按钮）
             page.click("#btn-hook")
