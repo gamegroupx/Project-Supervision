@@ -148,10 +148,10 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=6000)
             expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已安装", timeout=6000)
             expect(page.locator("#auto-line")).to_contain_text("文件监听中", timeout=10000)
-            expect(page.locator("#btn-hook")).to_have_text("取消安装 Agent 钩子", timeout=5000)
-            # 页面里明说「暂停监理」与「取消安装 Agent 钩子」的区别
+            expect(page.locator("#btn-hook")).to_have_text("删除 Agent 钩子", timeout=5000)
+            # 页面里明说「暂停监理」与「删除 Agent 钩子」的区别
             expect(page.locator("#auto-diff")).to_contain_text("暂停监理")
-            expect(page.locator("#auto-diff")).to_contain_text("取消安装 Agent 钩子")
+            expect(page.locator("#auto-diff")).to_contain_text("删除 Agent 钩子")
             expect(page.locator("#btn-pause")).to_have_text("暂停监理")
             # 指标条使用量词标签（均为「N 条」），问题卡片可见
             expect(page.locator("#p-counts")).to_contain_text("条拦截", timeout=10000)
@@ -245,7 +245,7 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             # 9b) 自动监理：卸载并重新安装 Agent 钩子（项目页按钮）
             page.click("#btn-hook")
             expect(page.locator("#auto-line")).to_contain_text("Agent 钩子未安装", timeout=6000)
-            expect(page.locator("#auto-msg")).to_contain_text("已取消安装", timeout=5000)
+            expect(page.locator("#auto-msg")).to_contain_text("已删除本项目的 Agent 钩子", timeout=5000)
             assert not (game / ".qoder" / "settings.local.json").read_text(encoding="utf-8").count("supervision hook")
             page.click("#btn-hook")
             expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已安装", timeout=6000)

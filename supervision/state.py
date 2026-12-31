@@ -470,7 +470,7 @@ def merged_waiver_rows(home, project_id, project_waivers=None):
     return rows
 
 
-# ---------------------------------------------------------------- mutes（已删除的检查项：不再显示）
+# ---------------------------------------------------------------- mutes（已删除的检查项）
 
 
 def mutes_file(home, project_id):
@@ -491,7 +491,7 @@ def save_mutes(home, project_id, mutes):
 
 
 def add_mute(home, project_id, rule, glob="**/*"):
-    """隐藏该检查项：不修改代码也不修改规则，可在处理记录中恢复显示。"""
+    """删除该检查项：不修改代码与规则，可在处理记录中恢复。"""
     rule = (rule or "").strip()
     glob = (glob or "**/*").strip() or "**/*"
     if not rule:
@@ -501,7 +501,7 @@ def add_mute(home, project_id, rule, glob="**/*"):
     entry = {"rule": rule, "glob": glob, "created_at": now_iso()}
     mutes.append(entry)
     save_mutes(home, project_id, mutes)
-    journal_append(home, project_id, "mute", f"不再显示该检查项：{rule} @ {glob}。")
+    journal_append(home, project_id, "mute", f"删除检查项：{rule} @ {glob}。")
     return entry
 
 
@@ -513,7 +513,7 @@ def remove_mute(home, project_id, rule, glob="**/*"):
     if len(keep) == len(mutes):
         return False
     save_mutes(home, project_id, keep)
-    journal_append(home, project_id, "mute", f"恢复显示已删除的检查项：{rule} @ {glob}。")
+    journal_append(home, project_id, "mute", f"恢复已删除的检查项：{rule} @ {glob}。")
     return True
 
 

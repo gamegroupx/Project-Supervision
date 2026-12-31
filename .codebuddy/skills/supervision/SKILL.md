@@ -100,7 +100,7 @@ description: 工程监理——当用户要求为项目执行监理、运行规�
 
 ## 排障与文档
 
-- 向用户解释时使用统一表述：block=拦截 / warn=提醒 / review=人工确认；问题卡片动作：「豁免」= 该条问题不再提示（可设限期或长期，记录中可恢复）；「删除」= 彻底不显示该条（记录中可恢复）；「督促 AI 修复」= 登记督促项（AI 下次 status/check 或钩子触发时必须处理，见 `pending_nudges`）。网页已无「手动检查 / 手动验收」按钮：检查全自动执行，页面自动显示「可交付 / 不可交付 + 原因」；仅当自动监理未运行时，详情页才出现备用「重新检查」（= `supervision check`）；`supervision gate` 只用于 pre-push 钩子 / CI / Agent 交付前出口校验（网页不展示验收计数）。资源库「删除」= 彻底删除并自动解绑；项目页「解绑」= 仅从该项目解除绑定。`supervision_rulepack_remove` 遇到被组合规则包复用的情况会返回 409（需先删除或修改组合包）。
+- 向用户解释时使用统一表述：block=拦截 / warn=提醒 / review=人工确认；问题卡片动作：「豁免」= 该条问题不再提示（可设限期或长期，记录中可恢复）；「删除」= 从问题列表删除该条（记录中可恢复）；「督促 AI 修复」= 登记督促项（AI 下次 status/check 或钩子触发时必须处理，见 `pending_nudges`）。网页已无「手动检查 / 手动验收」按钮：检查全自动执行，页面自动显示「可交付 / 不可交付 + 原因」；仅当自动监理未运行时，详情页才出现备用「重新检查」（= `supervision check`）；`supervision gate` 只用于 pre-push 钩子 / CI / Agent 交付前出口校验（网页不展示验收计数）。资源库「删除」= 彻底删除并自动解绑；项目页「解绑」= 仅从该项目解除绑定。`supervision_rulepack_remove` 遇到被组合规则包复用的情况会返回 409（需先删除或修改组合包）。
 - 自动监理状态：`supervision agent-hooks status`；`/api/v1/auto` 返回看板心跳（watch.alive）+ 钩子安装情况 + 各项目是否「有改动未检查」。
 - `supervision doctor [--project <id>]`：逐项输出 ✓/!/✗ 与修复命令。
 - 配置项目：`docs/CONFIGURE.md`；全套操作：`docs/OPERATIONS.md`；规则包规范：`docs/rulepack-spec.md`；MCP：`docs/mcp.md`；自带通用规则总览：`docs/rules-catalog.md`（导入前先看它）；接入用户自有方法论 / 脚本 / 长文档：`docs/authoring-methodology.md`（支持格式、目录结构、大输入实测、排错）。

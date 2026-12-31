@@ -640,7 +640,7 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
         else:
             kept.append(f)
 
-    # 已删除的检查项（mutes）：不再显示，不计入拦截、提醒与已豁免；可在处理记录中恢复显示
+    # 已删除的检查项（mutes）：不进入问题列表，不计入拦截、提醒与已豁免；可在处理记录中恢复
     mute_entries = load_mutes(home, project_id)
     if mute_entries and kept:
         kept = [

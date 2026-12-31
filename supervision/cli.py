@@ -1891,7 +1891,7 @@ def build_parser():
     for ah_name, ah_help in (
         ("status", "查看哪些项目 / Agent 装了自动监理钩子"),
         ("install", "安装自动监理钩子：写文件后自动检查并回传拦截，拦截未修完不让结束"),
-        ("uninstall", "取消安装自动监理钩子（保留其它设置）"),
+        ("uninstall", "删除自动监理钩子配置（保留其它设置）"),
     ):
         p_ahc = ah_sub.add_parser(ah_name, help=ah_help)
         p_ahc.add_argument("--project", help="项目 id 或路径（默认所有已登记项目；scope=global 时忽略）")

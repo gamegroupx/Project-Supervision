@@ -131,7 +131,7 @@ def _http(port, method, path, payload=None):
 
 
 def test_finding_action_ui_tokens_and_mcp_instruction():
-    for token in ('f-nudge', 'f-mute', 'f-waive', "督促 AI 修复", "已督促 AI", "不再显示该条问题",
+    for token in ('f-nudge', 'f-mute', 'f-waive', "督促 AI 修复", "已督促 AI", "删除这条检查项？",
                   'id="m-list"', "已删除的检查项", "m-restore"):
         assert token in PROJECT_HTML, token
     from supervision.mcp_server import MCP_INSTRUCTIONS

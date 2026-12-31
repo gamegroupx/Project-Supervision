@@ -1167,7 +1167,7 @@ PROJECT_HTML = (
         <div class="ctl-card"><h3>本次检查执行内容</h3><div id="ctl-progs" class="ctl-line">正在加载</div></div>
       </div>
       <div class="ctl-card" style="margin-bottom:12px"><h3>最近动态（检查 · 发布前验收 · AI 助手 MCP 调用）</h3><div id="live-feed" class="live-feed"><div class="live-empty">正在加载</div></div></div>
-      <div class="meta" id="auto-diff" style="margin:0 0 8px">「暂停监理」：暂停整个项目的自动监理，即右上角总开关；「取消安装 Agent 钩子」：仅停止 AI 侧自动检查，看板文件监听不受影响。</div>
+      <div class="meta" id="auto-diff" style="margin:0 0 8px">「暂停监理」：暂停整个项目的自动监理，即右上角总开关；「删除 Agent 钩子」：仅删除 AI 侧的自动检查与拦截钩子配置，停止 AI 侧自动检查；看板文件监听不受影响。</div>
       <div id="auto-msg"></div>
     </section>
 
@@ -1198,7 +1198,7 @@ PROJECT_HTML = (
 
     <section id="records-sec" class="sec-quiet">
       <h2>处理记录</h2>
-      <div class="meta">豁免：该条问题不再提示，适用于拦截与提醒，可设期限或长期，可随时点击「恢复检查」取消；不再显示：彻底隐藏该条问题，不计入已豁免，可在下方「已删除的检查项」中恢复显示；督促 AI 修复：登记后 AI 在下次查询状态或写文件钩子触发时必须处理该条；人工确认：表示已人工复核该「人工确认」项并认可。</div>
+      <div class="meta">豁免：该条问题不再提示，适用于拦截与提醒，可设期限或长期，可随时点击「恢复检查」取消；删除：该条检查不再出现于问题列表，不计入已豁免，可在下方「已删除的检查项」中点击「恢复」重新启用；督促 AI 修复：登记后 AI 在下次查询状态或写文件钩子触发时必须处理该条；人工确认：表示已人工复核该「人工确认」项并认可。</div>
       <details class="waivers"><summary>豁免记录<span id="w-count">0</span> 条</summary><div id="w-list"></div></details>
       <details class="waivers"><summary>已删除的检查项<span id="m-count">0</span> 条</summary><div id="m-list"></div></details>
       <details class="waivers"><summary>人工确认记录<span id="s-count">0</span> 条</summary><div id="s-list"></div></details>
@@ -1317,7 +1317,7 @@ function findingCard(f) {
     if (PENDING_NUDGES.has(nk)) actions += `<span class="pill blue" title="已登记督促：AI 下次查询状态或写文件钩子触发时必须先修复该条">已督促 AI</span> `;
     else actions += `<button class="mini f-nudge" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" data-msg="${esc(f.message || "")}" data-fix="${esc(f.fix || "")}" title="登记督促项：AI 下次查询状态或写文件钩子触发时，必须按修复方法处理该条">督促 AI 修复</button> `;
     if (sev !== "review") actions += `<button class="mini f-waive" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">豁免</button> `;
-    actions += `<button class="mini f-mute" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" title="彻底隐藏该条问题，可在下方「已删除的检查项」中恢复显示">不再显示</button>`;
+    actions += `<button class="mini f-mute" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" title="彻底删除该条检查项，不修改代码与规则，可在下方「已删除的检查项」中恢复">删除</button>`;
   }
   return `<div class="finding-card sev-${esc(sev)}${f.advisory ? " adv" : ""}">
     <div class="f-head"><span class="pill ${cls}">${esc(label)}</span><span class="f-title">${esc(f.message || f.rule_id)}</span></div>
@@ -1530,9 +1530,9 @@ async function refreshLive() {
   if (fb) fb.hidden = !!CUR.paused || !!(L.watch && L.watch.alive);
   const btn = document.getElementById("btn-hook");
   if (btn) {
-    btn.textContent = projOn ? "取消安装 Agent 钩子" : (globalOn ? "为本项目单独安装钩子" : "为 AI 安装自动检查钩子");
+    btn.textContent = projOn ? "删除 Agent 钩子" : (globalOn ? "为本项目单独安装钩子" : "为 AI 安装自动检查钩子");
     btn.title = projOn
-      ? "仅取消 AI 侧的自动检查与拦截钩子，删除本项目内写入的钩子配置；看板文件监听不受影响；如需全部停用请使用右上角「暂停监理」"
+      ? "仅删除 AI 侧的自动检查与拦截钩子配置（本项目内写入的钩子配置）；看板文件监听不受影响；如需全部停用请使用右上角「暂停监理」"
       : "为 AI 安装自动检查钩子：AI 每次修改文件后自动检查，拦截问题回传，未修复完成不会结束";
   }
   const st = L.stats || {};
@@ -1574,7 +1574,7 @@ if (document.getElementById("btn-hook")) document.getElementById("btn-hook").onc
     const r = await api("POST", "/api/v1/agent-hooks", { action: projOn ? "uninstall" : "install", project: PID, scope: "project" });
     if (!r.ok) { msg.className = "hint bad"; msg.textContent = "操作失败，请稍后重试：" + (r.error || "未知错误"); return; }
     msg.className = "hint ok";
-    msg.textContent = projOn ? "已取消安装本项目的 Agent 钩子，其他设置保留；看板文件监听不受影响。" : "已安装。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。";
+    msg.textContent = projOn ? "已删除本项目的 Agent 钩子，其他设置保留；看板文件监听不受影响。" : "已安装。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。";
   } finally { btn.disabled = false; }
   await refreshLive();
 };
@@ -1664,14 +1664,14 @@ async function load() {
   });
   document.querySelectorAll(".f-mute").forEach(b => b.onclick = async () => {
     const ok = await uiConfirm({
-      title: "不再显示该条问题",
-      lines: ["后续检查将不再显示这条问题，不修改代码、不改变规则。", "可在下方「已删除的检查项」中点击「恢复显示」重新显示。"],
-      okText: "不再显示",
+      title: "删除这条检查项？",
+      lines: ["删除后，后续检查不再提示这条问题；不修改代码，不改变规则。", "可在下方「已删除的检查项」中点击「恢复」重新启用。"],
+      okText: "删除",
     });
     if (!ok) return;
     const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/mute`, { rule: b.dataset.rule, glob: b.dataset.file || "**/*" });
     if (!r.ok) { document.getElementById("p-msg").innerHTML = `<div class="hint bad">删除失败：${esc(r.error || "")}</div>`; return; }
-    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已删除该条显示，可在下方「已删除的检查项」中恢复显示。</div>`;
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已删除该条检查项，可在下方「已删除的检查项」中点击「恢复」。</div>`;
     await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
     await load();
   });
@@ -1698,10 +1698,10 @@ async function load() {
   sl.innerHTML = (p.signoffs || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")}</div>`).join("") || `<div class="meta">暂无人工确认记录</div>`;
   const ml = document.getElementById("m-list");
   document.getElementById("m-count").textContent = (p.mutes || []).length;
-  ml.innerHTML = (p.mutes || []).map(m => `<div class="waiver-row"><code>${esc(m.rule)}</code> @ ${esc(m.glob || "**/*")} <button class="mini m-restore" data-rule="${esc(m.rule)}" data-glob="${esc(m.glob || "**/*")}">恢复显示</button></div>`).join("") || `<div class="meta">暂无已删除的检查项</div>`;
+  ml.innerHTML = (p.mutes || []).map(m => `<div class="waiver-row"><code>${esc(m.rule)}</code> @ ${esc(m.glob || "**/*")} <button class="mini m-restore" data-rule="${esc(m.rule)}" data-glob="${esc(m.glob || "**/*")}">恢复</button></div>`).join("") || `<div class="meta">暂无已删除的检查项</div>`;
   ml.querySelectorAll(".m-restore").forEach(b => b.onclick = async () => {
     await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/mute_remove`, { rule: b.dataset.rule, glob: b.dataset.glob });
-    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已恢复显示该条检查。</div>`;
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已恢复该条检查。</div>`;
     await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
     await load();
   });
@@ -2613,7 +2613,7 @@ SETTINGS_HTML = (
     <div id="auto-status-line" class="meta" style="margin-top:0">正在检查</div>
     <div class="row" style="margin-top:8px">
       <button class="primary" id="auto-install-all">为所有项目安装 Agent 钩子</button>
-      <button id="auto-uninstall-all">取消安装钩子</button>
+      <button id="auto-uninstall-all">删除已安装的钩子</button>
       <span id="auto-msg"></span>
     </div>
     <div id="auto-targets" class="meta" style="margin-bottom:0"></div>
@@ -2796,7 +2796,7 @@ async function autoHookAction(action) {
   msg.className = "hint ok";
   msg.textContent = action === "install"
     ? `已安装 ${n} 个配置。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。`
-    : `已取消安装 ${n} 个配置，项目其他设置保留。`;
+    : `已删除 ${n} 个钩子配置，项目其他设置保留。`;
   await loadAutoSettings();
 }
 function renderEnv(d) {
