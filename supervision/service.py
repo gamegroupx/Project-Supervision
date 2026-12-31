@@ -395,6 +395,14 @@ def perform_checks(home, entry, rulepacks_override=None, lane_filter=None, write
     finally:
         if tracked:
             clear_checking(home, entry["id"])
+    if tracked:
+        try:
+            from .state import reconcile_nudges
+
+            all_findings = [f for o in outcomes for f in (o.report.get("findings") or [])]
+            reconcile_nudges(home, entry["id"], all_findings)
+        except Exception:  # noqa: BLE001 — nudge bookkeeping is best-effort
+            pass
     if write_snapshot and pre_sig:
         save_autocheck(home, entry["id"], pre_sig, trigger=trigger)
     for o in outcomes:

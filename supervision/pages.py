@@ -1196,9 +1196,10 @@ PROJECT_HTML = (
     </section>
 
     <section id="records-sec" class="sec-quiet">
-      <h2>我已确认与先放过的记录</h2>
-      <div class="meta">「先不管」= 这条问题不再提示（拦截 / 提醒都适用；可以设期限或长期一直不管，随时点「恢复检查」取消）；「人工确认」= 你对一条「待确认」项说：我看过了，没问题。要新增请到「当前问题」里点对应按钮。</div>
+      <h2>我已确认与处理记录</h2>
+      <div class="meta">「先不管」= 这条问题不再提示（拦截 / 提醒都适用；可以设期限或长期，随时点「恢复检查」取消）；「删除」= 彻底不显示这条（也不计入已豁免，可在下面「已删除的检查项」恢复）；「督促 AI」= 通知 AI 修复这一条（下次它查状态 / 写文件钩子触发时必须处理）；「人工确认」= 你对一条「待确认」项说：我看过了，没问题。</div>
       <details class="waivers"><summary>先放过（豁免）<span id="w-count">0</span> 条</summary><div id="w-list"></div></details>
+      <details class="waivers"><summary>已删除的检查项<span id="m-count">0</span> 条</summary><div id="m-list"></div></details>
       <details class="waivers"><summary>人工确认<span id="s-count">0</span> 条</summary><div id="s-list"></div></details>
     </section>
   </div>
@@ -1258,6 +1259,7 @@ let WAIVE_CTX = null, SIGN_CTX = null;
 let J_PAGE = 1; const J_SIZE = 10; let J_TOTAL = 0;
 let CUR_PACKS = {}, STRATS = [], METHS = [], CHECKS_READY = false;
 let LIVE_LAST_CHECK = null; let LIVE_READY = false;
+let PENDING_NUDGES = new Set();
 
 function mdInline(s) {
   return s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\\*\\*([^*]+)\\*\\*/g, "<b>$1</b>");
@@ -1310,7 +1312,11 @@ function findingCard(f) {
   if (f.status !== "error" && !f.advisory) {
     if (f.signed) actions = `<span class="pill green">已确认</span> `;
     else if (sev === "review") actions += `<button class="mini f-confirm" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">我来确认</button> `;
-    if (sev !== "review") actions += `<button class="mini f-waive" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">先不管…</button>`;
+    const nk = `${f.rule_id}|${f.file || ""}`;
+    if (PENDING_NUDGES.has(nk)) actions += `<span class="pill blue" title="已通知 AI：下次它查状态 / 写文件钩子触发时必须先修这条">已督促 AI</span> `;
+    else actions += `<button class="mini f-nudge" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" data-msg="${esc(f.message || "")}" data-fix="${esc(f.fix || "")}" title="登记督促项：AI 下次查状态 / 写文件钩子触发时必须按「怎么改」修这一条">督促 AI 修复</button> `;
+    if (sev !== "review") actions += `<button class="mini f-waive" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">先不管…</button> `;
+    actions += `<button class="mini f-mute" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" title="彻底不显示这条（可在下方「已删除的检查项」恢复）">删除</button>`;
   }
   return `<div class="finding-card sev-${esc(sev)}${f.advisory ? " adv" : ""}">
     <div class="f-head"><span class="pill ${cls}">${esc(label)}</span><span class="f-title">${esc(f.message || f.rule_id)}</span></div>
@@ -1571,6 +1577,7 @@ async function load() {
     return;
   }
   CUR = p;
+  PENDING_NUDGES = new Set((p.pending_nudges || []).map(n => `${n.rule}|${n.file || ""}`));
   let report = null;
   if (p.summary) { const r = await api("GET", `/api/v1/projects/${encodeURIComponent(PID)}/report`); if (r && !r.error) report = r; }
   document.getElementById("p-title").textContent = p.name;
@@ -1629,6 +1636,33 @@ async function load() {
   }
   document.querySelectorAll(".f-waive").forEach(b => b.onclick = () => openWaive(b.dataset.rule, b.dataset.file));
   document.querySelectorAll(".f-confirm").forEach(b => b.onclick = () => openSign(b.dataset.rule, b.dataset.file));
+  document.querySelectorAll(".f-nudge").forEach(b => b.onclick = async () => {
+    b.disabled = true; b.textContent = "督促中…";
+    const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/nudge`, {
+      rule: b.dataset.rule, file: b.dataset.file || null, glob: b.dataset.file || "**/*",
+      message: b.dataset.msg || "", fix: b.dataset.fix || "",
+    });
+    if (!r.ok) {
+      b.disabled = false; b.textContent = "督促 AI 修复";
+      document.getElementById("p-msg").innerHTML = `<div class="hint bad">督促失败：${esc(r.error || "")}</div>`;
+      return;
+    }
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已督促 AI 修复「${esc(b.dataset.rule)}」：AI 下次查状态 / 写文件钩子触发时必须先处理这一条（看板无法直接往 AI 对话框弹消息）。</div>`;
+    await load();
+  });
+  document.querySelectorAll(".f-mute").forEach(b => b.onclick = async () => {
+    const ok = await uiConfirm({
+      title: "删除这条提示？",
+      lines: ["以后检查不再显示这条（不修代码、不改规则）。", "可在下方「已删除的检查项」里点「恢复」重新显示。"],
+      okText: "删除",
+    });
+    if (!ok) return;
+    const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/mute`, { rule: b.dataset.rule, glob: b.dataset.file || "**/*" });
+    if (!r.ok) { document.getElementById("p-msg").innerHTML = `<div class="hint bad">删除失败：${esc(r.error || "")}</div>`; return; }
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已删除这条提示（可在下方「已删除的检查项」恢复）。</div>`;
+    await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
+    await load();
+  });
   const pauseBtn = document.getElementById("btn-pause");
   pauseBtn.textContent = p.paused ? "启动监理" : "暂停监理";
   pauseBtn.title = p.paused ? "恢复这个项目的自动监理（看板盯文件 + AI 钩子 + 状态自动补检）" : "暂停这个项目的自动监理：看板不再盯它、AI 钩子不再拦截、查状态也不自动补检；随时可点「启动监理」恢复";
@@ -1650,6 +1684,15 @@ async function load() {
     await load();
   });
   sl.innerHTML = (p.signoffs || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")}</div>`).join("") || `<div class="meta">暂无人工确认记录</div>`;
+  const ml = document.getElementById("m-list");
+  document.getElementById("m-count").textContent = (p.mutes || []).length;
+  ml.innerHTML = (p.mutes || []).map(m => `<div class="waiver-row"><code>${esc(m.rule)}</code> @ ${esc(m.glob || "**/*")} <button class="mini m-restore" data-rule="${esc(m.rule)}" data-glob="${esc(m.glob || "**/*")}">恢复</button></div>`).join("") || `<div class="meta">暂无已删除的检查项</div>`;
+  ml.querySelectorAll(".m-restore").forEach(b => b.onclick = async () => {
+    await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/mute_remove`, { rule: b.dataset.rule, glob: b.dataset.glob });
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已恢复这条检查。</div>`;
+    await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
+    await load();
+  });
   await loadJournal(1);
   await loadHistory();
   loadChecks();

@@ -16,6 +16,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
   3. **MCP 自动刷新**：`supervision_status` 发现项目有改动会先自动补检再返回（`auto_checked` 列出补检的项目）；`supervision_check` 永远可用。
 - **用户说「把自动监理装上」/ 贴来设置页的「复制安装提示词」**：你自己就能装完，不需要用户点页面或敲命令——调用 `supervision_agent_hooks {action: "install", scope: "global", agent: "all"}`（一次给本机所有 Agent 装全局钩子；没配 MCP 时运行 `supervision agent-hooks install --scope global`）→ 再 `supervision_agent_hooks {action: "status"}` 核对 → 把返回的 `targets` / `next`（还差哪步确认：WorkBuddy、Codex 的 `/hooks` 信任一次，Trae 设「本地自动运行」）用大白话告诉用户。项目级同理：`{action: "install", scope: "project", project: "<id>"}`。
 - 不要等用户催检查；用户只看结果、确认或放行（页面已无手动「检查一下 / 做一次验收」按钮：检查全自动、可交付自动判定）。
+- **用户在看板「督促 AI 修复」的条目**：`supervision_status` 的项目行 / `supervision_check` 返回里带 `pending_nudges` 时（含 `rule / file / message / fix`），必须按每条 `fix` 立即修复并 `supervision_check`，直到 `pending_nudges` 清空（对应 finding 消失后平台自动消除）；装了 Agent 钩子时它也会在 `Stop` 时拦住你，不得忽略。用户在看板对某条问题点「删除」= 彻底不显示（记录里可恢复），不改变规则与代码。
 
 ## 接通后先做：主动提议建立监理门禁规则（说清 通用级 / 项目级）
 
@@ -99,7 +100,7 @@ description: 工程监理——当用户要求给项目做监理、跑规范检�
 
 ## 排障与文档
 
-- 给用户解释时说人话：block=拦截 / warn=提醒 / review=待确认；网页**已无「检查一下 / 做一次验收」按钮**——检查全自动、页面自动显示「可交付 / 还不能交付 + 原因」；只有自动监理没运行时详情页才出现备用「立即重查」（= `supervision check`）；`supervision gate` 只用于 pre-push 钩子 / CI / Agent 交付前出口校验（网页不展示验收计数）。资源库「删除」= 彻底删除并自动解绑，项目上「解绑」= 只从该项目拿掉。`supervision_rulepack_remove` 遇到被组合规则包复用会返回 409（先删/改组合包）。
+- 给用户解释时说人话：block=拦截 / warn=提醒 / review=待确认；问题卡片上的动作：「先不管」= 豁免（可限期/长期，记录里可恢复）；「删除」= 彻底不显示这一条（记录里可恢复）；「督促 AI 修复」= 登记督促项（AI 下次 status/check / 钩子触发时必须修，见 pending_nudges）；网页**已无「检查一下 / 做一次验收」按钮**——检查全自动、页面自动显示「可交付 / 还不能交付 + 原因」；只有自动监理没运行时详情页才出现备用「立即重查」（= `supervision check`）；`supervision gate` 只用于 pre-push 钩子 / CI / Agent 交付前出口校验（网页不展示验收计数）。资源库「删除」= 彻底删除并自动解绑，项目上「解绑」= 只从该项目拿掉。`supervision_rulepack_remove` 遇到被组合规则包复用会返回 409（先删/改组合包）。
 - 自动监理状态：`supervision agent-hooks status`；`/api/v1/auto` 返回看板心跳（watch.alive）+ 钩子安装情况 + 各项目是否「有改动未检查」。
 - `supervision doctor [--project <id>]`：逐项 ✓/!/✗ + 修复命令。
 - 配置项目：`docs/CONFIGURE.md`；全套操作：`docs/OPERATIONS.md`；规则包规范：`docs/rulepack-spec.md`；MCP：`docs/mcp.md`；自带通用规则总览：`docs/rules-catalog.md`（导入前先看它）；**接入用户自己的方法论 / 脚本 / 长文档**：`docs/authoring-methodology.md`（支持格式、目录摆法、大输入实测、排错）。

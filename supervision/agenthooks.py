@@ -474,27 +474,38 @@ def _resolve_entry(home, payload, cwd=None, project_key=None):
     return best
 
 
-def _format_block_message(entry, blocks, summary):
+def _format_block_message(entry, blocks, summary, nudges=None):
     pid = entry["id"]
     n = max(int(summary.get("block", 0) or 0), len(blocks))
-    lines = [f"【Project Supervision 自动监理】项目 {pid}：自动检查发现 {n} 项「拦截」，必须修完才能继续/结束："]
-    shown = blocks[:8]
-    for f in shown:
-        file = f.get("file") or f.get("target") or "项目"
-        loc = str(file) + (f":{f['line']}" if f.get("line") else "")
-        line = f"- [{f.get('rule_id')}] {loc}：{f.get('message') or ''}"
-        if f.get("fix"):
-            line += f" → 怎么改：{f['fix']}"
-        lines.append(line)
-    if n > len(shown):
-        lines.append(f"- …还有 {n - len(shown)} 项，运行 supervision check --project {pid} 查看全部")
-    extra = []
-    if summary.get("warn"):
-        extra.append(f"提醒 {summary['warn']} 条")
-    if summary.get("review"):
-        extra.append(f"待确认 {summary['review']} 条")
-    if extra:
-        lines.append("（另有" + "、".join(extra) + "，不拦截；可用 supervision_check 查看）")
+    lines = []
+    if n:
+        lines.append(f"【Project Supervision 自动监理】项目 {pid}：自动检查发现 {n} 项「拦截」，必须修完才能继续/结束：")
+        shown = blocks[:8]
+        for f in shown:
+            file = f.get("file") or f.get("target") or "项目"
+            loc = str(file) + (f":{f['line']}" if f.get("line") else "")
+            line = f"- [{f.get('rule_id')}] {loc}：{f.get('message') or ''}"
+            if f.get("fix"):
+                line += f" → 怎么改：{f['fix']}"
+            lines.append(line)
+        if n > len(shown):
+            lines.append(f"- …还有 {n - len(shown)} 项，运行 supervision check --project {pid} 查看全部")
+        extra = []
+        if summary.get("warn"):
+            extra.append(f"提醒 {summary['warn']} 条")
+        if summary.get("review"):
+            extra.append(f"待确认 {summary['review']} 条")
+        if extra:
+            lines.append("（另有" + "、".join(extra) + "，不拦截；可用 supervision_check 查看）")
+    if nudges:
+        lines.append(f"【用户在看板督促你修复（{len(nudges)} 条）】必须处理，修完才能结束：")
+        for nd in nudges[:8]:
+            loc = nd.get("file") or nd.get("glob") or "整个项目"
+            line = f"- [{nd.get('rule')}] {loc}：{nd.get('message') or ''}"
+            if nd.get("fix"):
+                line += f" → 怎么改：{nd['fix']}"
+            lines.append(line)
+        lines.append("对应问题消失后督促项会自动消除；不要忽略用户督促。")
     lines.append("请直接改项目文件、按「怎么改」逐条修掉；改完会自动再检查。拦截没清零前不得声称通过/可交付，也不要用豁免掩盖。")
     return "\n".join(lines)
 
@@ -533,8 +544,11 @@ def run_hook_event(home, event, payload=None, cwd=None, project_key=None):
             summary, blocks = autocheck.last_state(home, entry)
         else:
             return 0, "", ""
-        if int(summary.get("block", 0) or 0) > 0 or blocks:
-            return 2, "", _format_block_message(entry, blocks, summary)
+        from .state import pending_nudges
+
+        nudges = pending_nudges(home, entry["id"])
+        if int(summary.get("block", 0) or 0) > 0 or blocks or nudges:
+            return 2, "", _format_block_message(entry, blocks, summary, nudges=nudges)
         return 0, "", ""
     except Exception:  # noqa: BLE001 — a broken hook must never break the agent
         return 0, "", ""

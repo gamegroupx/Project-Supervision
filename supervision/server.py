@@ -73,6 +73,11 @@ from .pages import (
 )
 from .service import add_project, mounted_rulepack_ids, perform_check, perform_checks, remove_project
 from .state import (
+    remove_mute,
+    pending_nudges,
+    load_mutes,
+    add_nudge,
+    add_mute,
     add_signoff,
     add_waiver,
     checking_info,
@@ -295,6 +300,8 @@ def project_rows(home):
                 "stats": stats_summary(home, pid),
                 "deliverable": _deliverable_row(home, entry),
                 "hooks": _hooks_row(_hk_projects.get(pid) or {}, _global_hooks_on),
+                "mutes": load_mutes(home, pid),
+                "pending_nudges": pending_nudges(home, pid),
                 "checking": bool(checking_info(home, pid).get("checking")),
             }
         )
@@ -666,6 +673,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self._handle_waiver_add(pid, body)
                 if action == "waiver_remove":
                     return self._handle_waiver_remove(pid, body)
+                if action == "nudge":
+                    return self._handle_nudge_add(pid, body)
+                if action == "mute":
+                    return self._handle_mute_add(pid, body)
+                if action == "mute_remove":
+                    return self._handle_mute_remove(pid, body)
                 if action == "config":
                     return self._handle_config_put(pid, body)
                 if action == "strategies":
@@ -1496,11 +1509,19 @@ class Handler(BaseHTTPRequestHandler):
             if "未挂载任何规则包" in str(e) and override is None and lane is None:
                 return self._json(
                     200,
-                    {"ok": True, "project": entry["id"], "multi_lane": True, "lanes": {}, "note": "未绑定任何检查内容"},
+                    {
+                        "ok": True,
+                        "project": entry["id"],
+                        "multi_lane": True,
+                        "lanes": {},
+                        "pending_nudges": pending_nudges(home, entry["id"]),
+                        "note": "未绑定任何检查内容",
+                    },
                 )
             raise
+        nudges = pending_nudges(home, entry["id"])
         if len(outcomes) == 1:
-            return self._json(200, outcomes[0].report)
+            return self._json(200, {**outcomes[0].report, "pending_nudges": nudges})
         return self._json(
             200,
             {
@@ -1508,6 +1529,7 @@ class Handler(BaseHTTPRequestHandler):
                 "project": entry["id"],
                 "multi_lane": True,
                 "lanes": {o.lane: o.report for o in outcomes},
+                "pending_nudges": nudges,
             },
         )
 
@@ -1552,6 +1574,45 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"ok": False, "error": f"豁免参数非法：{e}"})
         status, days = waiver_status(waiver)
         return self._json(200, {"ok": True, "waiver": waiver, "status": status, "days": days})
+
+    def _handle_nudge_add(self, pid, body):
+        """看板点「督促 AI 修复」：登记督促项，AI 下次 status/check 或钩子触发时必须处理。"""
+        home = self.server.home
+        entry = _registry_entry(home, pid)
+        if entry is None:
+            return self._json(404, {"ok": False, "error": f"未找到项目：{pid}"})
+        try:
+            nudge = add_nudge(
+                home,
+                entry["id"],
+                str(body.get("rule") or ""),
+                file=body.get("file") if isinstance(body.get("file"), str) else None,
+                glob=body.get("glob") if isinstance(body.get("glob"), str) else None,
+                message=str(body.get("message") or ""),
+                fix=str(body.get("fix") or ""),
+            )
+        except ValueError as e:
+            return self._json(400, {"ok": False, "error": str(e)})
+        return self._json(200, {"ok": True, "nudge": nudge, "pending": pending_nudges(home, entry["id"])})
+
+    def _handle_mute_add(self, pid, body):
+        home = self.server.home
+        entry = _registry_entry(home, pid)
+        if entry is None:
+            return self._json(404, {"ok": False, "error": f"未找到项目：{pid}"})
+        try:
+            mute = add_mute(home, entry["id"], str(body.get("rule") or ""), str(body.get("glob") or "**/*"))
+        except ValueError as e:
+            return self._json(400, {"ok": False, "error": str(e)})
+        return self._json(200, {"ok": True, "mute": mute, "mutes": load_mutes(home, entry["id"])})
+
+    def _handle_mute_remove(self, pid, body):
+        home = self.server.home
+        entry = _registry_entry(home, pid)
+        if entry is None:
+            return self._json(404, {"ok": False, "error": f"未找到项目：{pid}"})
+        removed = remove_mute(home, entry["id"], str(body.get("rule") or ""), str(body.get("glob") or "**/*"))
+        return self._json(200, {"ok": True, "removed": removed, "mutes": load_mutes(home, entry["id"])})
 
     def _handle_waiver_remove(self, pid, body):
         """移除一条「先不管」记录（恢复检查）：waivers.json + project.json 里的都删。"""

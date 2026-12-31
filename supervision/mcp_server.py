@@ -555,6 +555,7 @@ MCP_INSTRUCTIONS = (
     "1) 先 supervision_status 看各项目/通道状态（自动刷新），需要全量结果时调用 supervision_check。"
     "2) 修复严格按 findings[].fix；存在未豁免 block（severity=block,status=fail）时不得声称可出包/可发布。"
     "3) 出口是否放行以 supervision gate 的 ok/退出码为准（CLI `supervision gate --verify-only --stage pack|release|export`），check 通过不等于 gate 通过。"
+    "3b) 若 supervision_status（项目行）/ supervision_check 的返回里带 pending_nudges（用户在看板点了「督促 AI 修复」的条目），必须优先按每条 fix 立即修复并 supervision_check，直到 pending_nudges 清空（对应 finding 消失后平台自动消除）；不得忽略用户督促。"
     "4) review 项必须人工签核（supervision signoff）；不要用 waive 掩盖 block——豁免需要负责人+原因（可设到期日或长期，由用户决定）。"
     "5) 方法论模板用 supervision_methodology_apply 接入（只写缺失文件，不覆盖）；绑定（规则包/方法论）为配置即加载。"
     "5b) 你新建或导入规则包/方法论时，自己判断它的层级并在调用里声明：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ scope:\"project\" + project:\"<项目id>\"——项目级只属于那个项目，别的项目不能绑定也不能引用它的规则；跨项目可复用的通用规则（命名/禁用词/体积/文档链接…）→ scope:\"generic\"（缺省即通用级）。supervision_rulepack_create / supervision_import_rulepack / supervision_import_methodology 都接受 scope/project 参数（也可写进 manifest 的 scope/project）。"
@@ -768,6 +769,9 @@ def call_tool(home, name, args):
             lane = args.get("lane") if isinstance(args.get("lane"), str) and args.get("lane") else None
             _lanes, outcomes = perform_checks(home, entry, rulepacks_override=override, lane_filter=lane, trigger="mcp")
             exit_code = aggregate_exit(outcomes)
+            from .state import pending_nudges
+
+            nudges = pending_nudges(home, entry["id"])
             if len(outcomes) == 1:
                 outcome = outcomes[0]
                 report = outcome.report
@@ -780,6 +784,7 @@ def call_tool(home, name, args):
                     "findings": report["findings"],
                     "waived": report.get("waived", []),
                     "skipped": report.get("skipped", []),
+                    "pending_nudges": nudges,
                     "manifest_hash": report["manifest_hash"],
                     "report_path": str(outcome.report_json_path) if outcome.report_json_path else None,
                 }
@@ -792,6 +797,7 @@ def call_tool(home, name, args):
                     o.lane: {"status": o.report["status"], "summary": o.report["summary"], "findings": o.report["findings"], "report_path": str(o.report_json_path) if o.report_json_path else None}
                     for o in outcomes
                 },
+                "pending_nudges": nudges,
             }
 
         if name == "supervision_report":

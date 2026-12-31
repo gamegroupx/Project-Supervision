@@ -18,6 +18,7 @@ from .reports import render_markdown
 from .snapshot import build_snapshot, build_snapshot_with_cache, entries_to_hashes, safe_join
 from .state import (
     load_baseline,
+    load_mutes,
     load_signoffs,
     load_waivers,
     new_report_paths,
@@ -638,6 +639,22 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
             waived.append(wf)
         else:
             kept.append(f)
+
+    # 已删除的检查项（mutes）：彻底不再显示——不计拦截/提醒/已豁免；可在看板记录里恢复
+    mute_entries = load_mutes(home, project_id)
+    if mute_entries and kept:
+        kept = [
+            f
+            for f in kept
+            if not (
+                f.get("status") == "fail"
+                and any(
+                    str(m.get("rule") or "") == str(f.get("rule_id") or "")
+                    and _waiver_glob_matches(m.get("glob") or "**/*", f.get("file"))
+                    for m in mute_entries
+                )
+            )
+        ]
 
     # 存量基线（只减不增）：基线内的旧问题收进 baselined 列表——不计入拦截/提醒、不污染当前问题；新增的照常报
     baselined = []

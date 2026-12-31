@@ -67,8 +67,8 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 
 | 工具 | 参数 | 返回（JSON 文本） |
 | --- | --- | --- |
-| `supervision_status` | `project?`（id 或路径） | 全部或单个项目的 `status / summary / findings 摘要 / skipped / waivers`；文件在上次检查后改过会**先自动补检**再返回（`auto_checked` 列出补检项目） |
-| `supervision_check` | `project`（必填）、`lane?`（只跑某通道）、`rulepacks?`（临时覆盖挂载） | 立即执行一次检查（**硬规则：每次写完 / 改完文件立刻调用**）：`exit_code / status / summary / findings / waived / skipped / manifest_hash / report_path`（多通道时含 `lanes`） |
+| `supervision_status` | `project?`（id 或路径） | 全部或单个项目的 `status / summary / findings 摘要 / skipped / waivers / mutes / pending_nudges`；文件在上次检查后改过会**先自动补检**再返回（`auto_checked` 列出补检项目）。若项目带 `pending_nudges`（用户在看板点了「督促 AI 修复」）必须优先按 fix 修复 |
+| `supervision_check` | `project`（必填）、`lane?`（只跑某通道）、`rulepacks?`（临时覆盖挂载） | 立即执行一次检查（**硬规则：每次写完 / 改完文件立刻调用**）：`exit_code / status / summary / findings / waived / skipped / pending_nudges / manifest_hash / report_path`（多通道时含 `lanes`）；`pending_nudges` = 用户在看板督促修复的条目（修完对应 finding 消失后自动消除） |
 | `supervision_report` | `project`（必填） | 最近一次完整 `report.json`（`report/v0`）+ 文件路径 |
 | `supervision_rulepack_list` | — | 已安装规则包（`id / version / verified / rule_count / scope`（通用级或项目级）`/ project`（归属项目）`/ hash`） |
 | `supervision_methodology_list` | — | 已导入方法论模板（`gate_count / redline_count / program_count / rulepacks / scope / project`） |
