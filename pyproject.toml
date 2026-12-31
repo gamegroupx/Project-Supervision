@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "project-supervision"
 version = "1.0.0"
-description = "Project Supervision — 本地监理工程化平台（规则包 / 检查 / 报告 / 门禁 / watch / serve / methodology / MCP）"
+description = "Project Supervision — 本地工程监理平台（规则包、检查、报告、发布前验收、文件监听、HTTP 服务、方法论模板、MCP 接口）"
 requires-python = ">=3.10"
 dependencies = []
 

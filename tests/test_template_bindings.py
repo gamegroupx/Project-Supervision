@@ -275,7 +275,7 @@ def test_methodology_binding_api_and_gui(home, tmp_path, examples_dir, run_cli, 
         code, index = _http(port, "GET", "/")
         assert "方法论" in index
         code, detail = _http(port, "GET", "/project/api-game")
-        assert "这个项目在查什么" in detail and 'id="checks-tree"' in detail
+        assert "检查内容与规则" in detail and 'id="checks-tree"' in detail
     finally:
         srv.shutdown()
         srv.server_close()

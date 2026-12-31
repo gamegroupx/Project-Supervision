@@ -34,7 +34,7 @@ def test_agent_skill_entries_match_source():
 
 def test_readme_ai_install_prompt_and_skill_integration():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "让 AI 帮你安装" in readme
+    assert "通过 AI 助手完成安装" in readme
     assert "supervision start --demo" in readme
     assert "supervision` Skill" in readme
     assert "supervision mcp-config" in readme

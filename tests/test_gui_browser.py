@@ -146,14 +146,14 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             hook_cfg = json.loads((game / ".qoder" / "settings.local.json").read_text(encoding="utf-8"))
             assert {"PostToolUse", "Stop", "SessionStart"} <= set(hook_cfg["hooks"])
             expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=6000)
-            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已装", timeout=6000)
-            expect(page.locator("#auto-line")).to_contain_text("看板盯文件中", timeout=10000)
-            expect(page.locator("#btn-hook")).to_have_text("撤掉 Agent 钩子", timeout=5000)
-            # 页面里明说「暂停监理」与「撤掉 Agent 钩子」的区别
+            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已安装", timeout=6000)
+            expect(page.locator("#auto-line")).to_contain_text("文件监听中", timeout=10000)
+            expect(page.locator("#btn-hook")).to_have_text("取消安装 Agent 钩子", timeout=5000)
+            # 页面里明说「暂停监理」与「取消安装 Agent 钩子」的区别
             expect(page.locator("#auto-diff")).to_contain_text("暂停监理")
-            expect(page.locator("#auto-diff")).to_contain_text("撤掉 Agent 钩子")
+            expect(page.locator("#auto-diff")).to_contain_text("取消安装 Agent 钩子")
             expect(page.locator("#btn-pause")).to_have_text("暂停监理")
-            # 指标条用说人话的标签（都是「N 条」），问题卡片可见
+            # 指标条使用量词标签（均为「N 条」），问题卡片可见
             expect(page.locator("#p-counts")).to_contain_text("条拦截", timeout=10000)
             expect(page.locator("#p-counts")).to_contain_text("条规则通过")
             # 详情页包含首页卡片的进度维度（检查次数 / 发现问题 / 已解决）+ 指标说明 + 自动「可交付」判定
@@ -164,14 +164,14 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#p-funnel-note")).to_contain_text("指标说明")
             expect(page.locator("#p-funnel-note")).to_contain_text("可交付")
             expect(page.locator(".finding-card").first).to_be_visible(timeout=6000)
-            # 手动「检查一下 / 做一次验收」已撤掉；自动监理在跑时备用「立即重查」不显示
+            # 手动检查与验收入口已取消；自动监理运行时备用「重新检查」按钮不显示
             expect(page.locator("#btn-check")).to_have_count(0)
             expect(page.locator("#btn-gate")).to_have_count(0)
             expect(page.locator("#btn-check-fallback")).to_be_hidden()
-            # 自动判定：有拦截 → 还不能交付（不需要人点）
+            # 自动判定：存在拦截项时判定为不可交付（无需手动触发）
             banner = page.locator("#p-deliver .gate-banner")
             expect(banner).to_be_visible(timeout=8000)
-            expect(banner).to_contain_text("还不能交付")
+            expect(banner).to_contain_text("不可交付")
             expect(banner).to_contain_text("拦截")
             # 监理日志分页：第 1 页有日志 + 分页器
             expect(page.locator("#journal")).to_contain_text("检查", timeout=5000)
@@ -209,7 +209,7 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
 
             # 7) 绑定弹框：再绑定一个规则包（prd.docs），chip 出现
             page.click("#btn-bind")
-            expect(page.locator("#bind-modal")).to_contain_text("可以绑多个规则包，全部生效", timeout=4000)
+            expect(page.locator("#bind-modal")).to_contain_text("可绑定多个规则包，全部生效", timeout=4000)
             page.wait_for_selector("#bind-pick input[data-kind='rulepack'][value='prd.docs']", timeout=6000)
             page.check("#bind-pick input[data-kind='rulepack'][value='prd.docs']")
             page.click("#bind-save")
@@ -242,27 +242,27 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=5000)
             expect(page.locator("#btn-check-fallback")).to_be_hidden()
 
-            # 9b) 自动监理：撤掉 / 再装回 Agent 钩子（项目页按钮）
+            # 9b) 自动监理：卸载并重新安装 Agent 钩子（项目页按钮）
             page.click("#btn-hook")
-            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子未装", timeout=6000)
-            expect(page.locator("#auto-msg")).to_contain_text("已撤掉", timeout=5000)
+            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子未安装", timeout=6000)
+            expect(page.locator("#auto-msg")).to_contain_text("已取消安装", timeout=5000)
             assert not (game / ".qoder" / "settings.local.json").read_text(encoding="utf-8").count("supervision hook")
             page.click("#btn-hook")
-            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已装", timeout=6000)
-            expect(page.locator("#auto-msg")).to_contain_text("已装好", timeout=5000)
+            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已安装", timeout=6000)
+            expect(page.locator("#auto-msg")).to_contain_text("已安装", timeout=5000)
             assert "Stop" in json.loads((game / ".qoder" / "settings.local.json").read_text(encoding="utf-8"))["hooks"]
 
             # 10) 回「我的项目」：顶部 Agent 连接小状态条（点击弹框看详情）+ 项目卡片（监理中 + 最新结论 + 漏斗）
             page.goto(base + "/")
             expect(page.locator("#agent-strip")).to_be_visible(timeout=8000)
             expect(page.locator("#agent-strip-items")).to_contain_text("钩子", timeout=8000)
-            expect(page.locator("#agent-strip-items")).to_contain_text("看板盯文件 · 运行中", timeout=8000)
+            expect(page.locator("#agent-strip-items")).to_contain_text("文件监听 · 运行中", timeout=8000)
             expect(page.locator("#agent-modal")).to_be_hidden()
             page.click("#agent-strip")
             expect(page.locator("#agent-modal")).to_be_visible(timeout=4000)
             expect(page.locator("#agent-panel")).to_contain_text("Agent 连接", timeout=4000)
-            expect(page.locator("#live-ind")).to_contain_text("看板盯文件：运行中", timeout=8000)
-            expect(page.locator("#agent-rows")).to_contain_text("已装", timeout=8000)
+            expect(page.locator("#live-ind")).to_contain_text("文件监听：运行中", timeout=8000)
+            expect(page.locator("#agent-rows")).to_contain_text("已安装", timeout=8000)
             page.click("#agent-modal-close")
             expect(page.locator("#agent-modal")).to_be_hidden()
             card = page.locator(".proj-card[data-card='pixel-quest']")
@@ -270,7 +270,7 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(card.locator(".proj-name")).to_have_text("狗粮游戏")
             expect(card).to_contain_text("监理中")
             expect(card.locator(".proj-latest")).to_contain_text("拦截")
-            expect(card.locator(".proj-latest")).to_contain_text("还不能交付")
+            expect(card.locator(".proj-latest")).to_contain_text("不可交付")
             expect(card.locator(".deliver-tag")).to_be_visible(timeout=4000)
             expect(card.locator(".proj-funnel")).to_contain_text("检查次数")
             expect(card.locator(".proj-funnel")).not_to_contain_text("发布前验收")
@@ -284,9 +284,9 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#rp-list")).to_contain_text("像素美术基础规范", timeout=6000)
             page.click(".rp-detail[data-id='art.pixel-basics']")
             expect(page.locator("#rp-modal")).to_be_visible(timeout=5000)
-            expect(page.locator("#rp-modal-body")).to_contain_text("查什么")
+            expect(page.locator("#rp-modal-body")).to_contain_text("检查内容")
             expect(page.locator("#rp-modal-body")).to_contain_text("art.naming.snake_case")
-            expect(page.locator("#rp-modal-body")).to_contain_text("怎么改")
+            expect(page.locator("#rp-modal-body")).to_contain_text("修复方法")
             page.click("#rp-modal-close")
             zip_path = _make_demo_pack(tmp_path)
             page.set_input_files("#rp-files", str(zip_path))
@@ -366,11 +366,11 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#gate-msg")).to_contain_text("已保存", timeout=5000)
             assert "require_review = true" in (home / "config.toml").read_text(encoding="utf-8")
             # 自动监理设置：看板心跳状态 + 钩子状态 + 一键给所有项目装钩子
-            expect(page.locator("#auto-status-line")).to_contain_text("看板盯文件中", timeout=6000)
+            expect(page.locator("#auto-status-line")).to_contain_text("文件监听运行中", timeout=6000)
             expect(page.locator("#auto-status-line")).to_contain_text("Agent 钩子（全局）", timeout=5000)
             expect(page.locator("#auto-targets")).to_contain_text("pixel-quest", timeout=5000)
             page.click("#auto-install-all")
-            expect(page.locator("#auto-msg")).to_contain_text("已装好", timeout=8000)
+            expect(page.locator("#auto-msg")).to_contain_text("已安装", timeout=8000)
             # 「无脑复制」安装提示词：给 AI 助手，让 Agent 自己装钩子
             prompt_val = page.input_value("#auto-prompt")
             assert "supervision_agent_hooks" in prompt_val and "global" in prompt_val

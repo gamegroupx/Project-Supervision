@@ -70,7 +70,7 @@ def project_lock(home, project_id, timeout=30.0):
             except OSError:
                 if time.monotonic() >= deadline:
                     raise ConfigError(
-                        f"项目 {project_id} 正在被另一个检查占用（等待锁超时 {timeout:g}s），请稍后重试"
+                        f"项目 {project_id} 正在被其他检查任务占用，等待锁超时 {timeout:g} 秒，请稍后重试。"
                     )
                 time.sleep(0.05)
         yield
@@ -152,7 +152,7 @@ def save_rulecache(home, project_id, lane, cache):
 
 
 def archive_lane(home, project_id, lane):
-    """把已解绑通道的状态/报告移到 lanes-archive/ —— 避免旧 findings 继续显示在页面上。"""
+    """将已取消绑定通道的状态与报告移入 lanes-archive/，避免旧问题继续显示在页面上。"""
     import shutil
 
     base = project_state_dir(home, project_id)
@@ -358,7 +358,7 @@ def waiver_status(waiver, today=None):
     if not rule or not glob or not reason:
         return "invalid", None
     if not expires:
-        return "active", None  # 长期有效（直到手动恢复）
+        return "active", None  # 长期有效，直至手动恢复检查
     try:
         exp = datetime.date.fromisoformat(expires)
     except ValueError:
@@ -396,8 +396,8 @@ def load_project_waivers_file(home, project_id):
 def add_waiver(home, project_id, rule, glob, reason, expires, owner=""):
     """Validate + persist a waiver into ~/.supervision/projects/<id>/waivers.json.
 
-    Replaces an existing waiver with the same (rule, glob). `expires` optional ("" = 长期有效)；
-    `reason` 留空时记为「手动忽略」。Raises ValueError on bad inputs/date.
+    Replaces an existing waiver with the same (rule, glob). `expires` 可为空，空值表示长期有效；
+    `reason` 留空时记为「手动忽略」。非法输入或日期格式错误抛出 ValueError。
     """
     import datetime
 
@@ -427,7 +427,7 @@ def add_waiver(home, project_id, rule, glob, reason, expires, owner=""):
         home,
         project_id,
         "waive",
-        f"豁免：{rule} @ {glob}（{'到期 ' + expires if expires else '长期有效'}）",
+        f"豁免：{rule} @ {glob}，{'到期日 ' + expires if expires else '长期有效'}。",
         owner=(owner or "").strip() or None,
         expires=expires or None,
     )
@@ -446,7 +446,7 @@ def remove_waiver(home, project_id, rule, glob):
     if len(keep) == len(waivers):
         return False
     save_project_waivers(home, project_id, keep)
-    journal_append(home, project_id, "waive", f"恢复检查（取消豁免）：{rule} @ {glob}")
+    journal_append(home, project_id, "waive", f"恢复检查：取消豁免 {rule} @ {glob}。")
     return True
 
 
@@ -470,7 +470,7 @@ def merged_waiver_rows(home, project_id, project_waivers=None):
     return rows
 
 
-# ---------------------------------------------------------------- mutes（删除的检查项：不再显示）
+# ---------------------------------------------------------------- mutes（已删除的检查项：不再显示）
 
 
 def mutes_file(home, project_id):
@@ -491,7 +491,7 @@ def save_mutes(home, project_id, mutes):
 
 
 def add_mute(home, project_id, rule, glob="**/*"):
-    """彻底隐藏这条检查项（不修代码、不改规则；可在记录里恢复）。"""
+    """隐藏该检查项：不修改代码也不修改规则，可在处理记录中恢复显示。"""
     rule = (rule or "").strip()
     glob = (glob or "**/*").strip() or "**/*"
     if not rule:
@@ -501,7 +501,7 @@ def add_mute(home, project_id, rule, glob="**/*"):
     entry = {"rule": rule, "glob": glob, "created_at": now_iso()}
     mutes.append(entry)
     save_mutes(home, project_id, mutes)
-    journal_append(home, project_id, "mute", f"删除检查项（不再显示）：{rule} @ {glob}")
+    journal_append(home, project_id, "mute", f"不再显示该检查项：{rule} @ {glob}。")
     return entry
 
 
@@ -513,7 +513,7 @@ def remove_mute(home, project_id, rule, glob="**/*"):
     if len(keep) == len(mutes):
         return False
     save_mutes(home, project_id, keep)
-    journal_append(home, project_id, "mute", f"恢复已删除的检查项：{rule} @ {glob}")
+    journal_append(home, project_id, "mute", f"恢复显示已删除的检查项：{rule} @ {glob}。")
     return True
 
 
@@ -542,14 +542,14 @@ def pending_nudges(home, project_id):
 
 
 def add_nudge(home, project_id, rule, file=None, glob=None, message="", fix=""):
-    """用户在看板点「督促 AI 修复」：登记一条待办，AI 下次 status/check 或钩子触发时必须处理。"""
+    """看板触发「督促 AI 修复」时登记一条待办，AI 在下次 status/check 或钩子触发时必须处理。"""
     rule = (rule or "").strip()
     if not rule:
         raise ValueError("rule 不能为空")
     file_v = (file or "").strip() or None
     glob_v = (glob or "").strip() or (file_v or "**/*")
     nudges = load_nudges(home, project_id)
-    # 同一 (rule, file, glob) 已有待督促 → 复用并刷新（不重复堆叠）
+    # 同一 rule、file、glob 已存在待督促记录时复用并刷新，不重复登记。
     for n in nudges:
         if (
             n.get("status") == "pending"
@@ -579,7 +579,7 @@ def add_nudge(home, project_id, rule, file=None, glob=None, message="", fix=""):
 
 
 def reconcile_nudges(home, project_id, findings):
-    """检查跑完后：对应 finding 已消失的 pending 督促项自动标记为已修复。"""
+    """检查完成后，将对应问题已消失的待督促项自动标记为已修复。"""
     all_n = load_nudges(home, project_id)
     active = [
         (str(f.get("rule_id") or ""), f.get("file"))
@@ -834,7 +834,7 @@ def baseline_file(home, project_id):
 
 
 def load_baseline(home, project_id):
-    """[{rule_id, file, count}] —— 基线内允许存在的旧问题（按 规则 + 文件 计数）。"""
+    """基线内允许存在的旧问题：[{rule_id, file, count}]，按规则与文件分别计数。"""
     data = read_json_lenient(baseline_file(home, project_id))
     raw = data.get("entries") if isinstance(data, dict) else None
     out = []
@@ -860,7 +860,7 @@ def save_baseline(home, project_id, entries):
 
 
 def baseline_from_findings(findings):
-    """把失败 findings 聚合为基线条目 [{rule_id, file, count}]（排除 advisory）。"""
+    """将失败的 findings 聚合为基线条目 [{rule_id, file, count}]，排除 advisory 项。"""
     counts = {}
     for f in findings or []:
         if not isinstance(f, dict) or f.get("status") != "fail" or f.get("advisory"):

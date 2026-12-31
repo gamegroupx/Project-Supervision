@@ -4,7 +4,7 @@
 status/check/report · add/remove project · rulepack list/import/create/export/remove · compose_rulepack ·
 methodology list/import/apply/remove · attach · gate ·
 waive/signoff · config · insights · doctor · demo · set_paused · journal · agent_hooks · allow_command.
-（「策略」已并入规则包：想合并规则包 / 调严 / 要求本人确认 → supervision_compose_rulepack。）
+（「策略」已并入规则包：合并规则包、调整规则级别、要求本人签核均使用 supervision_compose_rulepack。）
 Run with `supervision mcp` (stdin/stdout); diagnostics go to stderr only.
 """
 
@@ -22,7 +22,7 @@ from .service import aggregate_exit, perform_check, perform_checks
 TOOL_DEFS = [
     {
         "name": "supervision_status",
-        "description": "查看监理状态：已登记项目的最近状态 / summary / findings 摘要（传 project 只看单个项目）。文件有改动时会先自动补检再返回最新结果——所以任何时候都可以直接调用它拿最新状态",
+        "description": "查询监理状态：返回已登记项目的最近状态、summary 与 findings 摘要；传 project 只查询单个项目。文件有变更时先自动补检再返回最新结果，任意时刻调用均返回当前状态。",
         "inputSchema": {
             "type": "object",
             "properties": {"project": {"type": "string", "description": "项目 id 或路径（可选）"}},
@@ -30,7 +30,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_check",
-        "description": "对项目立即执行一次检查，返回 status / summary / findings。硬规则：每次写入/修改项目文件后必须立刻调用本工具；有未豁免 block 必须按 findings[].fix 修到没有拦截再继续/结束回复",
+        "description": "对项目立即执行一次检查，返回 status / summary / findings。硬规则：每次写入或修改项目文件后必须立即调用本工具；存在未豁免的 block 时必须按 findings[].fix 修复至无拦截，再继续或结束回复。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -38,16 +38,16 @@ TOOL_DEFS = [
                 "rulepacks": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "可选：临时覆盖 default 通道挂载的规则包 id 列表",
+                    "description": "可选：临时覆盖 default 通道绑定的规则包 id 列表",
                 },
-                "lane": {"type": "string", "description": "可选：只检查指定监理通道（default 或策略 id）"},
+                "lane": {"type": "string", "description": "可选：只检查指定监理通道（default 或方法论模板 / 策略通道 id）"},
             },
             "required": ["project"],
         },
     },
     {
         "name": "supervision_report",
-        "description": "读取项目最近一次完整 report.json（report/v0 协议）",
+        "description": "读取项目最近一次完整 report.json（report/v0 协议）。",
         "inputSchema": {
             "type": "object",
             "properties": {"project": {"type": "string", "description": "项目 id 或路径"}},
@@ -56,21 +56,21 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_rulepack_list",
-        "description": "列出已安装的规则包（id / version / verified / 规则数 / scope 通用级或项目级 / scope_label / project 归属项目 / 哈希）",
+        "description": "列出已安装的规则包：id / version / verified / 规则数 / scope 层级 / scope_label / project 归属项目 / 哈希。scope 取值为 generic（通用级）或 project（项目级）。",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "supervision_methodology_list",
-        "description": "列出已导入的方法论模板（门禁/红线/程序/关联规则包/scope 通用级或项目级/scope_label/project 归属项目）",
+        "description": "列出已导入的方法论模板：门禁 / 红线 / 检查程序 / 关联规则包 / scope 层级 / scope_label / project 归属项目。scope 取值为 generic（通用级）或 project（项目级）。",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "supervision_methodology_apply",
-        "description": "把已导入的方法论模板接入项目：拷贝其程序脚本、挂载规则包、写命令白名单、写入审计清单（不覆盖已有文件）",
+        "description": "将已导入的方法论模板接入项目：复制检查程序脚本、绑定规则包、写入命令白名单、写入审计清单；不覆盖已有文件",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "methodology": {"type": "string", "description": "已导入的方法论 id（如 game-engineering-methodology / export-kit）"},
+                "methodology": {"type": "string", "description": "已导入的方法论 id，如 game-engineering-methodology / export-kit"},
                 "project": {"type": "string", "description": "项目 id 或目录路径"},
             },
             "required": ["methodology", "project"],
@@ -78,7 +78,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_add_project",
-        "description": "登记一个本地项目目录（可自动探测写入 .supervision/project.json、挂规则包，并立即跑首次检查）——纯对话配置平台的第一步",
+        "description": "登记一个本地项目目录：可自动探测并写入 .supervision/project.json、绑定规则包并立即执行首次检查；纯对话配置平台的第一步",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -88,17 +88,17 @@ TOOL_DEFS = [
                 "rulepacks": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "挂到 default 通道的规则包 id 列表（可选）",
+                    "description": "绑定到 default 通道的规则包 id 列表（可选）",
                 },
-                "detect": {"type": "boolean", "description": "缺失时自动探测生成 .supervision/project.json（默认 true）"},
-                "check": {"type": "boolean", "description": "登记后立即跑首次检查（默认 true）"},
+                "detect": {"type": "boolean", "description": "配置缺失时自动探测并生成 .supervision/project.json（默认 true）"},
+                "check": {"type": "boolean", "description": "登记后立即执行首次检查（默认 true）"},
             },
             "required": ["path"],
         },
     },
     {
         "name": "supervision_import_rulepack",
-        "description": "导入一个规则包（本机目录或 zip 路径）：schema 校验 → 试跑 fixtures → 安装。层级（通用级 / 项目级）由你判断并在 scope/project 里声明（不给就沿用规则包清单自己的 scope，缺省通用级）；回复用户时说明它是通用级还是项目级（返回 pack.scope_label）。**更新已有规则包**：先 supervision_rulepack_list 看现有 id/version；保持同一 id、升 version 后重新导入即可（同一 id 会替换旧安装副本，已绑定项目不用重绑、下次 check 自动用新版；不要先 remove）。",
+        "description": "导入规则包（本机目录或 zip 路径）：执行 schema 校验、fixtures 试跑后安装。层级需调用方判断并在 scope/project 中声明；未声明时沿用规则包清单自身的 scope，缺省为通用级。向用户说明该包为通用级还是项目级，取返回的 pack.scope_label。更新已有规则包：先调用 supervision_rulepack_list 确认现有 id 与 version，保持同一 id 不变并升 version 后重新导入；同一 id 会替换旧安装副本，已绑定项目无需重新绑定，下次 check 自动使用新版；不要先执行 remove。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -107,16 +107,16 @@ TOOL_DEFS = [
                 "scope": {
                     "type": "string",
                     "enum": ["generic", "project"],
-                    "description": "层级：generic 通用级（任何项目可绑）/ project 项目级（只属于 project 指定的项目：别的项目不能绑定、也不能引用它的规则）。检查的文件/脚本都在某个项目里 → 项目级；跨项目可复用的通用规则 → 通用级",
+                    "description": "层级：generic 通用级，任何项目可绑；project 项目级，只属于 project 指定的项目，其它项目不能绑定、不能引用其规则。检查对象位于某个项目内时选 project；跨项目可复用的通用规则选 generic",
                 },
-                "project": {"type": "string", "description": "scope=project 时的归属项目 id（如 my-app）；只给 project 不给 scope 也按项目级"},
+                "project": {"type": "string", "description": "scope=project 时的归属项目 id，如 my-app；只给 project 不给 scope 时按项目级处理"},
             },
             "required": ["path"],
         },
     },
     {
         "name": "supervision_import_methodology",
-        "description": "导入别人的方法论（Skill 目录 / methodology.json / Markdown / zip 路径）为模板（生成模板规则包 + 审计清单）。层级由你判断并在 scope/project 里声明（不给就沿用方法论清单自己的，缺省通用级）；它的生成规则包跟随同一层级；回复用户时说明它是通用级还是项目级（返回 methodology.scope_label）。**更新已有方法论**：先 supervision_methodology_list 看现有 id/version；保持同一 id、升 version 重新导入（替换模板 + 重新生成 <id>.gates；已绑定项目不用重绑、不要先 remove）；程序脚本已 apply 进项目的不覆盖（新增程序再 apply；改内容需显式更新项目里的脚本）。",
+        "description": "导入外部方法论（Skill 目录 / methodology.json / Markdown / zip 路径）为模板，生成模板规则包与审计清单。层级需调用方判断并在 scope/project 中声明；未声明时沿用方法论清单自身的 scope，缺省为通用级；其生成的规则包跟随同一层级。向用户说明该模板为通用级还是项目级，取返回的 methodology.scope_label。更新已有方法论：先调用 supervision_methodology_list 确认现有 id 与 version，保持同一 id 不变并升 version 后重新导入，替换模板并重新生成 <id>.gates；已绑定项目无需重新绑定，不要先执行 remove。已 apply 进项目的检查程序脚本不会被覆盖：新增脚本需再次 apply；修改已有脚本内容需显式更新项目内的脚本。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -126,22 +126,22 @@ TOOL_DEFS = [
                 "scope": {
                     "type": "string",
                     "enum": ["generic", "project"],
-                    "description": "层级：generic 通用级（任何项目可绑）/ project 项目级（只属于 project 指定的项目，别的项目不能绑定它）",
+                    "description": "层级：generic 通用级，任何项目可绑；project 项目级，只属于 project 指定的项目，其它项目不能绑定",
                 },
-                "project": {"type": "string", "description": "scope=project 时的归属项目 id（如 my-app）"},
+                "project": {"type": "string", "description": "scope=project 时的归属项目 id，如 my-app"},
             },
             "required": ["path"],
         },
     },
     {
         "name": "supervision_attach",
-        "description": "给项目绑定 / 解绑规则包，或挂上 / 卸下方法论模板（配置即加载：模板会成为独立监理通道 + 接入程序）。规则包是唯一绑定单位（原「策略」并入规则包——要合并/调严先用 supervision_compose_rulepack 生成组合规则包再绑）。项目级（只属于某个项目）的规则包 / 方法论不能绑到别的项目（会被拒）。",
+        "description": "为项目绑定或解绑规则包，或接入或取消方法论模板（配置即加载：模板成为独立监理通道并接入检查程序）。规则包是唯一绑定单位，原「策略」已并入规则包；需要合并规则包或调严时，先用 supervision_compose_rulepack 生成组合规则包再绑定。项目级规则包与方法论只属于原项目，绑定到其它项目会被拒绝。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string", "description": "项目 id 或路径"},
                 "rulepacks": {"type": "array", "items": {"type": "string"}, "description": "要绑定的规则包 id 列表"},
-                "methodologies": {"type": "array", "items": {"type": "string"}, "description": "要绑定的方法论模板 id 列表（= 绑它的规则包 + 接入检查程序）"},
+                "methodologies": {"type": "array", "items": {"type": "string"}, "description": "要绑定的方法论模板 id 列表，等同绑定其规则包并接入检查程序"},
                 "remove_rulepacks": {"type": "array", "items": {"type": "string"}},
                 "remove_methodologies": {"type": "array", "items": {"type": "string"}},
             },
@@ -150,7 +150,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_gate",
-        "description": "出口门禁（只校验不写戳）：返回 ok / reasons / lanes；是否可出包/可发布以此为准",
+        "description": "出口门禁校验，只校验不写戳：返回 ok / reasons / lanes；是否可出包、可发布以本结果为准。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -164,7 +164,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_waive",
-        "description": "登记一条豁免（rule + glob + reason；expires 可选：不填 = 长期有效，直到用户手动恢复；负责人可选）。需用户明确同意后才调用；不得用来掩盖 block",
+        "description": "登记一条豁免：需 rule + glob + reason，expires 与 owner 可选。expires 不填即长期有效，直到用户手动恢复检查。需在用户明确同意后才调用；不得用于掩盖 block",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -172,7 +172,7 @@ TOOL_DEFS = [
                 "rule": {"type": "string"},
                 "glob": {"type": "string"},
                 "reason": {"type": "string"},
-                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD（可空 = 长期有效，直到手动恢复）"},
+                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD（可空，表示长期有效至手动恢复）"},
                 "owner": {"type": "string"},
             },
             "required": ["project", "rule", "glob", "reason"],
@@ -180,20 +180,20 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_baseline",
-        "description": "存量基线（只减不增）：把当前已有的问题记成「基线内旧问题」——不阻断、不计入当前问题；之后新增的问题照常拦截。action=show 查看 / update 用最近一次检查结果更新基线（只允许收紧缩小；要扩大或初次建立需 force=true，并先向用户说明）/ clear 清空。",
+        "description": "存量基线（只减不增）：把当前已存在的问题记为基线内旧问题，不阻断、不计入当前问题；此后新增的问题照常拦截。action=show 查看；action=update 用最近一次检查结果更新基线，只允许收紧缩小，扩大基线或初次建立需 force=true 并先向用户说明；action=clear 清空。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string", "description": "项目 id 或路径"},
                 "action": {"type": "string", "enum": ["show", "update", "clear"], "description": "默认 show"},
-                "force": {"type": "boolean", "description": "action=update 时：接受比现有基线更多/更大的问题（需向用户说明理由）"},
+                "force": {"type": "boolean", "description": "action=update 时接受比现有基线更多或更大的问题，需先向用户说明理由"},
             },
             "required": ["project"],
         },
     },
     {
         "name": "supervision_relocate_project",
-        "description": "项目目录搬走 / 改名后重新定位登记：把登记的 path 改成新目录（只改登记，不动任何项目文件）。",
+        "description": "项目目录移动或改名后重新定位登记：把登记的 path 改为新目录，只修改登记信息，不改动任何项目文件。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -205,7 +205,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_signoff",
-        "description": "人工签核一个 review 项（由用户/负责人确认后才调用，AI 不得代签）",
+        "description": "人工签核一个 review 项：需在用户或负责人确认后调用，AI 不得代签",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -214,14 +214,14 @@ TOOL_DEFS = [
                 "glob": {"type": "string", "description": "默认 **/*"},
                 "reason": {"type": "string"},
                 "owner": {"type": "string"},
-                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD（可空=长期）"},
+                "expires": {"type": "string", "description": "到期日 YYYY-MM-DD（可空，表示长期有效）"},
             },
             "required": ["project", "rule", "reason"],
         },
     },
     {
         "name": "supervision_remove_project",
-        "description": "移除项目登记（只删平台登记与状态，不动项目文件）",
+        "description": "删除项目登记：只删除平台登记信息与状态数据，不改动项目文件",
         "inputSchema": {
             "type": "object",
             "properties": {"project": {"type": "string", "description": "项目 id 或路径"}},
@@ -230,28 +230,28 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_doctor",
-        "description": "环境 / 项目诊断：逐项 ✓/!/✗ 并给出修复命令（含检查程序需要的运行环境 node/ruby/python3 等）；传 project 只看单个项目；传 fix:true 尝试一键安装缺失的运行环境（用系统包管理器，如 macOS Homebrew——先征得用户同意）",
+        "description": "环境与项目诊断：逐项给出通过、提醒、不通过结论及对应修复命令，含检查程序所需运行环境（node / ruby / python3 等）。传 project 只诊断单个项目；传 fix:true 尝试安装缺失的运行环境，使用系统包管理器（如 macOS Homebrew），需在用户同意后调用",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string", "description": "项目 id 或路径（可选）"},
-                "fix": {"type": "boolean", "description": "可选：缺运行环境时尝试一键安装（需用户同意后调用）"},
+                "fix": {"type": "boolean", "description": "可选：缺少运行环境时尝试自动安装，需在用户同意后调用"},
             },
         },
     },
     {
         "name": "supervision_insights",
-        "description": "跨项目治理洞察：各项目历史状态条 / 高频规则 / 到期豁免与签核台账 / LLM 用量",
+        "description": "跨项目治理洞察：各项目历史状态条 / 高频规则 / 到期豁免与签核台账 / LLM 用量。",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "supervision_demo",
-        "description": "一键生成示例工作区（~/.supervision/demo：2 个示例项目 + 4 个示例规则包 + 策略 + 4 个方法论模板 + 示例豁免 + 首次检查）；可重复执行重置示例区，不动外部项目",
+        "description": "生成示例工作区 ~/.supervision/demo：2 个示例项目、4 个示例规则包、1 个组合规则包、4 个方法论模板、示例豁免与首次检查；可重复执行以重置示例区，不影响外部项目",
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
         "name": "supervision_config",
-        "description": "读取或写入全局配置 ~/.supervision/config.toml（[llm] / [server] / [gate] / [storage]）。不传 text = 读取；传 text = 校验并保存",
+        "description": "读取或写入全局配置 ~/.supervision/config.toml，含 [llm] / [server] / [gate] / [storage]。不传 text 表示读取；传 text 表示校验并保存",
         "inputSchema": {
             "type": "object",
             "properties": {"text": {"type": "string", "description": "可选的完整 config.toml 文本（写入）"}},
@@ -259,14 +259,14 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_rulepack_create",
-        "description": "用 manifest + fixtures 直接创建并安装一个规则包（等价网页「高级：手动创建一个规则包」）。带 fixtures 才会是 verified。层级（通用级 / 项目级）由你判断：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ 传 scope:'project' + project:'<项目id>'；跨项目可复用的通用规则 → scope:'generic'（或省略，缺省通用级）。也可把 scope/project 写进 manifest。回复用户时说明它是通用级还是项目级（返回 pack.scope_label）。**更新已有规则包**：先 supervision_rulepack_list 看现有 id/version；保持同一 id、升 version + 新 fixtures 重新 create 即可（替换旧安装副本，已绑定项目不用重绑；不要先 remove）。",
+        "description": "用 manifest + fixtures 直接创建并安装规则包，等价于网页「高级：手动创建一个规则包」。提供 fixtures 时才会标记为 verified。层级需调用方判断：仅单个项目使用的检查（该项目自身的文档、脚本、命令）传 scope:'project' 与 project:'<项目id>'；跨项目可复用的通用规则传 scope:'generic' 或省略，缺省为通用级。也可把 scope/project 写入 manifest。向用户说明该包为通用级还是项目级，取返回的 pack.scope_label。更新已有规则包：先调用 supervision_rulepack_list 确认现有 id 与 version，保持同一 id 不变并升 version、更新 fixtures 后重新 create，会替换旧安装副本，已绑定项目无需重新绑定；不要先执行 remove。",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "manifest": {"type": "object", "description": "Rulepack v0 清单对象（schema/id/version/rules…，见 docs/rulepack-spec.md；可含 scope/project）"},
+                "manifest": {"type": "object", "description": "Rulepack v0 清单对象，含 schema/id/version/rules 等字段，见 docs/rulepack-spec.md；可含 scope/project"},
                 "fixtures": {
                     "type": "object",
-                    "description": "{good: {相对路径: 文本}, bad: {相对路径: 文本}}（可选；提供才会验证为 verified）",
+                    "description": "{good: {相对路径: 文本}, bad: {相对路径: 文本}}（可选；提供后才会验证为 verified）",
                     "properties": {
                         "good": {"type": "object"},
                         "bad": {"type": "object"},
@@ -275,9 +275,9 @@ TOOL_DEFS = [
                 "scope": {
                     "type": "string",
                     "enum": ["generic", "project"],
-                    "description": "层级：generic 通用级 / project 项目级（只属于 project 指定的项目）。传了会覆盖 manifest 里的 scope",
+                    "description": "层级：generic 通用级；project 项目级，只属于 project 指定的项目。传值后覆盖 manifest 内的 scope",
                 },
-                "project": {"type": "string", "description": "scope=project 时的归属项目 id（如 my-app）"},
+                "project": {"type": "string", "description": "scope=project 时的归属项目 id，如 my-app"},
                 "trust_script": {"type": "boolean"},
             },
             "required": ["manifest"],
@@ -285,7 +285,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_rulepack_export",
-        "description": "把已安装规则包导出为确定性 zip（可备份 / 分享给其它机器）",
+        "description": "把已安装规则包导出为确定性 zip，用于备份或迁移至其它机器。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -297,7 +297,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_rulepack_remove",
-        "description": "卸载一个规则包（不动项目配置；项目仍挂载时下次检查会提示未安装）。只想更新内容不用卸载——同一 id 升 version 重新导入即替换旧副本。",
+        "description": "删除已安装的规则包：不修改项目配置，项目仍绑定该包时下次检查会提示未安装。仅更新内容时无需删除，同一 id 升 version 重新导入即替换旧副本。",
         "inputSchema": {
             "type": "object",
             "properties": {"id": {"type": "string"}},
@@ -306,7 +306,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_compose_rulepack",
-        "description": "组合规则包（规则复用）：从已安装规则包里挑规则（ref 引用，不复制定义）打成一个新规则包；可对单条规则调级别（severity），并可要求发布前验收时「待确认」项必须本人确认。规则包是唯一绑到项目上的单位（原「策略」已并入规则包）。若引用了项目级（只属于某个项目）规则包的规则，组合包自动继承该项目的归属，只能绑那个项目。",
+        "description": "组合规则包（规则复用）：从已安装规则包中挑选规则，以 ref 引用而不复制定义，生成新规则包。可对单条规则调整级别（severity），并可要求发布前验收时人工确认项必须由本人签核。规则包是唯一绑定到项目上的单位，原「策略」已并入规则包。若引用了项目级规则包的规则，组合包自动继承该项目的归属，只能绑定那个项目。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -324,7 +324,7 @@ TOOL_DEFS = [
                     },
                 },
                 "require_review": {
-                    "description": "true / 阶段数组（如 ['release']）",
+                    "description": "true 或阶段数组（如 ['release']）",
                     "anyOf": [{"type": "boolean"}, {"type": "array", "items": {"type": "string"}}],
                 },
             },
@@ -333,31 +333,31 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_methodology_remove",
-        "description": "移除一个方法论模板（默认同时卸载它安装的规则包；keep_rulepacks=true 时保留）。只想更新内容不用卸载——同一 id 升 version 重新导入即替换。",
+        "description": "删除方法论模板：默认同时删除其安装的规则包，keep_rulepacks=true 时保留。仅更新内容时无需删除，同一 id 升 version 重新导入即替换。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "id": {"type": "string"},
-                "keep_rulepacks": {"type": "boolean", "description": "默认 false（同时卸载模板生成的规则包）"},
+                "keep_rulepacks": {"type": "boolean", "description": "默认 false，同时删除模板生成的规则包"},
             },
             "required": ["id"],
         },
     },
     {
         "name": "supervision_set_paused",
-        "description": "启动 / 暂停一个项目的监理：暂停后文件监听不再自动检查（手动 check 仍可用）；状态变化写入监理日志",
+        "description": "启动或暂停单个项目的监理：暂停后文件监听不再自动检查，手动 check 仍可用；状态变化写入监理日志",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string", "description": "项目 id 或路径"},
-                "paused": {"type": "boolean", "description": "true=暂停，false=启动"},
+                "paused": {"type": "boolean", "description": "true 为暂停，false 为启动"},
             },
             "required": ["project", "paused"],
         },
     },
     {
         "name": "supervision_journal",
-        "description": "读取项目的监理日志（登记 / 启动暂停 / 检查 / 门禁 / 豁免 / 签核 / 挂载等事件，最新在前）",
+        "description": "读取项目的监理日志：登记、启动与暂停、检查、出口校验、豁免、签核、绑定等事件，按时间倒序返回。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -369,33 +369,33 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_agent_hooks",
-        "description": "自动监理钩子（让 AI 每次写完文件自动被检查、拦截未修完不让停）：安装 / 撤掉 / 查看钩子。支持 Qoder CN（.qoder/settings.local.json · ~/.qoder-cn/settings.json）、Claude Code（.claude/*）、WorkBuddy·CodeBuddy（.codebuddy/settings*.json）、Trae（.trae/hooks.json · ~/.trae-cn/hooks.json）、Codex（.codex/hooks.json · ~/.codex/hooks.json）；默认按本机在用的 Agent 自动识别。返回 targets 与 next（装好后还需用户一次性确认的 Agent，如 /hooks 信任、Trae 本地自动运行），照着转告用户即可",
+        "description": "自动监理钩子：安装、删除或查看钩子。安装后 AI 每次写入文件都会自动被检查，拦截项未修完时不允许结束回复。支持 Qoder CN（.qoder/settings.local.json · ~/.qoder-cn/settings.json）、Claude Code（.claude/*）、WorkBuddy·CodeBuddy（.codebuddy/settings*.json）、Trae（.trae/hooks.json · ~/.trae-cn/hooks.json）、Codex（.codex/hooks.json · ~/.codex/hooks.json）；默认按本机在用的 Agent 自动识别。返回 targets 与 next，next 列出安装后仍需用户一次性确认的条目，如 /hooks 信任、Trae 本地自动运行，需原样转告用户",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["status", "install", "uninstall"], "description": "默认 status"},
-                "project": {"type": "string", "description": "项目 id 或路径（可选；不传 = 所有已登记项目）"},
-                "agent": {"type": "string", "enum": ["all", "qoder", "claude", "workbuddy", "trae", "codex"], "description": "默认 all（按本机在用的 Agent 自动识别）"},
-                "scope": {"type": "string", "enum": ["project", "global"], "description": "project=项目本地配置（默认）；global=用户级配置，对所有项目生效"},
+                "project": {"type": "string", "description": "项目 id 或路径（可选；不传表示所有已登记项目）"},
+                "agent": {"type": "string", "enum": ["all", "qoder", "claude", "workbuddy", "trae", "codex"], "description": "默认 all，按本机在用的 Agent 自动识别"},
+                "scope": {"type": "string", "enum": ["project", "global"], "description": "project 为项目本地配置（默认）；global 为用户级配置，对所有项目生效"},
             },
         },
     },
     {
         "name": "supervision_allow_command",
-        "description": "允许一个项目运行某条白名单命令（command 类规则 / 检查程序用）：把 {bin, args_prefix} 加进项目的 commands.allow。当 check 报「命令不在 commands.allow 白名单中」时，把要放行的命令告诉用户、征得同意后调用本工具（args_prefix 为空 = 该 bin 任意参数都允许）",
+        "description": "为项目放行一条白名单命令（供 command 类规则与检查程序使用）：把 {bin, args_prefix} 写入项目的 commands.allow。当 check 返回「命令不在 commands.allow 白名单中」时，把待放行的命令告知用户并在征得同意后调用本工具；args_prefix 为空表示允许该 bin 的任意参数",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "project": {"type": "string", "description": "项目 id 或路径"},
                 "bin": {"type": "string", "description": "可执行文件名，如 python3 / pytest / npm / go"},
-                "args_prefix": {"type": "array", "items": {"type": "string"}, "description": "参数前缀（如 [\"tools/check_api.py\"] 或 [\"run\", \"lint\"]）"},
+                "args_prefix": {"type": "array", "items": {"type": "string"}, "description": "参数前缀，如 [\"tools/check_api.py\"] 或 [\"run\", \"lint\"]"},
             },
             "required": ["project", "bin"],
         },
     },
     {
         "name": "supervision_brief",
-        "description": "可选：生成一页项目监理简报（状态 / 在查什么 / 当前问题与「怎么改」/ 上次验收）。只在你确实需要把上下文整理给用户或别的 Agent 时按需调用——不要每次自动调（上下文要省着用）；默认最多列 12 条问题，full=true 列全部。",
+        "description": "按需调用，不在每轮自动调用：生成一页项目监理简报，含状态、检查内容、当前问题与修复方式、上次验收结果，用于向用户或其他 Agent 汇总项目上下文。默认最多列 12 条问题，full=true 列全部。",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -407,15 +407,15 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_guidance",
-        "description": "「指导型方法论」按需取用（不是检查规则，是「怎么做」的指南）：用户说「我想做一个 RPG / 第一次做某类东西，不太会」时用——传 query 按主题搜方法论库（匹配主题/名称/说明/文档标题，返回目录与文档清单；留空=列出全部）；或传 id 取内容（默认截断 6000 字，可用 file 只看某篇 / full 看全；大文档用 offset 翻页——返回 total_chars / next_offset，别一次把几十万字全拉进上下文）。拿到后照着它一步步给用户建议；检查/拦截仍由规则包负责。",
+        "description": "按需取用指导型方法论：内容为做法指引，不是检查规则。当用户提出想做某类内容或首次接触某类项目（例如开发一款 RPG）时调用。传 query 按主题检索方法论库，匹配主题、名称、说明与文档标题，返回目录与文档清单；query 留空则列出全部。传 id 读取内容：默认截断 6000 字，可用 file 只读其中一篇，full 读取全文；长文档用 offset 分页，返回 total_chars 与 next_offset，避免一次性把大量文本载入上下文。取回内容后据此为用户提供分步建议；检查与拦截仍由规则包负责。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "query": {"type": "string", "description": "想找的主题，如 RPG、世界观、游戏设计"},
-                "id": {"type": "string", "description": "方法论 id：取它的指导内容"},
-                "file": {"type": "string", "description": "只看其中一篇文档（相对路径，见返回的 docs 列表）"},
+                "id": {"type": "string", "description": "方法论 id：读取该条指导内容"},
+                "file": {"type": "string", "description": "只读其中一篇文档（相对路径，见返回的 docs 列表）"},
                 "full": {"type": "boolean", "description": "不截断（默认最多 6000 字）"},
-                "offset": {"type": "integer", "description": "从第几个字开始读（默认 0；翻页用上次返回的 next_offset）"},
+                "offset": {"type": "integer", "description": "从第几个字开始读（默认 0；翻页时传上次返回的 next_offset）"},
                 "max_chars": {"type": "integer", "description": "本次最多返回多少字（默认 6000）"},
             },
         },
@@ -447,8 +447,9 @@ APPROVAL_TOOL_NAMES = {
 }
 
 _APPROVAL_SUFFIX = (
-    "【写操作：平台会先挂起，须用户在看板首页点「允许」才执行——"
-    "先不带 approval_id 调用，拿到 needs_approval + approval_id；请用户确认后带上同一个 approval_id 以相同参数重试】"
+    "写操作需审批：平台先挂起该调用，须用户在看板首页点击「允许」后才执行。"
+    "先不带 approval_id 调用，取得 needs_approval 与 approval_id；"
+    "用户确认后带上同一 approval_id 以相同参数重试。"
 )
 
 
@@ -460,12 +461,12 @@ def approval_summary(name, args):
         if args.get("id"):
             bits.append(f"id={args.get('id')}")
         if args.get("name"):
-            bits.append(f"名称={args.get('name')}")
+            bits.append(f"显示名={args.get('name')}")
         if args.get("rulepacks"):
             bits.append("绑定规则包=" + ", ".join(str(x) for x in (args.get("rulepacks") or [])))
-        return "登记项目：" + " · ".join(b for b in bits if b)
+        return "登记项目：" + "；".join(b for b in bits if b)
     if name == "supervision_remove_project":
-        return f"移除项目登记：{args.get('project')}"
+        return f"删除项目登记：{args.get('project')}"
     if name == "supervision_attach":
         parts = []
         for key, label in (
@@ -477,40 +478,40 @@ def approval_summary(name, args):
             vals = args.get(key) or []
             if vals:
                 parts.append(f"{label}=" + ", ".join(str(x) for x in vals))
-        return f"修改项目 {args.get('project')} 的绑定：" + ("；".join(parts) if parts else "（无变更）")
+        return f"修改项目 {args.get('project')} 的绑定：" + ("；".join(parts) if parts else "无变更")
     if name == "supervision_import_rulepack":
-        return f"导入规则包：{args.get('path')}（scope={args.get('scope') or '沿用清单'}，project={args.get('project') or '—'}）"
+        return f"导入规则包：{args.get('path')}（scope={args.get('scope') or '沿用清单声明'}，project={args.get('project') or '无'}）"
     if name == "supervision_import_methodology":
-        return f"导入方法论：{args.get('path')}（scope={args.get('scope') or '沿用清单'}，project={args.get('project') or '—'}）"
+        return f"导入方法论：{args.get('path')}（scope={args.get('scope') or '沿用清单声明'}，project={args.get('project') or '无'}）"
     if name == "supervision_rulepack_create":
         m = args.get("manifest") if isinstance(args.get("manifest"), dict) else {}
         rules = m.get("rules") if isinstance(m.get("rules"), list) else []
         return (
             f"创建规则包：{m.get('id') or m.get('name') or '?'}"
-            f"（{len(rules)} 条规则，scope={args.get('scope') or m.get('scope') or 'generic'}，project={args.get('project') or m.get('project') or '—'}）"
+            f"（{len(rules)} 条规则，scope={args.get('scope') or m.get('scope') or 'generic'}，project={args.get('project') or m.get('project') or '无'}）"
         )
     if name == "supervision_rulepack_remove":
-        return f"卸载规则包：{args.get('id')}"
+        return f"删除规则包：{args.get('id')}"
     if name == "supervision_compose_rulepack":
         rules = args.get("rules") if isinstance(args.get("rules"), list) else []
         return f"创建组合规则包：{args.get('name') or '?'}（引用 {len(rules)} 条规则）"
     if name == "supervision_methodology_apply":
-        return f"接入检查程序：{args.get('methodology')} → 项目 {args.get('project')}"
+        return f"接入检查程序：{args.get('methodology')} 至项目 {args.get('project')}"
     if name == "supervision_methodology_remove":
-        return f"移除方法论：{args.get('id')}（keep_rulepacks={bool(args.get('keep_rulepacks'))}）"
+        return f"删除方法论模板：{args.get('id')}（keep_rulepacks={bool(args.get('keep_rulepacks'))}）"
     if name == "supervision_agent_hooks":
         action = args.get("action") or "status"
         if action == "status":
             return None
         return (
-            f"{'安装' if action == 'install' else '卸载'} Agent 钩子"
-            f"（scope={args.get('scope') or 'project'}，agent={args.get('agent') or 'all'}，project={args.get('project') or '全部'}）"
+            f"{'安装' if action == 'install' else '删除'} Agent 钩子配置"
+            f"（scope={args.get('scope') or 'project'}，agent={args.get('agent') or 'all'}，project={args.get('project') or '全部项目'}）"
         )
     if name == "supervision_allow_command":
         prefix = " ".join(str(x) for x in (args.get("args_prefix") or []))
         return f"放行命令：{args.get('bin')} {prefix}".rstrip() + f"（项目 {args.get('project')}）"
     if name == "supervision_waive":
-        return f"登记豁免：{args.get('rule')} @ {args.get('glob')}（项目 {args.get('project')}，到期 {args.get('expires') or '长期'}）"
+        return f"登记豁免：{args.get('rule')} @ {args.get('glob')}（项目 {args.get('project')}，到期日 {args.get('expires') or '长期有效'}）"
     if name == "supervision_signoff":
         return f"人工签核：{args.get('rule')}（项目 {args.get('project')}，原因：{args.get('reason')}）"
     if name == "supervision_baseline":
@@ -519,15 +520,15 @@ def approval_summary(name, args):
             return None
         return f"存量基线操作：{action}（项目 {args.get('project')}{'，force=true' if args.get('force') else ''}）"
     if name == "supervision_relocate_project":
-        return f"项目重定位：{args.get('project')} → {args.get('path')}"
+        return f"项目重定位：{args.get('project')} 改为 {args.get('path')}"
     if name == "supervision_set_paused":
         return f"{'暂停' if args.get('paused') else '启动'}监理：{args.get('project')}"
     if name == "supervision_doctor":
         if not args.get("fix"):
             return None
-        return f"诊断并一键安装缺失的运行环境（doctor fix：{args.get('project') or '全部'}）"
+        return f"诊断并安装缺失的运行环境（doctor fix：{args.get('project') or '全部项目'}）"
     if name == "supervision_demo":
-        return "生成示例工作区（supervision demo，只写平台目录 ~/.supervision/demo）"
+        return "生成示例工作区：supervision demo，仅写入平台目录 ~/.supervision/demo"
     if name == "supervision_config":
         if args.get("text") is None:
             return None
@@ -541,43 +542,47 @@ for _tool in TOOL_DEFS:
         _props = _schema.setdefault("properties", {})
         _props["approval_id"] = {
             "type": "string",
-            "description": "写操作审批 id：先不带它调用 → 平台不执行并返回 needs_approval + approval_id；请用户在看板点「允许」后带上它重试（同样参数，一次性）",
+            "description": "写操作审批 id：先不带该参数调用，平台不执行并返回 needs_approval 与 approval_id；用户在看板点击「允许」后，带上该 id 以相同参数重试，每个 id 仅可消费一次",
         }
         _tool["description"] = _tool["description"] + _APPROVAL_SUFFIX
 
 
 MCP_INSTRUCTIONS = (
     "Project Supervision 监理平台规则（MCP）："
-    "0) 自动监理（硬规则，用户不会手动点检查）：每次你写入/修改项目文件后，必须立刻调用 supervision_check；"
-    "另有自动通道兜底——Agent 钩子（supervision_agent_hooks 可查看/安装）在每次写入后自动把拦截回传、拦截未清零不让结束；"
-    "supervision_status 会先自动补检有改动的项目；看板/守护进程也监听文件。"
-    "未豁免 block 清零前必须按 findings[].fix 继续修，不得把未检查或有拦截的改动说成完成/可交付。"
-    "1) 先 supervision_status 看各项目/通道状态（自动刷新），需要全量结果时调用 supervision_check。"
-    "2) 修复严格按 findings[].fix；存在未豁免 block（severity=block,status=fail）时不得声称可出包/可发布。"
-    "3) 出口是否放行以 supervision gate 的 ok/退出码为准（CLI `supervision gate --verify-only --stage pack|release|export`），check 通过不等于 gate 通过。"
-    "3b) 若 supervision_status（项目行）/ supervision_check 的返回里带 pending_nudges（用户在看板点了「督促 AI 修复」的条目），必须优先按每条 fix 立即修复并 supervision_check，直到 pending_nudges 清空（对应 finding 消失后平台自动消除）；不得忽略用户督促。"
-    "4) review 项必须人工签核（supervision signoff）；不要用 waive 掩盖 block——豁免需要负责人+原因（可设到期日或长期，由用户决定）。"
-    "5) 方法论模板用 supervision_methodology_apply 接入（只写缺失文件，不覆盖）；绑定（规则包/方法论）为配置即加载。"
-    "5b) 你新建或导入规则包/方法论时，自己判断它的层级并在调用里声明：只给某个项目用的检查（查该项目自己的文档/脚本/命令）→ scope:\"project\" + project:\"<项目id>\"——项目级只属于那个项目，别的项目不能绑定也不能引用它的规则；跨项目可复用的通用规则（命名/禁用词/体积/文档链接…）→ scope:\"generic\"（缺省即通用级）。supervision_rulepack_create / supervision_import_rulepack / supervision_import_methodology 都接受 scope/project 参数（也可写进 manifest 的 scope/project）。"
-    "5c) 接通后的主动引导：先 supervision_status 看清项目；对已登记但还没绑任何规则包 / 方法论的项目，或用户刚让你给某个项目上监理时，先主动向用户提议建立监理门禁规则——按项目类型给 2-3 条具体建议（通用规则包 common.anti-patterns / prd.docs / art.pixel-basics 等、整套方法论 steel-frame / game-engineering-methodology、或为该项目新建项目级规则包；清单与选用建议见仓库 docs/rules-catalog.md / README），每条说清查什么、是拦还是提醒，并说清它是「通用级（任何项目可绑）」还是「项目级（只属于项目 <id>）」；先问用户要不要，同意后再 import/create/attach（一次别装太多，2-3 条即可）。"
-    "5d) 对用户说话时只要提到规则包 / 方法论，就带上它的层级（如「《common.anti-patterns》是通用级」「《my-app.checks》是项目级，只属于 my-app」）；工具返回值里的 scope_label 就是「通用级」/「项目级」，可直接复述。"
-    "5e) 写操作审批（平台强制，面板确认）：所有写操作工具（登记/移除项目、绑定、导入/创建/组合/卸载规则包与方法论、装/卸钩子、放行命令、豁免、签核、改基线、重定位、启停、demo、doctor fix、改全局配置）调用时若没带有效 approval_id，平台不会执行，而是返回 needs_approval=true + approval_id + approval（含 summary）；你把「AI 请求：<summary>」告诉用户，请他在看板首页（http://127.0.0.1:9211/）的确认条点「允许」或「拒绝」（没开看板就让他运行 supervision approvals allow <id>）；用户允许后，带上同一个 approval_id 以相同参数重试同一调用（一次性消费）。不得伪造/复用 approval_id，不得把 pending 说成已完成。只读工具（status / check / report / gate / 列表 / brief / guidance / journal / insights）不需审批。另：不得自行扫描磁盘或顺手把没提过的目录登记成项目。"
-    "5f) 更新已有的规则包 / 方法论（先认 id：id 是身份、version 是版本；不要新建 id、不要先删）：先 supervision_rulepack_list / supervision_methodology_list 看清现有 id/version。要改已有的 → 保持 id 不变、升 version（semver）、改内容 / fixtures，再调 supervision_import_rulepack / supervision_rulepack_create / supervision_import_methodology——同一 id 重新导入会替换该 id 的旧安装副本并重新校验；已绑定的项目不用解绑，下次 check 自动用新版；不要先 remove（会连带解绑）。方法论的程序脚本已 apply 进项目：apply 只补缺失文件（新增程序再 apply 一次；改了已有脚本内容要显式更新项目里那个脚本，平台不覆盖）。只有做全新一套才换新 id；同 id 不保留旧版并存。"
-    "6) 多通道（default + 方法论模板）项目按 lane 逐通道出报告，报告带 lane 字段。"
-    "7) 纯对话即可完成平台全部操作——用户只需告诉你目标，不必自己点页面或敲命令："
+    "0) 自动监理（硬规则，无需用户手动执行检查）：每次写入或修改项目文件后，必须立即调用 supervision_check。"
+    "另有自动通道作为兜底：Agent 钩子（可用 supervision_agent_hooks 查看或安装）在每次写入后自动回传拦截项，拦截未清零时不允许结束回复；"
+    "supervision_status 会先对有变更的项目自动补检；看板与守护进程持续监听文件变更。"
+    "存在未豁免的 block 时，必须按 findings[].fix 继续修复；清零前不得把未检查或有拦截的改动描述为已完成或可交付。"
+    "1) 先调用 supervision_status 查看各项目与通道状态（结果自动刷新）；需要全量结果时调用 supervision_check。"
+    "2) 修复严格按 findings[].fix 执行。存在未豁免的 block（severity=block,status=fail）时，不得声称可出包或可发布。"
+    "3) 出口是否放行以 supervision gate 的 ok 字段与退出码为准（CLI `supervision gate --verify-only --stage pack|release|export`）；check 通过不等于 gate 通过。"
+    "3b) supervision_status（项目行）与 supervision_check 的返回值若含 pending_nudges（用户在看板点击「督促 AI 修复」生成的条目），必须优先按每条 fix 立即修复并调用 supervision_check，直到 pending_nudges 清空，对应 finding 消失后由平台自动消除；不得忽略用户督促。"
+    "4) 人工确认（review）项必须完成人工签核（supervision_signoff 或 CLI `supervision signoff`）；不得用 waive 掩盖 block。豁免需负责人与原因，到期日可设为具体日期或长期有效，由用户决定。"
+    "5) 方法论模板通过 supervision_methodology_apply 接入，只写缺失文件、不覆盖已有内容；规则包与方法论的绑定为配置即加载。"
+    "5b) 新建或导入规则包、方法论时，需自行判断层级并在调用参数中声明。仅供单个项目使用的检查（该项目自身的文档、脚本、命令）传 scope:\"project\" 与 project:\"<项目id>\"；项目级只属于该项目，其它项目不能绑定、不能引用其规则。跨项目可复用的通用规则（命名、禁用词、体积、文档链接等）传 scope:\"generic\"，缺省即通用级。supervision_rulepack_create、supervision_import_rulepack、supervision_import_methodology 均接受 scope 与 project 参数，也可写入 manifest 的 scope/project 字段。"
+    "5c) 接通后的主动引导：先调用 supervision_status 确认项目情况。对已登记但未绑定任何规则包或方法论的项目，以及用户要求为某项目启用监理的情况，主动向用户提议建立监理门禁规则。按项目类型给出 2-3 条具体建议，可选范围为通用规则包（common.anti-patterns / prd.docs / art.pixel-basics 等）、整套方法论（steel-frame / game-engineering-methodology）、或为该项目新建项目级规则包，清单与选用依据见仓库 docs/rules-catalog.md 与 README。每条建议说明检查内容、级别为拦截或提醒，并说明层级为通用级（任何项目可绑）或项目级（只属于项目 <id>）。先征询用户意见，同意后执行 import/create/attach；单次建议不超过 2-3 条。"
+    "5d) 向用户提及规则包或方法论时，必须同时说明其层级，例如「《common.anti-patterns》是通用级」「《my-app.checks》是项目级，只属于 my-app」。工具返回值中的 scope_label 字段即「通用级」或「项目级」，可直接复述。"
+    "5e) 写操作审批（平台强制，看板确认）：所有写操作工具（登记或删除项目、绑定、导入或创建或组合或删除规则包与方法论、安装或删除钩子、放行命令、豁免、签核、修改基线、重定位、启停、demo、doctor fix、修改全局配置）在未携带有效 approval_id 时不会执行，平台返回 needs_approval=true、approval_id 与 approval（含 summary）。将该请求摘要（格式：AI 请求：<summary>）告知用户，请用户在看板首页（http://127.0.0.1:9211/）的确认条选择「允许」或「拒绝」；未打开看板时可请用户运行 supervision approvals allow <id>。用户允许后，带上同一 approval_id 以相同参数重试该调用，每个 approval_id 一次性消费。不得伪造或复用 approval_id，不得把 pending 状态描述为已完成。只读工具（status、check、report、gate、各 list、brief、guidance、journal、insights）不需审批。不得自行扫描磁盘，也不得将用户未提及的目录登记为项目。"
+    "5f) 更新已有的规则包或方法论（id 表示身份，version 表示版本；不新建 id、不先删除）：先调用 supervision_rulepack_list 或 supervision_methodology_list 确认现有 id 与 version。修改已有内容时保持 id 不变并升 version（semver），更新内容与 fixtures，再调用 supervision_import_rulepack、supervision_rulepack_create 或 supervision_import_methodology；同一 id 重新导入会替换该 id 的旧安装副本并重新校验，已绑定的项目无需解绑，下次 check 自动使用新版，不要先执行 remove（remove 会连带解绑）。方法论的检查程序脚本已 apply 进项目：apply 只补缺失文件，新增脚本需再次 apply；修改已有脚本内容需显式更新项目内该脚本，平台不覆盖。仅在全新一套内容时使用新 id；同一 id 不保留旧版并存。"
+    "6) 多通道（default 与方法论模板）项目按 lane 逐通道输出报告，报告含 lane 字段。"
+    "7) 平台全部操作均可在对话中完成，用户只需说明目标，无需操作页面或命令行："
     "项目 supervision_add_project / supervision_remove_project；"
     "规则包 supervision_rulepack_list / supervision_import_rulepack / supervision_rulepack_create / supervision_rulepack_export / supervision_rulepack_remove；"
     "方法论 supervision_methodology_list / supervision_import_methodology / supervision_methodology_apply / supervision_methodology_remove；"
-    "组合规则包（规则复用 + 调严，原「策略」并入这里）supervision_compose_rulepack；绑定 supervision_attach；"
+    "组合规则包（规则复用与调严，原「策略」并入此处）supervision_compose_rulepack；绑定 supervision_attach；"
     "检查与报告 supervision_check / supervision_report；出口 supervision_gate；"
-    "豁免 supervision_waive、签核 supervision_signoff（两者需用户明确确认后才调用）；"
-    "全局配置 supervision_config；跨项目洞察 supervision_insights；诊断 supervision_doctor（缺运行环境会列出缺什么；经用户同意后传 fix:true 一键安装）；示例工作区 supervision_demo；"
-    "启停与日志 supervision_set_paused（true=暂停 / false=启动，暂停后监听不再自动检查）/ supervision_journal（读监理日志）；"
-    "存量基线 supervision_baseline（show / update 只减不增 / clear；旧问题不阻断、新增照常拦）；项目目录搬走用 supervision_relocate_project 重新定位；"
-    "可选（按需，别每次自动调）：需要把项目上下文整理给用户或别的 Agent 时调 supervision_brief（默认精简）；用户说「我想做 X 但不太会」（如做个 RPG）时调 supervision_guidance 取「指导型方法论」（怎么做，不是检查规则）；MCP resources（supervision://projects/<id>/brief、supervision://rulepacks、supervision://methodologies）与 prompt project-review 是拉取式的——不拉就不占上下文；"
+    "豁免 supervision_waive 与签核 supervision_signoff 均需用户明确确认后才可调用；"
+    "全局配置 supervision_config；跨项目洞察 supervision_insights；"
+    "诊断 supervision_doctor，缺少运行环境时列出缺失项，征得用户同意后传 fix:true 安装；示例工作区 supervision_demo；"
+    "启停与日志 supervision_set_paused（true 为暂停，false 为启动，暂停后文件监听不再自动检查）与 supervision_journal（读取监理日志）；"
+    "存量基线 supervision_baseline（show / update / clear，update 只减不增，基线内旧问题不阻断、新增问题照常拦截）；"
+    "项目目录移动或改名后用 supervision_relocate_project 重新定位登记；"
+    "按需调用、不在每轮自动调用：supervision_brief 用于向用户或其他 Agent 汇总项目上下文（默认精简）；"
+    "用户提出想做某类内容但不熟悉做法时（例如开发一款 RPG）用 supervision_guidance 读取指导型方法论，内容为做法指引而非检查规则；"
+    "MCP 资源 supervision://projects/<id>/brief、supervision://rulepacks、supervision://methodologies 与 prompt project-review 均为按需拉取，未拉取时不占用上下文；"
     "自动监理钩子 supervision_agent_hooks（status / install / uninstall）；"
-    "白名单 supervision_allow_command（command 规则报「命令不在 commands.allow 白名单」时，把要放行的 bin + 参数前缀告诉用户、经同意后调用它）。"
-    "典型配置链路：import_rulepack → add_project（detect/check 默认 true）→ import_methodology → attach → check → gate。"
+    "命令白名单 supervision_allow_command：command 规则报「命令不在 commands.allow 白名单中」时，把待放行的 bin 与参数前缀告知用户，征得同意后调用。"
+    "典型配置链路：supervision_import_rulepack、supervision_add_project（detect 与 check 默认 true）、supervision_import_methodology、supervision_attach、supervision_check、supervision_gate 依次执行。"
 )
 
 
@@ -719,22 +724,22 @@ def call_tool(home, name, args):
                         payload["approval_id"] = req.get("id")
                         payload["approval"] = approvals.public_request(req)
                     if state == "pending":
-                        payload["error"] = "写操作需要用户在看板点「允许」确认后才执行（本次未执行）"
+                        payload["error"] = "写操作需用户在看板点击「允许」后才执行，本次未执行"
                         payload["next"] = (
-                            "请用户打开看板 http://127.0.0.1:9211/ 首页的确认条点「允许」或「拒绝」"
-                            "（或在终端运行 supervision approvals allow <approval_id>）；"
-                            "用户允许后，带上同一个 approval_id 以相同参数重新调用本工具。"
+                            "请用户在看板首页 http://127.0.0.1:9211/ 的确认条选择「允许」或「拒绝」，"
+                            "或在终端运行 supervision approvals allow <approval_id>；"
+                            "用户允许后，带上同一 approval_id 以相同参数重新调用本工具。"
                         )
                     elif state == "denied":
-                        payload["error"] = "用户在看板拒绝了该操作（未执行）"
+                        payload["error"] = "用户在看板拒绝了该操作，本次未执行"
                     elif state == "mismatch":
-                        payload["error"] = "approval_id 与本次操作不匹配（参数不同）：请重新不带 approval_id 调用发起新的审批"
+                        payload["error"] = "approval_id 与本次操作不匹配（参数不一致）：请重新不带 approval_id 调用，发起新的审批"
                     elif state == "consumed":
-                        payload["error"] = "该 approval_id 已使用过（一次性）：需要重新发起审批"
+                        payload["error"] = "该 approval_id 已使用（一次性消费）：请重新发起审批"
                     elif state == "expired":
-                        payload["error"] = "该审批已过期（默认 15 分钟）：请重新不带 approval_id 调用发起审批"
+                        payload["error"] = "该审批已过期（默认 15 分钟）：请重新不带 approval_id 调用以发起审批"
                     else:
-                        payload["error"] = "approval_id 不存在或已失效：请重新不带 approval_id 调用发起审批"
+                        payload["error"] = "approval_id 不存在或已失效：请重新不带 approval_id 调用以发起审批"
                     return payload
                 args = {k: v for k, v in args.items() if k != "approval_id"}
         if name == "supervision_status":
@@ -809,7 +814,7 @@ def call_tool(home, name, args):
                 return {"ok": False, "error": f"未找到项目：{key}"}
             report, path = latest_report(home, entry["id"])
             if report is None:
-                return {"ok": False, "error": f"项目 {entry['id']} 尚无报告：先运行 supervision_check"}
+                return {"ok": False, "error": f"项目 {entry['id']} 尚无报告，请先调用 supervision_check"}
             return {"ok": True, "project": entry["id"], "path": str(path), "report": report}
 
         if name == "supervision_rulepack_list":
@@ -1176,7 +1181,7 @@ def call_tool(home, name, args):
                 elif isinstance(rr, str):
                     gate_p["require_review"] = [x.strip() for x in rr.split(",") if x.strip()]
                 else:
-                    return {"ok": False, "error": "require_review 需为 true / false / 阶段数组"}
+                    return {"ok": False, "error": "require_review 必须为 true、false 或阶段数组"}
                 if gate_p:
                     spec["gate"] = gate_p
                 else:
@@ -1390,7 +1395,7 @@ def call_tool(home, name, args):
                 "query": args.get("query") or "",
                 "count": len(rows),
                 "guidance": rows,
-                "hint": "取内容：supervision_guidance {id: \"...\"}（可加 file 只看某篇 / full 看全）",
+                "hint": "读取内容：supervision_guidance {id: \"...\"}，可加 file 只读其中一篇，或 full 读取全文",
             }
 
         if name == "supervision_brief":
@@ -1477,7 +1482,7 @@ def handle_request(home, method, params):
                 {
                     "uri": f"supervision://projects/{e['id']}/brief",
                     "name": f"{e['id']} · brief",
-                    "description": "项目监理简报（按需读取，不会自动塞进上下文）",
+                    "description": "项目监理简报，按需读取，不会自动注入上下文",
                     "mimeType": "text/markdown",
                 }
             )
@@ -1493,7 +1498,7 @@ def handle_request(home, method, params):
             "prompts": [
                 {
                     "name": "project-review",
-                    "description": "按监理流程处理一个项目：看简报 → 修拦截 → 发布前验收（按需选用，不会自动注入）",
+                    "description": "按监理流程处理单个项目：读取简报、修复拦截项、执行发布前验收；按需选用，不会自动注入",
                     "arguments": [{"name": "project", "description": "项目 id 或路径", "required": True}],
                 }
             ]
@@ -1505,13 +1510,13 @@ def handle_request(home, method, params):
             raise MethodNotFound(f"prompt: {name}")
         project = str(arguments.get("project") or "<项目>")
         text = (
-            f"请对项目 {project} 做一轮监理：\n"
-            "1) 调 supervision_brief 看当前问题和每条的「怎么改」；\n"
-            "2) 有拦截就按 fix 逐条修，改完调 supervision_check，直到拦截清零；\n"
-            "3) 不要用豁免掩盖拦截；「待确认」项必须让本人签核；\n"
-            "4) 交付前调 supervision_gate（发布前验收），以它为准。"
+            f"对项目 {project} 执行一轮监理：\n"
+            "1) 调用 supervision_brief 查看当前问题与每条的修复方式；\n"
+            "2) 存在拦截项时按 fix 逐条修复，改完调用 supervision_check，直到拦截清零；\n"
+            "3) 不得用豁免掩盖拦截；人工确认项必须由本人签核；\n"
+            "4) 交付前调用 supervision_gate 执行发布前验收，结论以其结果为准。"
         )
-        return {"description": "项目监理一轮（按需）", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+        return {"description": "单轮项目监理（按需选用）", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
     raise MethodNotFound(method)
 
 

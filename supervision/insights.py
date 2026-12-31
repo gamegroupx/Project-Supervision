@@ -151,14 +151,14 @@ def _e(value):
 
 _STATUS_HEX = {"red": "#d64545", "yellow": "#d99a1e", "green": "#2f9e5f", "unknown": "#8a94a6"}
 _STATUS_TEXT = {
-    "red": "存在未豁免 block 项，必须修复",
-    "yellow": "通过 block 门禁，但仍有 warn/review/error 待处理",
-    "green": "全部通过",
+    "red": "存在未修复的拦截项，必须修复",
+    "yellow": "拦截项已通过，仍有提醒、人工确认或检查出错项待处理",
+    "green": "全部检查通过",
 }
 
 
 def _finding_card(f, sev):
-    loc = _e(f.get("file") or "（规则级）")
+    loc = _e(f.get("file") or "规则级")
     if f.get("line"):
         loc += f":{f['line']}"
     badges = []
@@ -183,37 +183,37 @@ def render_report_html(report):
     color = _STATUS_HEX.get(status, "#8a94a6")
     parts = []
     for sev, label in (
-        ("block", "Block（阻断，必须修复）"),
-        ("warn", "Warn（警告，建议处理）"),
-        ("review", "Review（需人工签核）"),
+        ("block", "Block（拦截，必须修复）"),
+        ("warn", "Warn（提醒，建议处理）"),
+        ("review", "Review（人工确认，需人工签核）"),
     ):
         items = [f for f in report.get("findings", []) if f.get("status") == "fail" and f.get("severity") == sev]
         if not items:
             continue
-        parts.append(f"<h2>{label}（{len(items)}）</h2>")
+        parts.append(f"<h2>{label}，共 {len(items)} 条</h2>")
         parts.extend(_finding_card(f, sev) for f in items)
     errors = [f for f in report.get("findings", []) if f.get("status") == "error"]
     if errors:
-        parts.append(f"<h2>Error（规则未能执行）（{len(errors)}）</h2>")
+        parts.append(f"<h2>Error（检查出错，规则未能执行），共 {len(errors)} 条</h2>")
         parts.extend(_finding_card(f, "error") for f in errors)
     if report.get("waived"):
-        parts.append(f"<h2>已豁免（waived）（{len(report['waived'])}）</h2>")
+        parts.append(f"<h2>已豁免（waived），共 {len(report['waived'])} 条</h2>")
         for f in report["waived"]:
             w = f.get("waiver") or {}
-            loc = _e(f.get("file") or "（规则级）")
+            loc = _e(f.get("file") or "规则级")
             parts.append(
                 f'<div class="finding waived"><div class="fline"><b>[{_e(f.get("rule_id"))}]</b> '
-                f"<code>{loc}</code></div><div>豁免原因：{_e(w.get('reason'))}（负责人：{_e(w.get('owner') or '未填')}，"
-                f"到期：{_e(w.get('expires'))}）</div></div>"
+                f"<code>{loc}</code></div><div>豁免原因：{_e(w.get('reason'))}；负责人：{_e(w.get('owner') or '未填')}；"
+                f"到期：{_e(w.get('expires'))}</div></div>"
             )
     if report.get("skipped"):
-        parts.append(f"<h2>跳过（skipped）（{len(report['skipped'])}）</h2><ul>")
+        parts.append(f"<h2>跳过（skipped），共 {len(report['skipped'])} 条</h2><ul>")
         for sk in report["skipped"]:
-            parts.append(f"<li>[{_e(sk.get('rule_id'))}]（{_e(sk.get('rulepack'))}）：{_e(sk.get('reason'))}</li>")
+            parts.append(f"<li>[{_e(sk.get('rule_id'))}] 规则包 {_e(sk.get('rulepack'))}：{_e(sk.get('reason'))}</li>")
         parts.append("</ul>")
     if status == "green" and not parts:
-        parts.append("<p>全部规则通过，无待处理发现项。</p>")
-    rulepacks = ", ".join(f"{p.get('id')}@{p.get('version')}" for p in report.get("rulepacks", [])) or "（无）"
+        parts.append("<p>全部规则通过，无待处理问题。</p>")
+    rulepacks = ", ".join(f"{p.get('id')}@{p.get('version')}" for p in report.get("rulepacks", [])) or "无"
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>

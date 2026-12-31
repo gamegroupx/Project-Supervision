@@ -34,25 +34,29 @@ def diagnose_global(home):
         errs = validate_toml_text(text)
         if errs:
             items.append(
-                _item("error", f"config.toml 语法错误：{errs[0]}", f"修正 {config_path(home)}（或 GUI 状态页底部「全局配置」）")
+                _item("error", f"config.toml 语法错误：{errs[0]}", f"修正 {config_path(home)}，或使用 GUI 状态页底部的「全局配置」。")
             )
         else:
             items.append(_item("ok", "config.toml 有效"))
     else:
         items.append(
-            _item("warn", "尚未创建 config.toml（可选：LLM / 端口 / gate require_review）", "supervision config 查看示例")
+            _item(
+                "warn",
+                "尚未创建 config.toml，可选配置项包括 LLM、端口、gate require_review。",
+                "运行 supervision config 查看示例。",
+            )
         )
     packs = rp.list_installed(home)
     if packs:
-        items.append(
-            _item("ok", f"已安装规则包 {len(packs)} 个：" + ", ".join(p["id"] for p in packs[:8]) + ("…" if len(packs) > 8 else ""))
-        )
+        shown = ", ".join(p["id"] for p in packs[:8])
+        tail = f"；另有 {len(packs) - 8} 个未列出" if len(packs) > 8 else ""
+        items.append(_item("ok", f"已安装规则包 {len(packs)} 个：{shown}{tail}"))
     else:
         items.append(
             _item(
                 "warn",
                 "尚未安装规则包",
-                "supervision rulepack import examples/rulepacks/art.pixel-basics（或 rulepack pull --dir <分享目录>）",
+                "运行 supervision rulepack import examples/rulepacks/art.pixel-basics，或 rulepack pull --dir <分享目录>。",
             )
         )
     meths = meth.list_methodologies(home)
@@ -61,21 +65,21 @@ def diagnose_global(home):
     items.append(_item("ok" if strats else "info", f"策略 {len(strats)} 个" + (f"：{', '.join(s['id'] for s in strats[:6])}" if strats else "")))
     env = envcheck.env_report(home)
     if not env["requirements"]:
-        items.append(_item("info", "运行环境：当前检查内容只用内置规则，不需要额外工具"))
+        items.append(_item("info", "运行环境：当前检查内容仅使用内置检查，无需额外工具。"))
     else:
         for r in env["requirements"]:
             if r["found"]:
                 who = "、".join(f"{n['kind']}《{n['id']}》" for n in r["needed_by"][:3])
-                items.append(_item("ok", f"运行环境：{r['tool']} 已安装（{who} 需要）"))
+                items.append(_item("ok", f"运行环境：{r['tool']} 已安装，{who} 需要。"))
         for m in env["missing"]:
             who = "、".join(f"{n['kind']}《{n['id']}》" for n in m["needed_by"][:3])
             spec = m.get("install") or {}
             if spec.get("can_auto"):
-                fix = f"一键安装：supervision doctor --fix（或网页「设置 → 运行环境」点一键安装；命令 {spec.get('command', '')}）"
+                fix = f"一键安装：运行 supervision doctor --fix，或在设置页的运行环境区块一键安装，命令 {spec.get('command', '')}。"
             else:
-                fix = f"手动安装：{spec.get('command', '')}（{spec.get('hint', '')}）；装好后重新运行 doctor"
+                fix = f"手动安装：{spec.get('command', '')}，{spec.get('hint', '')}；安装完成后重新运行 doctor。"
             items.append(
-                _item("warn", f"运行环境缺 {m['tool']}（{who} 需要）—— 用到它的检查程序会跑不起来", fix)
+                _item("warn", f"运行环境缺 {m['tool']}，{who} 需要，依赖该工具的检查程序无法执行。", fix)
             )
     known_ids = {e.get("id") for e in load_registry(home).get("projects", [])}
     state_root = Path(home) / "projects"
@@ -86,7 +90,7 @@ def diagnose_global(home):
                 _item(
                     "warn",
                     f"有 {len(orphans)} 个状态目录没有对应的登记项目：{', '.join(orphans)}",
-                    f"确认不再需要后可删除这些目录：{state_root}/<id>（supervision remove <id> 只清有登记的项目）",
+                    f"确认无需保留后可删除目录 {state_root}/<id>；supervision remove <id> 仅清理已登记项目。",
                 )
             )
     return {"items": items, "ok": not any(i["level"] == "error" for i in items)}
@@ -101,7 +105,7 @@ def diagnose_project(home, entry):
             _item(
                 "error",
                 f"项目目录不存在：{root}",
-                f"目录被移走 → supervision relocate {pid} <新路径>；目录已删 → supervision remove {pid} 后重新 add",
+                f"目录已移动时运行 supervision relocate {pid} <新路径>；目录已删除时运行 supervision remove {pid} 后重新 add。",
             )
         )
         return {"project": pid, "path": str(root), "items": items, "ok": False}
@@ -112,16 +116,16 @@ def diagnose_project(home, entry):
         if cfg_path.exists():
             items.append(_item("ok", "项目配置 .supervision/project.json 有效"))
         else:
-            items.append(_item("warn", "未创建 .supervision/project.json（可选）", f"supervision init --detect {root}"))
+            items.append(_item("warn", "未创建 .supervision/project.json，该文件为可选项。", f"运行 supervision init --detect {root}。"))
     except ConfigError as e:
-        items.append(_item("error", f"项目配置无效：{e}", f"修正 {cfg_path}（或 supervision init --force {root} 重置为最小模板）"))
+        items.append(_item("error", f"项目配置无效：{e}", f"修正 {cfg_path}，或运行 supervision init --force {root} 重置为最小模板。"))
         return {"project": pid, "path": str(root), "items": items, "ok": False}
 
     for field in ("assets", "docs", "source"):
         for rel in getattr(config, field):
             if not (root / rel).exists():
                 items.append(
-                    _item("warn", f"{field} 配置的路径不存在：{rel}", f"修正 project.json 的 {field}（或删掉该条）")
+                    _item("warn", f"{field} 配置的路径不存在：{rel}", f"修正 project.json 的 {field}，或删除该条目。")
                 )
 
     try:
@@ -133,8 +137,8 @@ def diagnose_project(home, entry):
             _item(
                 "error",
                 f"无法加载监理通道：{e}",
-                f"挂规则包（project.json rulepacks / add --rulepacks）或绑定方法论模板"
-                f"（supervision methodology use <模板> --project {pid}）",
+                f"绑定规则包需配置 project.json 的 rulepacks 或 add --rulepacks；"
+                f"绑定方法论模板运行 supervision methodology use <模板id> --project {pid}。",
             )
         )
         return {"project": pid, "path": str(root), "items": items, "ok": False}
@@ -149,32 +153,32 @@ def diagnose_project(home, entry):
                     missing.append(pack_id)
     if missing:
         items.append(
-            _item("error", f"规则包未安装：{', '.join(missing)}", "supervision rulepack import <目录|zip>（或 rulepack pull）")
+            _item("error", f"规则包未安装：{', '.join(missing)}", "运行 supervision rulepack import <目录|zip>，或 rulepack pull。")
         )
     else:
-        items.append(_item("ok", "所有挂载规则包均已安装"))
+        items.append(_item("ok", "已绑定的规则包均已安装"))
 
     for ln in lanes:
         lane_arg = None if ln.lane == "default" else ln.lane
         reports = list_reports(home, pid, lane=lane_arg)
         state = load_state(home, pid, lane=lane_arg)
         if state and reports:
-            items.append(_item("ok", f"通道 {ln.lane}：最近状态 {state.get('status')}（{len(reports)} 份报告）"))
+            items.append(_item("ok", f"通道 {ln.lane}：最近状态 {state.get('status')}，共 {len(reports)} 份报告。"))
         else:
             items.append(
-                _item("warn", f"通道 {ln.lane} 尚未检查", f"supervision check --project {pid} --lane {ln.lane}")
+                _item("warn", f"通道 {ln.lane} 尚未执行检查", f"运行 supervision check --project {pid} --lane {ln.lane}。")
             )
 
     try:
         expired_w = [w for w in merged_waiver_rows(home, pid, config.waivers) if w["status"] == "expired"]
         if expired_w:
             items.append(
-                _item("warn", f"{len(expired_w)} 条豁免已过期（自动失效）", f"supervision waivers --project {pid} --expired")
+                _item("warn", f"{len(expired_w)} 条豁免已过期，自动失效。", f"运行 supervision waivers --project {pid} --expired 查看。")
             )
         expired_s = [s for s in merged_signoff_rows(home, pid) if s["status"] == "expired"]
         if expired_s:
             items.append(
-                _item("warn", f"{len(expired_s)} 条签核已过期", f"supervision signoffs --project {pid} --expired")
+                _item("warn", f"{len(expired_s)} 条签核已过期", f"运行 supervision signoffs --project {pid} --expired 查看。")
             )
     except Exception:  # noqa: BLE001 — ledger problems are reported by their own pages/commands
         pass
@@ -182,7 +186,7 @@ def diagnose_project(home, entry):
     if cfg_path.exists():
         text = cfg_path.read_text(encoding="utf-8", errors="replace")
         if '"strategies"' in text or '"methodologies"' in text or '"rulepacks"' in text:
-            pass  # 已解析过，无需额外提示
+            pass  # 已完成解析，无需额外提示
     ok = not any(i["level"] == "error" for i in items)
     return {"project": pid, "path": str(root), "items": items, "ok": ok}
 
@@ -208,18 +212,18 @@ def render_doctor_text(result):
     for it in result["global"]["items"]:
         lines.append(f"  {sym.get(it['level'], '·')} {it['text']}")
         if it.get("fix"):
-            lines.append(f"      → {it['fix']}")
+            lines.append(f"      修复：{it['fix']}")
     if not result["projects"]:
         lines.append("== 项目 ==")
-        lines.append("  · 尚无登记项目：supervision quickstart <path> --examples（或 GUI 状态页登记）")
+        lines.append("  · 尚未登记项目：运行 supervision quickstart <path> --examples，或在 GUI 状态页登记。")
     for p in result["projects"]:
-        lines.append(f"== 项目 {p['project']}（{p['path']}）==")
+        lines.append(f"== 项目 {p['project']} {p['path']} ==")
         for it in p["items"]:
             lines.append(f"  {sym.get(it['level'], '·')} {it['text']}")
             if it.get("fix"):
-                lines.append(f"      → {it['fix']}")
+                lines.append(f"      修复：{it['fix']}")
     errs = sum(1 for it in result["global"]["items"] if it["level"] == "error") + sum(
         1 for p in result["projects"] for it in p["items"] if it["level"] == "error"
     )
-    lines.append("环境健康：无阻断问题" if result["ok"] else f"发现 {errs} 个需要处理的问题（按 → 的修复命令处理）")
+    lines.append("环境健康：无阻断问题" if result["ok"] else f"发现 {errs} 个需要处理的问题，可按各条目的修复提示处理。")
     return "\n".join(lines)

@@ -218,7 +218,7 @@ def test_brief_and_mcp_resources_and_prompts(home, tmp_path, write_pack, run_cli
     info = json.loads(out)
     text = info["text"]
     assert "项目监理简报" in text and "br" in text
-    assert "t.todo.no_todo" in text and "src/a.txt" in text and "在查" in text
+    assert "t.todo.no_todo" in text and "src/a.txt" in text and "检查内容" in text
 
     res = call_tool(home, "supervision_brief", {"project": "br"})
     assert res["ok"] is True and "项目监理简报" in res["text"]
@@ -300,6 +300,6 @@ def test_prompt_rule_is_guidance_not_a_check(home, tmp_path, write_pack, run_cli
     # 提示词按需出现在简报 / MCP 资源里（随规则包走）
     code, out, _ = run_cli("brief", "--project", "pr", "--json")
     text = json.loads(out)["text"]
-    assert "提示词/指引" in text and "t.guide.note" in text and "先读 docs/架构.md 再改" in text
+    assert "提示词与指引" in text and "t.guide.note" in text and "先读 docs/架构.md 再改" in text
     read = handle_request(home, "resources/read", {"uri": "supervision://projects/pr/brief"})["contents"][0]["text"]
     assert "先读 docs/架构.md 再改" in read

@@ -5,7 +5,7 @@
   "name": "通用反模式",
   "version": "1.0.0",
   "author": "project-supervision",
-  "description": "把事故固化为规则：调试输出 / 硬编码密钥 / 无主 TODO / 必备文档",
+  "description": "将常见事故固化为检查规则：调试输出、硬编码密钥、无负责人标注的 TODO、必备文档缺失",
   "targets": ["code", "any"],
   "rules": [
     {
@@ -25,7 +25,7 @@
       "kind": "builtin",
       "when": { "include": ["**/*.ts", "**/*.js", "**/*.mjs", "**/*.py", "**/*.json"] },
       "check": { "type": "forbidden_regex", "pattern": "(sk-[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16})" },
-      "message": "源码中不得硬编码密钥 / 凭证（红线 R6）",
+      "message": "源码中不得硬编码密钥或凭证，对应红线 R6",
       "fix": "改用环境变量或服务端密钥管理，并轮换已泄露的密钥"
     },
     {
@@ -36,16 +36,16 @@
       "when": { "include": ["**/*.ts", "**/*.js", "**/*.mjs", "**/*.py"] },
       "check": { "type": "forbidden_regex", "pattern": "\\b(TODO|FIXME)\\b(?!\\()" },
       "message": "TODO / FIXME 必须标注负责人：TODO(owner): 说明",
-      "fix": "改写为 TODO(owner): 说明，或直接处理掉"
+      "fix": "改写为 TODO(owner): 说明格式，或直接完成该事项"
     },
     {
       "id": "common.prd.exists",
-      "title": "项目必须有 PRD",
+      "title": "项目必须存在 PRD 文档",
       "severity": "warn",
       "kind": "builtin",
       "check": { "type": "exists", "paths": ["docs/PRD.md"] },
       "message": "缺少项目文档 docs/PRD.md",
-      "fix": "新建 docs/PRD.md（一页纸立项表 + 验收清单）"
+      "fix": "新建 docs/PRD.md，内容包含单页立项表与验收清单"
     }
   ],
   "fixtures": { "good": ["fixtures/good"], "bad": ["fixtures/bad"] }

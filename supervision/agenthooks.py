@@ -153,13 +153,13 @@ def _one_time_notes(agents):
     """Per-agent one-time confirmations the user still has to do after install."""
     out = []
     if "workbuddy" in agents:
-        out.append("WorkBuddy：打开 /hooks 面板审核并信任一次 supervision 钩子（外部写入的 hooks 需要确认才生效）")
+        out.append("WorkBuddy：打开 /hooks 面板审核并信任 supervision 钩子一次，外部写入的 hooks 需确认后才生效。")
     if "codex" in agents:
-        out.append("Codex：在 Codex CLI 里运行 /hooks 并信任一次 supervision 钩子（之后新开会话生效）")
+        out.append("Codex：在 Codex CLI 中运行 /hooks 并信任 supervision 钩子一次，之后新开的会话生效。")
     if "trae" in agents:
-        out.append("Trae：设置 → Hooks 里把运行方式设为「本地自动运行」（沙箱模式可能读不到 ~/.supervision）")
+        out.append("Trae：设置 → Hooks 中将运行方式设为「本地自动运行」，沙箱模式可能无法读取 ~/.supervision。")
     if "qoder" in agents or "claude" in agents:
-        out.append("Qoder CN / Claude Code：无需额外操作，下次新开会话即生效")
+        out.append("Qoder CN / Claude Code：无需额外操作，新开会话即生效。")
     return out
 
 
@@ -479,34 +479,37 @@ def _format_block_message(entry, blocks, summary, nudges=None):
     n = max(int(summary.get("block", 0) or 0), len(blocks))
     lines = []
     if n:
-        lines.append(f"【Project Supervision 自动监理】项目 {pid}：自动检查发现 {n} 项「拦截」，必须修完才能继续/结束：")
+        lines.append(f"【Project Supervision 自动监理】项目 {pid}：自动检查发现 {n} 条拦截项，修复完成后方可继续或结束。")
         shown = blocks[:8]
         for f in shown:
             file = f.get("file") or f.get("target") or "项目"
             loc = str(file) + (f":{f['line']}" if f.get("line") else "")
             line = f"- [{f.get('rule_id')}] {loc}：{f.get('message') or ''}"
             if f.get("fix"):
-                line += f" → 怎么改：{f['fix']}"
+                line += f"；修复方式：{f['fix']}"
             lines.append(line)
         if n > len(shown):
-            lines.append(f"- …还有 {n - len(shown)} 项，运行 supervision check --project {pid} 查看全部")
+            lines.append(f"- 其余 {n - len(shown)} 条未列出，运行 supervision check --project {pid} 查看全部。")
         extra = []
         if summary.get("warn"):
             extra.append(f"提醒 {summary['warn']} 条")
         if summary.get("review"):
-            extra.append(f"待确认 {summary['review']} 条")
+            extra.append(f"人工确认 {summary['review']} 条")
         if extra:
-            lines.append("（另有" + "、".join(extra) + "，不拦截；可用 supervision_check 查看）")
+            lines.append("另有" + "、".join(extra) + "，不构成拦截，可通过 supervision_check 查看。")
     if nudges:
-        lines.append(f"【用户在看板督促你修复（{len(nudges)} 条）】必须处理，修完才能结束：")
+        lines.append(f"【看板督促 AI 修复】共 {len(nudges)} 条，必须优先处理，处理完成后方可结束。")
         for nd in nudges[:8]:
             loc = nd.get("file") or nd.get("glob") or "整个项目"
             line = f"- [{nd.get('rule')}] {loc}：{nd.get('message') or ''}"
             if nd.get("fix"):
-                line += f" → 怎么改：{nd['fix']}"
+                line += f"；修复方式：{nd['fix']}"
             lines.append(line)
-        lines.append("对应问题消失后督促项会自动消除；不要忽略用户督促。")
-    lines.append("请直接改项目文件、按「怎么改」逐条修掉；改完会自动再检查。拦截没清零前不得声称通过/可交付，也不要用豁免掩盖。")
+        lines.append("对应问题修复后督促项自动消除，用户督促不得忽略。")
+    lines.append(
+        "请按「修复方式」逐条修改项目文件，修改完成后平台自动重新检查。"
+        "存在未修复的拦截项时不得声称已通过或可交付，也不得使用豁免掩盖拦截项。"
+    )
     return "\n".join(lines)
 
 
@@ -529,9 +532,10 @@ def run_hook_event(home, event, payload=None, cwd=None, project_key=None):
         if sub == "session-start":
             text = (
                 f"【Project Supervision 自动监理】项目「{entry.get('name', entry['id'])}」（{entry['id']}）已纳入监理。"
-                "你每次写完/改完文件，监理会自动检查并把「拦截」问题回传给你：必须按每条的「怎么改」修到没有拦截再结束回复，"
-                "不要等用户来点检查。需要明细可调用 MCP supervision_check / supervision_status，"
-                f"或运行 `supervision check --project {entry['id']}`；交付/发布前用 supervision_gate 做「交付前把关」。"
+                "文件写入或修改后平台自动检查，拦截项将回传给 AI。"
+                "AI 必须按每条的「修复方式」处理，拦截项清零后再结束回复，无需等待用户手动触发检查。"
+                "需要明细可调用 MCP supervision_check / supervision_status，"
+                f"或运行 `supervision check --project {entry['id']}`；交付与发布前调用 supervision_gate 执行发布前验收。"
             )
             return 0, text, ""
         from . import autocheck

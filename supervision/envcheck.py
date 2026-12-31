@@ -74,7 +74,7 @@ def run_install_command(cmd, timeout=900):
     except FileNotFoundError:
         return {"exit_code": 127, "output": f"命令不存在：{cmd[0]}"}
     except subprocess.TimeoutExpired:
-        return {"exit_code": 124, "output": f"安装超时（{timeout}s）被终止"}
+        return {"exit_code": 124, "output": f"安装超时（{timeout} 秒），进程已终止"}
     except OSError as e:
         return {"exit_code": 1, "output": str(e)}
 
@@ -94,7 +94,7 @@ def _manager():
 
 
 def install_spec(tool):
-    """How to install a missing tool on this machine → {manager, cmd, command, can_auto, hint}."""
+    """返回缺失工具的安装方式：{manager, cmd, command, can_auto, hint}。"""
     name = tool
     mgr = _manager()
     if mgr == "brew":
@@ -109,21 +109,21 @@ def install_spec(tool):
             "cmd": cmd,
             "command": shlex.join(cmd),
             "can_auto": False,
-            "hint": "这台 Mac 还没有 Homebrew：先装 https://brew.sh，或手动安装该工具；装好后点「重新检查」",
+            "hint": "当前系统未安装 Homebrew。请先安装 https://brew.sh，或手动安装该工具；安装完成后点击「重新检查」",
         }
     if mgr in ("apt-get", "dnf", "yum", "zypper"):
         pkg = APT_PACKAGE.get(name, name)
         cmd = ["sudo", mgr, "install", "-y", pkg]
-        return {"manager": mgr, "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "需要 sudo 密码：复制命令到终端执行，装好后点「重新检查」"}
+        return {"manager": mgr, "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "需要 sudo 权限。请复制命令到终端执行；安装完成后点击「重新检查」"}
     if mgr == "pacman":
         pkg = APT_PACKAGE.get(name, name)
         cmd = ["sudo", "pacman", "-S", "--noconfirm", pkg]
-        return {"manager": "pacman", "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "需要 sudo 密码：复制命令到终端执行，装好后点「重新检查」"}
+        return {"manager": "pacman", "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "需要 sudo 权限。请复制命令到终端执行；安装完成后点击「重新检查」"}
     if mgr == "winget":
         cmd = ["winget", "install", name]
-        return {"manager": "winget", "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "复制命令到终端执行（或手动安装），装好后点「重新检查」"}
+        return {"manager": "winget", "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "请复制命令到终端执行，或手动安装该工具；安装完成后点击「重新检查」"}
     cmd = ["brew", "install", BREW_FORMULA.get(name, name)]
-    return {"manager": None, "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "没有可用的包管理器：请手动安装该工具后点「重新检查」"}
+    return {"manager": None, "cmd": cmd, "command": shlex.join(cmd), "can_auto": False, "hint": "未检测到可用的包管理器。请手动安装该工具，完成后点击「重新检查」"}
 
 
 def _found(exe):
@@ -169,7 +169,7 @@ def collect_requirements(home):
             if kind == "command":
                 cmd = check.get("cmd")
                 if isinstance(cmd, list) and cmd and isinstance(cmd[0], str):
-                    add(cmd[0], "规则包", pid, f"命令检查：{' '.join(str(c) for c in cmd[:2])}")
+                    add(cmd[0], "规则包", pid, f"命令类检查：{' '.join(str(c) for c in cmd[:2])}")
             elif kind == "script":
                 entry = check.get("entry")
                 if not isinstance(entry, str) or not entry:
@@ -198,7 +198,7 @@ def collect_requirements(home):
         for prog in (data.get("programs") or []) if isinstance(data, dict) else []:
             run = prog.get("run") if isinstance(prog, dict) else None
             if isinstance(run, list) and run and isinstance(run[0], str):
-                add(run[0], "方法论", mid, f"检查程序 {prog.get('name', '')}：{' '.join(str(x) for x in run[:2])}")
+                add(run[0], "方法论", mid, f"检查程序 {prog.get('name', '')} 运行命令：{' '.join(str(x) for x in run[:2])}")
     return reqs
 
 
@@ -221,7 +221,7 @@ def env_report(home):
 
 
 def auto_install_for_start(home):
-    """启动时用：缺的运行环境里，本机能无密码自动装的（Homebrew）直接装上。
+    """启动时使用：对本机可免密自动安装的缺失工具（Homebrew）执行安装。
 
     Returns {"auto": [tools...], "results": [...], "manual": [missing items not auto-installable]}.
     """
@@ -255,7 +255,7 @@ def install_missing(home, tools=None):
             item["output"] = r["output"]
             item["ok"] = r["exit_code"] == 0
             if not item["ok"]:
-                item["error"] = "安装命令没有成功（看 output）"
+                item["error"] = "安装命令执行失败，详情见 output"
             else:
                 found, path = _found(t["tool"])
                 item["now_found"] = found

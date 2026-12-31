@@ -71,7 +71,7 @@ def test_red_check_blocks_gate_and_lists_fixes(run_cli, home, tmp_path):
 
     code, out, _ = run_cli("gate", "--project", str(game), "--stage", "pack")
     assert code == 1
-    assert "拒绝通过" in out
+    assert "未通过，项目不可交付" in out
     assert "gate.no_debug" in out and "删除 console.log" in out
 
     code, payload = _gate_json(run_cli, game)
@@ -148,7 +148,7 @@ def test_modifying_managed_file_fails_gate_with_change_list(run_cli, home, tmp_p
     # 文本输出也列出变更
     code, out, _ = run_cli("gate", "--project", str(game))
     assert code == 1
-    assert "changed_since_stamp: 3" in out
+    assert "修改：src/app.ts" in out and "新增：docs/new.md" in out
     assert "src/app.ts" in out and "docs/new.md" in out
 
     # 重跑 check 通过后 gate 成功

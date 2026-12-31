@@ -1,7 +1,7 @@
 """Write-operation approvals (panel confirmation) for MCP tools.
 
 Flow:
-  - MCP 写操作（登记/移除项目、绑定、导入/创建/卸载规则包与方法论、装钩子、放行命令、豁免、签核、
+  - MCP 写操作（登记或删除项目、绑定、导入或创建规则包与方法论、安装钩子、放行命令、豁免、签核、
     改基线、迁移、启停、demo、doctor fix、改全局配置）调用时若没带有效 approval_id：
       → 不执行；登记一条 pending 请求（按 tool + 参数指纹绑定），返回 needs_approval + approval_id；
       → 用户在 localhost 看板首页点「允许 / 拒绝」（或 CLI `supervision approvals allow <id>`）。

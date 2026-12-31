@@ -57,7 +57,7 @@ def test_add_custom_id_and_conflict(run_cli, tmp_path):
     # same id for a different path → conflict
     code, out, err = run_cli("add", str(b), "--id", "proj-a")
     assert code == 2
-    assert "已被占用" in err
+    assert "已存在" in err
     # same directory registered as different id → refused (idempotent by path)
     code, out, err = run_cli("add", str(a), "--id", "proj-other")
     assert code == 2

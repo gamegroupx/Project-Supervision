@@ -34,7 +34,7 @@ def project_auto_info(home, entry):
         if not root.is_dir():
             return info
         config = load_project_config(root)
-        # 未绑定任何检查内容的项目没有"过期"一说：不自动空跑
+        # 未绑定检查内容的项目不判定为过期，不触发自动检查
         if not any(
             entry.get(k) or getattr(config, k, None)
             for k in ("rulepacks", "strategies", "methodologies")

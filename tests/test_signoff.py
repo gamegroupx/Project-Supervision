@@ -75,7 +75,7 @@ def test_review_finding_signed_flow_and_gate_policy(run_cli, home, tmp_path):
 
     code, out, _ = run_cli("gate", "--project", str(game), "--require-review", "--verify-only")
     assert code == 1
-    assert "未签核 review 清单" in out and "rev.human_gate" in out
+    assert "以下人工确认项未签核" in out and "rev.human_gate" in out
 
     # 签核 → 重新 check 标注 signed → gate 放行
     code, out, _ = run_cli(

@@ -1,7 +1,7 @@
 """Local HTTP API + GUI pages for `supervision serve` (127.0.0.1 only).
 
 Pages:
-  GET  /                             状态页：登记项目 / 重新检查 / 报告 / 门禁验证 / 豁免台账
+  GET  /                             状态页：项目登记 / 重新检查 / 报告 / 发布前验收 / 豁免台账
   GET  /rulepacks                    规则包编辑器 + fixtures 试跑 + zip 导入/导出
   GET  /methodologies                方法论导入 + apply 到项目
 
@@ -10,11 +10,11 @@ API (all JSON):
   GET  /api/v1/projects                      项目列表（状态/汇总/findings/waivers）
   POST /api/v1/projects                      {path, id?, name?, rulepacks?, detect?} 登记项目（detect=true 缺失时自动探测写入 project.json）
   POST /api/v1/demo                          一键生成示例工作区（示例项目/规则包/策略/方法论模板/首次检查）
-  DELETE /api/v1/projects/<id>               移除项目登记（清理平台状态）
+  DELETE /api/v1/projects/<id>               删除项目登记（清理平台状态数据）
   GET  /api/v1/projects/<id>/report          report.json
   GET  /api/v1/projects/<id>/report.md       report.md（文本）
-  POST /api/v1/projects/<id>/check           立即检查，返回 report
-  GET  /api/v1/projects/<id>/gate?stage=     门禁验证（verify-only）
+  POST /api/v1/projects/<id>/check           触发检查并返回报告
+  GET  /api/v1/projects/<id>/gate?stage=     发布前验收（verify-only）
   POST /api/v1/projects/<id>/waivers         {rule, glob, reason, expires, owner?} 添加豁免
   GET  /api/v1/rulepacks                     已安装规则包
   POST /api/v1/rulepacks/draft               保存草稿 + 试跑 fixtures
@@ -25,7 +25,7 @@ API (all JSON):
   GET  /api/v1/methodologies                 已导入方法论
   GET  /api/v1/methodologies/<id>            方法论详情（门禁/红线/程序/规则包）
   POST /api/v1/methodologies/import          {path?|zip_base64?, with_llm_review?, trust_script?, id?, version?}
-  POST /api/v1/methodologies/apply           {id, project} 接入项目（拷贝程序/挂载规则包/白名单/清单）
+  POST /api/v1/methodologies/apply           {id, project} 接入项目（写入缺失的自检脚本、绑定规则包、放行命令、审计清单）
   POST /api/v1/methodologies/remove          {id, keep_rulepacks?}
 """
 
@@ -97,7 +97,7 @@ from .state import (
 )
 from .watcher import WatcherService
 
-MAX_BODY_BYTES = 64 * 1024 * 1024  # 网页上传 zip（base64）上限：够装几百个脚本 / 几十万字方法论
+MAX_BODY_BYTES = 64 * 1024 * 1024  # 请求体上限（64 MB）：容纳网页上传的 zip base64 内容
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -155,10 +155,10 @@ def _lane_param_or_primary(home, pid, lane):
 
 
 def rulepack_usage(home):
-    """{pack_id: [{project, via: direct|strategy|methodology, via_id?, via_name?}]} — 谁在用这个规则包。
+    """{pack_id: [{project, via: direct|strategy|methodology, via_id?, via_name?}]} — 规则包的引用方。
 
-    一个规则包可能被：项目直接绑定（direct）；项目的策略包含（strategy，配置即加载）；
-    项目绑定的方法论生成的规则包（methodology）。列表页的「绑定」统计要把这三种都算上。
+    规则包的来源分三类：项目直接绑定（direct）、项目策略包含（strategy，配置即加载）、
+    项目绑定的方法论生成的规则包（methodology）。列表页的绑定统计包含以上三类。
     """
     try:
         entries = load_registry(home).get("projects", [])
@@ -210,13 +210,13 @@ def _daemon_payload(home):
 
 
 def _hooks_row(per_project, global_on):
-    """这个项目的 AI 钩子装没装（有任一 Agent 的项目级或全局钩子就算装了）。"""
+    """返回项目的 AI 自动检查钩子安装状态：任一 Agent 存在项目级或全局钩子即视为已安装。"""
     agents = [ag for ag, v in (per_project or {}).items() if isinstance(v, dict) and v.get("installed")]
     return {"installed": bool(global_on or agents), "global": bool(global_on), "agents": agents}
 
 
 def _deliverable_row(home, entry):
-    """自动「可交付 / 还不能交付」判定（只读、不记日志/计数）。"""
+    """计算交付结论（可交付 / 不可交付）：只读执行，不写入日志与计数。"""
     try:
         return deliverability(home, entry)
     except Exception as e:  # noqa: BLE001 — dashboard must never break
@@ -436,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise ConfigError("请求体不是合法 JSON")
         if not isinstance(data, dict):
-            raise ConfigError("请求体必须是 JSON 对象")
+            raise ConfigError("请求体需为 JSON 对象")
         return data
 
     def _guard(self):
@@ -749,7 +749,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"ok": False, "error": f"未找到项目：{pid}"})
         report, _p = latest_report(home, pid, lane=_lane_param_or_primary(home, pid, lane))
         if report is None:
-            return self._json(404, {"ok": False, "error": f"项目 {pid} 尚无报告：先运行 check"})
+            return self._json(404, {"ok": False, "error": f"项目 {pid} 尚无检查报告，请执行检查（supervision check）"})
         return self._json(200, report)
 
     def _handle_report_md(self, pid, ts=None, lane=None):
@@ -768,7 +768,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             report, path = latest_report(home, pid, lane=lane_sel)
             if report is None:
-                return self._json(404, {"ok": False, "error": f"项目 {pid} 尚无报告：先运行 check"})
+                return self._json(404, {"ok": False, "error": f"项目 {pid} 尚无检查报告，请执行检查（supervision check）"})
         md_path = path.with_suffix(".md")
         if md_path.exists():
             text = md_path.read_text(encoding="utf-8")
@@ -794,7 +794,7 @@ class Handler(BaseHTTPRequestHandler):
             return report, names[ts], None
         report, path = latest_report(home, pid, lane=lane_sel)
         if report is None:
-            return None, None, self._json(404, {"ok": False, "error": f"项目 {pid} 尚无报告：先运行 check"})
+            return None, None, self._json(404, {"ok": False, "error": f"项目 {pid} 尚无检查报告，请执行检查（supervision check）"})
         return report, path, None
 
     def _handle_report_html(self, pid, ts=None, lane=None):
@@ -852,7 +852,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_config_global_put(self, body):
         text = body.get("text")
         if not isinstance(text, str):
-            return self._json(400, {"ok": False, "error": "text 必须是字符串"})
+            return self._json(400, {"ok": False, "error": "text 需为字符串"})
         errors = validate_toml_text(text)
         if errors:
             return self._json(400, {"ok": False, "error": errors[0], "errors": errors})
@@ -868,7 +868,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"ok": False, "error": f"未找到项目：{pid}"})
         config = body.get("config")
         if not isinstance(config, dict):
-            return self._json(400, {"ok": False, "error": "config 必须是 JSON 对象"})
+            return self._json(400, {"ok": False, "error": "config 需为 JSON 对象"})
         errors = jsonschema_mini.validate(config, PROJECT_SCHEMA)
         if errors:
             return self._json(400, {"ok": False, "error": errors[0], "errors": errors})
@@ -943,11 +943,11 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_strategy_put(self, body):
         spec = body.get("strategy") if isinstance(body.get("strategy"), dict) else body
         if not isinstance(spec, dict):
-            raise ConfigError("请求体需要 strategy 对象")
+            raise ConfigError("请求体需包含 strategy 对象")
         spec = dict(spec)
         spec.setdefault("schema", "strategy/v0")
         if not spec.get("name") or not str(spec.get("name")).strip():
-            raise ConfigError("给策略起个名字")
+            raise ConfigError("缺少策略名称")
         spec["name"] = str(spec["name"]).strip()
         if not spec.get("id"):
             spec["id"] = self._generate_strategy_id(spec["name"])
@@ -1230,10 +1230,10 @@ class Handler(BaseHTTPRequestHandler):
             for k in ("protocol", "base_url", "api_key", "model"):
                 if k in llm:
                     if not isinstance(llm[k], str):
-                        raise ConfigError(f"llm.{k} 必须是字符串")
+                        raise ConfigError(f"llm.{k} 需为字符串")
                     cur[k] = llm[k] if k == "api_key" else llm[k].strip()
             if "protocol" in cur and cur["protocol"] not in ("openai", "anthropic"):
-                raise ConfigError("llm.protocol 只能是 openai 或 anthropic")
+                raise ConfigError("llm.protocol 仅支持 openai 或 anthropic")
             for k, lo, hi in (
                 ("timeout_sec", 5, 600),
                 ("max_input_chars", 1000, 200000),
@@ -1243,7 +1243,7 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         v = int(llm[k])
                     except (TypeError, ValueError):
-                        raise ConfigError(f"llm.{k} 必须是整数")
+                        raise ConfigError(f"llm.{k} 需为整数")
                     cur[k] = max(lo, min(hi, v))
             updates["llm"] = cur
         gate = body.get("gate")
@@ -1258,10 +1258,10 @@ class Handler(BaseHTTPRequestHandler):
             elif isinstance(rr, str):
                 val = [x.strip() for x in rr.split(",") if x.strip()]
             else:
-                raise ConfigError("gate.require_review 需为 true / false 或阶段列表")
+                raise ConfigError("gate.require_review 需为 true、false 或阶段列表")
             updates["gate"] = {"require_review": val}
         if not updates:
-            raise ConfigError("没有可保存的设置（llm / gate）")
+            raise ConfigError("无可保存的设置项（llm / gate）")
         data = update_global_config(home, updates)
         return self._json(200, {"ok": True, "saved": list(updates), "config": data})
 
@@ -1273,14 +1273,14 @@ class Handler(BaseHTTPRequestHandler):
                 409,
                 {
                     "ok": False,
-                    "error": f"组合规则包 {'、'.join(users)} 正在复用它的规则——先删 / 改那些组合包，再删它。",
+                    "error": f"组合规则包 {'、'.join(users)} 正在复用该规则包的规则。请先删除或修改相关组合规则包。",
                 },
             )
         for spec in strat.list_strategies(home):  # 旧版遗留策略（已不推荐新建）
             if pack_id in (spec.get("rulepacks") or []):
                 return self._json(
                     409,
-                    {"ok": False, "error": f"有策略正在用它：《{spec.get('name') or spec.get('id')}》。先从那个策略里去掉它，再删。"},
+                    {"ok": False, "error": f"以下策略正在引用该规则包：《{spec.get('name') or spec.get('id')}》。请先在对应策略中取消引用。"},
                 )
         try:
             removed = rp.remove_pack(home, pack_id)
@@ -1298,9 +1298,9 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self._json(400, {"ok": False, "error": "路径不可用"})
         if target != base and base not in target.parents:
-            return self._json(403, {"ok": False, "error": "只能浏览用户主目录内的文件夹"})
+            return self._json(403, {"ok": False, "error": "仅可浏览用户主目录内的文件夹"})
         if not target.is_dir():
-            return self._json(400, {"ok": False, "error": f"不是文件夹：{target}"})
+            return self._json(400, {"ok": False, "error": f"路径不是目录：{target}"})
         dirs = []
         try:
             for entry in sorted(target.iterdir(), key=lambda p: p.name.lower()):
@@ -1361,7 +1361,7 @@ class Handler(BaseHTTPRequestHandler):
         if rulepacks is not None and (
             not isinstance(rulepacks, list) or not all(isinstance(x, str) for x in rulepacks)
         ):
-            raise ConfigError("rulepacks 必须是字符串数组")
+            raise ConfigError("rulepacks 需为字符串数组")
         created, entry = add_project(
             self.server.home,
             path.strip(),
@@ -1421,7 +1421,7 @@ class Handler(BaseHTTPRequestHandler):
         )
 
     def _handle_daemon_post(self, body):
-        """开机自启 / 后台常驻开关 —— 开启必须先拿到用户的明确授权（consent: true）。"""
+        """后台常驻与开机自启开关：开启操作需用户提供明确授权（consent: true）。"""
         from . import daemon
 
         home = self.server.home
@@ -1433,13 +1433,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(500, {"ok": False, "error": f"关闭失败：{type(e).__name__}: {e}"})
             return self._json(200, {"ok": True, **res, "status": _daemon_payload(home)})
         if action != "install":
-            return self._json(400, {"ok": False, "error": "action 必须是 install 或 uninstall"})
+            return self._json(400, {"ok": False, "error": "action 需为 install 或 uninstall"})
         if body.get("consent") is not True:
             return self._json(
                 400,
                 {
                     "ok": False,
-                    "error": "需要用户明确授权：请在看板设置页确认开启，或运行 supervision daemon install（本接口需要 consent: true）",
+                    "error": "缺少用户授权。请在看板「设置」页面确认开启，或运行 supervision daemon install（该接口需传 consent: true）。",
                 },
             )
         try:
@@ -1449,7 +1449,7 @@ class Handler(BaseHTTPRequestHandler):
         ok = bool(res.get("loaded"))
         payload = {"ok": ok, **res, "status": _daemon_payload(home)}
         if not ok:
-            payload["error"] = res.get("load_error") or "服务文件已写入，但加载失败；可重试或运行 supervision daemon install"
+            payload["error"] = res.get("load_error") or "服务文件已写入，但服务加载失败。可重试，或运行 supervision daemon install。"
         return self._json(200 if ok else 500, payload)
 
     def _handle_agent_hooks(self, body):
@@ -1461,7 +1461,7 @@ class Handler(BaseHTTPRequestHandler):
         project = body.get("project") if isinstance(body.get("project"), str) and body.get("project") else None
         home = self.server.home
         if action not in ("install", "uninstall"):
-            return self._json(400, {"ok": False, "error": "action 必须是 install 或 uninstall"})
+            return self._json(400, {"ok": False, "error": "action 需为 install 或 uninstall"})
         fn = agenthooks.install_hooks if action == "install" else agenthooks.uninstall_hooks
         res = fn(
             home,
@@ -1470,7 +1470,7 @@ class Handler(BaseHTTPRequestHandler):
             scope=scope,
         )
         if not res.get("targets"):
-            return self._json(400, {"ok": False, "error": "没有可操作的项目：先登记项目", **res})
+            return self._json(400, {"ok": False, "error": "无可操作项目，需先登记项目", **res})
         res["status"] = agenthooks.hooks_status(home)
         return self._json(200 if res.get("ok") else 500, res)
 
@@ -1505,8 +1505,8 @@ class Handler(BaseHTTPRequestHandler):
                     home, entry, rulepacks_override=override, lane_filter=lane, trigger="manual"
                 )
         except ConfigError as e:
-            # 刚解绑完最后一个规则包 / 方法论：没有可跑的通道不是错误——返回空结果（页面照常刷新）
-            if "未挂载任何规则包" in str(e) and override is None and lane is None:
+            # 已解绑最后一个规则包或方法论：无可执行通道不属于错误，返回空结果供页面刷新
+            if "未绑定任何规则包" in str(e) and override is None and lane is None:
                 return self._json(
                     200,
                     {
@@ -1576,7 +1576,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True, "waiver": waiver, "status": status, "days": days})
 
     def _handle_nudge_add(self, pid, body):
-        """看板点「督促 AI 修复」：登记督促项，AI 下次 status/check 或钩子触发时必须处理。"""
+        """登记督促项（对应看板「督促 AI 修复」）：AI 在后续 status/check 调用或钩子触发时必须处理。"""
         home = self.server.home
         entry = _registry_entry(home, pid)
         if entry is None:
@@ -1615,7 +1615,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True, "removed": removed, "mutes": load_mutes(home, entry["id"])})
 
     def _handle_waiver_remove(self, pid, body):
-        """移除一条「先不管」记录（恢复检查）：waivers.json + project.json 里的都删。"""
+        """取消一条豁免记录并恢复检查：同时清理 waivers.json 与 project.json。"""
         home = self.server.home
         entry = _registry_entry(home, pid)
         if entry is None:
@@ -1661,7 +1661,7 @@ class Handler(BaseHTTPRequestHandler):
     def _draft_root(self, pack_id):
         home = self.server.home
         if not isinstance(pack_id, str) or not rp.PACK_ID_RE.match(pack_id):
-            raise ConfigError(f"规则包 id 非法：{pack_id!r}（小写点分，如 demo.pack）")
+            raise ConfigError(f"规则包 id 不符合规则：{pack_id!r}。id 使用小写字母与点分格式，例如 demo.pack。")
         return home / "rulepacks-drafts" / pack_id
 
     def _write_draft(self, body):
@@ -1679,7 +1679,7 @@ class Handler(BaseHTTPRequestHandler):
         for bucket in ("good", "bad"):
             files = fixtures.get(bucket) or {}
             if not isinstance(files, dict):
-                raise ConfigError(f"fixtures.{bucket} 必须是 {{路径: 内容}} 对象")
+                raise ConfigError(f"fixtures.{bucket} 需为 {{路径: 内容}} 对象")
             for rel, content in files.items():
                 rel_s = str(rel).replace("\\", "/").lstrip("/")
                 segs = [p for p in rel_s.split("/") if p and p != "."]
@@ -1704,7 +1704,7 @@ class Handler(BaseHTTPRequestHandler):
                     "draft": True,
                     "unverified": True,
                     "errors": [],
-                    "warnings": ["未提供 fixtures/good 与 fixtures/bad：安装后为 unverified（block 降级为 warn）"],
+                    "warnings": ["未提供 fixtures/good 与 fixtures/bad。安装后状态为未验证，block 规则降级为 warn。"],
                 },
             )
         report = rp.run_fixtures(data, fixtures)
@@ -1722,7 +1722,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_draft_install(self, body):
         draft_dir = self._draft_root(body.get("id"))
         if not (draft_dir / "rulepack.json").is_file():
-            raise ConfigError(f"草稿不存在：{body.get('id')}（先保存草稿）")
+            raise ConfigError(f"草稿不存在：{body.get('id')}。请先保存草稿。")
         result = rp.import_rulepack(draft_dir, self.server.home, trust_script=bool(body.get("trust_script")))
         return self._json(200, {"ok": True, **result})
 
@@ -1740,7 +1740,7 @@ class Handler(BaseHTTPRequestHandler):
         path = body.get("path")
         if isinstance(path, str) and path.strip():
             return Path(path).expanduser(), None
-        raise ConfigError("请先选择 zip 文件，或填文件 / 文件夹路径")
+        raise ConfigError("需选择 zip 文件，或提供文件／目录路径")
 
     def _inspect_zip(self, src_path):
         with rp._PreparedSource(src_path) as pack_dir:
@@ -1877,7 +1877,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             entry = find_project_entry(load_registry(home), project)
             if entry is None:
-                raise ConfigError(f"project 既不是目录也不是已登记项目：{project}")
+                raise ConfigError(f"project 既不是有效目录，也不是已登记项目：{project}")
             root = Path(entry["path"]).resolve()
         actions = meth.apply_methodology(home, mid, root)
         return self._json(200, {"ok": True, **actions})

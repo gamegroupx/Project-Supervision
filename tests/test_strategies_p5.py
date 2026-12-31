@@ -93,7 +93,7 @@ def test_strategy_cli_crud_and_validation(run_cli, home, tmp_path, examples_dir)
     code, out, err = run_cli(
         "strategy", "set", "bad-ov", "--rulepacks", "art.pixel-basics", "--override", "x=fatal"
     )
-    assert code == 2 and "block/warn/review" in err
+    assert code == 2 and "block、warn 或 review" in err
     code, out, err = run_cli("strategy", "set", "bad-ov2", "--rulepacks", "x", "--override", "noequals")
     assert code == 2
     code, out, err = run_cli("strategy", "set", "someid", "--file", str(tmp_path / "missing.json"))
@@ -158,7 +158,7 @@ def test_multi_lane_check_override_reports_gate(run_cli, home, tmp_path, example
     code, out, _ = run_cli("check", "--project", "art-game", "--lane", "art-strict", "--json")
     assert code == 1 and json.loads(out)["lane"] == "art-strict"
     code, out, err = run_cli("check", "--project", "art-game", "--lane", "ghost")
-    assert code == 2 and "没有监理通道" in err
+    assert code == 2 and "不存在通道" in err
 
     # gate：默认多通道聚合（strict 阻断）；--lane 单通道
     code, out, _ = run_cli("gate", "--project", "art-game", "--format", "json", "--verify-only")
@@ -387,7 +387,7 @@ def test_strategy_rejects_redundant_and_duplicate(run_cli, home, examples_dir):
 
     # 1) 裸策略：1 个规则包、没升级、没要求本人确认 → 和直接绑规则包一模一样，不需要建策略
     code, out, err = run_cli("strategy", "set", "noop", "--rulepacks", "art.pixel-basics")
-    assert code == 2 and "不需要建策略" in err and "art.pixel-basics" in err
+    assert code == 2 and "无需创建策略" in err and "art.pixel-basics" in err
     assert not (home / "strategies" / "noop.json").exists()
 
     # 2) 加一点调严（升级一条提醒）→ 允许建
@@ -402,7 +402,7 @@ def test_strategy_rejects_redundant_and_duplicate(run_cli, home, examples_dir):
         "strategy", "set", "strict-copy", "--name", "再来一个严格版",
         "--rulepacks", "art.pixel-basics", "--override", "art.png.max_size=block",
     )
-    assert code == 2 and "一模一样" in err and "strict" in err
+    assert code == 2 and "配置相同" in err and "strict" in err
     assert not (home / "strategies" / "strict-copy.json").exists()
 
     # 4) 改点实质（再加「要求本人确认」）→ 允许

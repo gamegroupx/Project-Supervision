@@ -1,10 +1,10 @@
 """command / script rule executors (P1-1, P1-2).
 
-- command: 白名单校验（bin + args 前缀，shell=False）→ 子进程执行 → 超时强杀 →
-  输出截断 2 KB → parse: exit_code / json / json_file。
+- command: 校验白名单（bin + args 前缀，shell=False），子进程执行，超时终止，
+  输出截断至 2 KB，解析模式 exit_code / json / json_file。
 - script: 规则包自带脚本，未受信任则跳过；stdout 输出 JSON Lines。
-  .py 用当前解释器；.js/.mjs/.cjs/.sh/.rb/.pl/.php/.lua 按解释器映射；
-  其它语言：首行 `#!` 指明的解释器，或可执行文件直接运行（任意语言都能跑）。
+  .py 使用当前解释器；.js/.mjs/.cjs/.sh/.rb/.pl/.php/.lua 按解释器映射；
+  其他语言按首行 `#!` 指明的解释器执行，或直接运行可执行文件。
 """
 
 import hashlib
@@ -73,8 +73,8 @@ def command_allowed(cmd, allow_list):
         json.dumps(cmd[1:], ensure_ascii=False),
     )
     return False, (
-        f"命令不在 commands.allow 白名单中（需 bin + args 前缀匹配）：{' '.join(cmd)}"
-        f"（允许它：让 AI 调 supervision_allow_command，或把 {hint} 加进项目 commands.allow）"
+        f"命令未列入 commands.allow 白名单，需 bin 与 args 前缀匹配：{' '.join(cmd)}。"
+        f"可让 AI 调用 supervision_allow_command 放行，或将 {hint} 加入项目的 commands.allow。"
     )
 
 
@@ -210,7 +210,7 @@ def run_command_rule(rule, make, ctx, config):
 
     parse = check.get("parse", "exit_code")
     if parse not in ("exit_code", "json", "json_file", "sarif"):
-        return _err(make, rule, f"check.parse 非法：{parse!r}（支持 exit_code/json/json_file/sarif）")
+        return _err(make, rule, f"check.parse 非法：{parse!r}，支持 exit_code/json/json_file/sarif。")
     try:
         timeout = _timeout_of(check, DEFAULT_COMMAND_TIMEOUT)
     except ValueError as e:
@@ -234,7 +234,7 @@ def run_command_rule(rule, make, ctx, config):
     except FileNotFoundError:
         return _err(make, rule, f"命令不存在：{cmd[0]}")
     except subprocess.TimeoutExpired:
-        return _err(make, rule, f"命令超时（{timeout:g}s）被终止：{' '.join(cmd)}")
+        return _err(make, rule, f"命令执行超时，超过 {timeout:g} 秒被终止：{' '.join(cmd)}。")
     except OSError as e:
         return _err(make, rule, f"命令执行失败：{e}")
 
@@ -244,13 +244,13 @@ def run_command_rule(rule, make, ctx, config):
     if parse == "exit_code":
         if proc.returncode == expect_exit:
             return {"status": "pass", "findings": []}
-        detail = f"命令退出码 {proc.returncode}（期望 {expect_exit}）"
+        detail = f"命令退出码 {proc.returncode}，期望 {expect_exit}。"
         if tail:
             detail += f"：{tail}"
         return {"status": "fail", "findings": [make("fail", message=_msg(rule, detail), fix=rule.get("fix"))]}
 
     if proc.returncode != expect_exit:
-        detail = f"命令退出码 {proc.returncode}（期望 {expect_exit}），无法采用其输出"
+        detail = f"命令退出码 {proc.returncode}，期望 {expect_exit}，其输出不可采用。"
         if tail:
             detail += f"：{tail}"
         return _err(make, rule, detail)
@@ -270,7 +270,7 @@ def run_command_rule(rule, make, ctx, config):
     else:
         json_file = check.get("json_file")
         if not isinstance(json_file, str) or not json_file:
-            return _err(make, rule, "check.json_file 必须是相对项目根的路径（parse=json_file 时必需）")
+            return _err(make, rule, "check.json_file 需为相对项目根的路径，parse=json_file 时必填。")
         try:
             target = safe_join(ctx.root, json_file)
         except PathEscapeError as e:
@@ -322,7 +322,7 @@ def run_script_rule(rule, make, ctx, config, pack):
         return {
             "status": "skipped",
             "findings": [],
-            "skip_reason": "script 规则未受信任（导入时加 --trust-script，或项目配置 trust.scripts=true）",
+            "skip_reason": "script 规则未受信任，导入时可加 --trust-script，或在项目配置中设置 trust.scripts=true。",
         }
 
     pack_dir = getattr(pack, "dir", None)
@@ -344,10 +344,10 @@ def run_script_rule(rule, make, ctx, config, pack):
         if interp:
             found = shutil.which(interp)
             if not found:
-                return _err(make, rule, f"找不到解释器：{interp}（运行 {entry} 需要）")
+                return _err(make, rule, f"找不到解释器：{interp}，运行 {entry} 需要该解释器。")
             cmd = [found, str(script_path)]
         else:
-            # 任意语言：首行 #! 指明的解释器，或可执行文件直接跑（交给系统 shebang）
+            # 其他语言：按首行 #! 指明的解释器执行，可执行文件由系统按 shebang 直接运行。
             shebang = shebang_interpreter(script_path)
             if shebang:
                 found = shutil.which(shebang) or (
@@ -357,7 +357,7 @@ def run_script_rule(rule, make, ctx, config, pack):
                     # Windows: POSIX paths like `#!/bin/sh` don't exist -> resolve by interpreter name.
                     found = shutil.which(os.path.basename(shebang))
                 if not found:
-                    return _err(make, rule, f"找不到解释器：{shebang}（{entry} 的 #! 指定）")
+                    return _err(make, rule, f"找不到解释器：{shebang}，由 {entry} 首行 #! 指定。")
                 cmd = [found, str(script_path)]
             elif os.access(str(script_path), os.X_OK):
                 cmd = [str(script_path)]
@@ -365,8 +365,8 @@ def run_script_rule(rule, make, ctx, config, pack):
                 return _err(
                     make,
                     rule,
-                    f"不支持的脚本类型：{suffix or '(无扩展名)'}（支持 .py/.js/.mjs/.cjs/.sh/.rb/.pl/.php/.lua，"
-                    "或首行写 #! 解释器 / 做成可执行文件）",
+                    f"不支持的脚本类型：{suffix or '无扩展名'}。"
+                    "支持 .py/.js/.mjs/.cjs/.sh/.rb/.pl/.php/.lua，或首行声明 #! 解释器，或提供可执行文件。",
                 )
 
     try:
@@ -384,7 +384,7 @@ def run_script_rule(rule, make, ctx, config, pack):
             cmd, cwd=str(ctx.root), shell=False, capture_output=True, timeout=timeout, env=env
         )
     except subprocess.TimeoutExpired:
-        return _err(make, rule, f"脚本超时（{timeout:g}s）被终止：{entry}")
+        return _err(make, rule, f"脚本执行超时，超过 {timeout:g} 秒被终止：{entry}。")
     except OSError as e:
         return _err(make, rule, f"脚本执行失败：{e}")
 
@@ -400,7 +400,7 @@ def run_script_rule(rule, make, ctx, config, pack):
         items = parse_external_findings(text)
         findings = merge_external_findings(items, rule, make)
     except ValueError as e:
-        return _err(make, rule, f"脚本输出解析失败（需 JSON Lines）：{e}")
+        return _err(make, rule, f"脚本输出解析失败，输出需为 JSON Lines：{e}。")
     status = "fail" if any(f["status"] == "fail" for f in findings) else ("error" if findings else "pass")
     return {"status": status, "findings": findings}
 

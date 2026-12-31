@@ -234,7 +234,7 @@ def _normalize_version(raw, override=None):
     if override:
         v = str(override).strip().lstrip("v")
         if not SEMVER_RE.match(v):
-            raise rp.PackError([f"--version 非法：{override!r}（需要 semver，如 1.2.0）"])
+            raise rp.PackError([f"--version 非法：{override!r}；需为 semver 格式，如 1.2.0"])
         return v
     if isinstance(raw, str) and raw.strip():
         v = raw.strip().lstrip("v")
@@ -251,10 +251,10 @@ def _validate_rel_path(value, what):
         raise rp.PackError([f"{what}: 必须是非空相对路径"])
     p = value.replace("\\", "/")
     if p.startswith("/") or (len(p) > 1 and p[1] == ":"):
-        raise rp.PackError([f"{what}: 必须是项目内相对路径（禁止绝对路径）：{value!r}"])
+        raise rp.PackError([f"{what}: 必须为项目内相对路径，不允许绝对路径：{value!r}"])
     parts = [s for s in p.split("/") if s not in ("", ".")]
     if not parts or ".." in parts:
-        raise rp.PackError([f"{what}: 路径逃逸（禁止 ..）：{value!r}"])
+        raise rp.PackError([f"{what}: 路径逃逸，不允许使用 ..：{value!r}"])
     return "/".join(parts)
 
 
@@ -284,7 +284,7 @@ def program_from_file(rel, source_dir, override=None):
         default_run = [os.path.basename(shebang), install_to] if shebang else None
     run = override.pop("run", None) or default_run
     if not isinstance(run, list) or not run or not all(isinstance(x, str) and x for x in run):
-        raise rp.PackError([f"program.run: 无法为 {rel} 推导可执行命令（请显式提供 run）"])
+        raise rp.PackError([f"program.run: 无法为 {rel} 推导出可执行命令，需显式提供 run"])
     allow = override.pop("allow", None)
     if allow is None:
         allow = {"bin": run[0], "args_prefix": run[1:]}
@@ -339,7 +339,7 @@ def _validate_manifest(manifest):
     if manifest.get("schema") != "methodology/v0":
         errors.append("schema: 必须等于 'methodology/v0'")
     if not isinstance(manifest.get("id"), str) or not rp.PACK_ID_RE.match(manifest["id"] or ""):
-        errors.append("id: 必须是小写点分标识（如 my-team.method）")
+        errors.append("id: 必须为小写点分标识，如 my-team.method")
     if not isinstance(manifest.get("name"), str) or not manifest["name"].strip():
         errors.append("name: 必须是非空字符串")
     for key in ("gates", "redlines", "programs"):
@@ -353,7 +353,7 @@ def _validate_manifest(manifest):
             errors.append(f"redlines[{i}].id: 必须形如 R1")
     topics = manifest.get("topics")
     if topics is not None and (not isinstance(topics, list) or not all(isinstance(x, str) for x in topics)):
-        errors.append("topics: 必须是字符串数组（给指导方法论按主题检索用，如 [\"rpg\", \"游戏设计\"]）")
+        errors.append("topics: 必须为字符串数组，供指导型方法论按主题检索")
     errors.extend(rp._scope_errors(manifest))
     return errors
 
@@ -391,7 +391,7 @@ def parse_methodology(source_dir, source_label=None, id_override=None, version_o
         source_kind = "markdown"
     else:
         raise rp.PackError([
-            "未发现方法论内容：需要 methodology.json、SKILL.md 或至少一个 .md 文件"
+            "未发现方法论内容：需包含 methodology.json、SKILL.md 或至少 1 个 .md 文件"
         ])
 
     skill_text = next((t for rel, t in docs if rel == "SKILL.md"), "")
@@ -402,7 +402,7 @@ def parse_methodology(source_dir, source_label=None, id_override=None, version_o
     raw_id = id_override or (manifest or {}).get("id") or frontmatter.get("name") or source_label or source_dir.name
     mid = _slug_id(raw_id)
     if not rp.PACK_ID_RE.match(mid):
-        raise rp.PackError([f"id: 无法从来源推导合法规则包 id（得到 {mid!r}），请用 --id 指定"])
+        raise rp.PackError([f"id: 无法从来源推导出合法规则包 id，当前得到 {mid!r}；需用 --id 指定"])
 
     # name
     heading = _first_heading(skill_text) if skill_text else ""
@@ -510,12 +510,12 @@ def template_binding(home, methodology_id):
     meta = index["methodologies"].get(methodology_id)
     if not meta:
         raise ConfigError(
-            f"方法论模板未导入：{methodology_id}（supervision methodology import <src>）"
+            f"方法论模板未导入：{methodology_id}，需先执行 supervision methodology import <src>"
         )
     store = methodologies_dir(home) / meta.get("dir", "")
     data = read_json_lenient(store / "methodology.json")
     if not isinstance(data, dict):
-        raise ConfigError(f"方法论模板 {methodology_id} 安装目录损坏：{store}")
+        raise ConfigError(f"方法论模板 {methodology_id} 的安装目录已损坏：{store}")
     rulepacks = list(meta.get("rulepacks") or data.get("rulepacks") or [])
     allows = []
     for prog in data.get("programs", []):
@@ -598,14 +598,14 @@ def extract_prose_gates_llm(cfg, doc_texts, draft):
     for rel, text in doc_texts:
         block = f"### document: {rel}\n{text[:8000]}\n\n"
         if total + len(block) > max_chars:
-            parts.append("…（其余文档已截断）\n")
+            parts.append("（其余文档未纳入本次输入）\n")
             break
         parts.append(block)
         total += len(block)
     reply = llm_mod.call_model(cfg, LLM_EXTRACT_SYSTEM, "".join(parts))
     data = llm_mod.extract_json(reply)
     if not isinstance(data, dict):
-        raise llm_mod.LlmError("模型输出应为 {gates: [...], redlines: [...]} 对象")
+        raise llm_mod.LlmError("模型输出格式错误：应为 {gates: [...], redlines: [...]} 对象")
 
     existing_g = {g["id"] for g in draft["gates"]}
     existing_r = {r["id"] for r in draft["redlines"]}
@@ -666,7 +666,7 @@ def _classify_rule_json(path):
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError) as e:
-        raise rp.PackError([f"规则文件解析失败（{Path(path).name}）：{e}"])
+        raise rp.PackError([f"规则文件解析失败：{Path(path).name}，{e}"])
     if isinstance(data, dict) and data.get("schema") == "rulepack/v0":
         return "pack", data
     if isinstance(data, list):
@@ -674,7 +674,7 @@ def _classify_rule_json(path):
     if isinstance(data, dict) and isinstance(data.get("rules"), list):
         return "fragment", data["rules"]
     raise rp.PackError(
-        [f"规则文件既不是 Rulepack v0 清单也不是规则片段（{{rules:[...]}} 或数组）：{Path(path).name}"]
+        [f"规则文件 {Path(path).name} 既非 Rulepack v0 清单，也非规则片段；需为 {{\"rules\": [...]}} 或规则数组"]
     )
 
 
@@ -787,22 +787,22 @@ def build_generated_pack(draft, with_llm_review=False, fragment_rules=None):
                 "severity": "block",
                 "kind": "builtin",
                 "check": {"type": "exists", "paths": [p["install_to"]]},
-                "message": f"检查程序 {p['name']} 尚未接入项目（缺少 {p['install_to']}）",
+                "message": f"检查程序 {p['name']} 尚未接入项目，缺少文件 {p['install_to']}",
                 "fix": (
-                    f"运行 supervision methodology apply {draft['id']} --project <path> 接入程序与命令白名单，"
-                    f"或手动把 {p['source']} 拷贝为 {p['install_to']}"
+                    f"运行 supervision methodology apply {draft['id']} --project <path> 接入检查程序与命令白名单，"
+                    f"或将 {p['source']} 复制为 {p['install_to']}"
                 ),
             }
         )
         rules.append(
             {
                 "id": f"{base_id}.program.{slug}.run",
-                "title": f"检查程序 {p['name']} 能跑通（运行命令）",
+                "title": f"检查程序 {p['name']} 运行通过（运行命令）",
                 "severity": "block",
                 "kind": "command",
                 "check": {"cmd": list(p["run"]), "cwd": ".", "timeout_sec": 120, "expect_exit": 0, "parse": "exit_code"},
-                "message": f"检查程序 {p['name']} 没跑通（{cmd_str}）",
-                "fix": f"运行 `{cmd_str}` 查看阻断项并按失败提示修复；模板脚本需先按其配置区块适配本项目",
+                "message": f"检查程序 {p['name']} 运行未通过（命令：{cmd_str}）",
+                "fix": f"运行 `{cmd_str}` 查看阻断项并按失败提示修复；模板脚本需先按本项目的实际情况调整配置区块",
             }
         )
         suffix = Path(p["install_to"]).suffix.lower()
@@ -822,11 +822,11 @@ def build_generated_pack(draft, with_llm_review=False, fragment_rules=None):
                 "kind": "llm",
                 "when": {"include": ["**/*.md", "**/*.py", "**/*.ts", "**/*.js", "**/*.mjs"]},
                 "check": {
-                    "prompt": f"依据方法论《{draft['name']}》审阅下列文件，指出违反核心规则 / 门禁要求之处",
+                    "prompt": f"依据方法论《{draft['name']}》审阅下列文件，指出违反核心规则与门禁要求之处",
                     "rubric": "\n".join(rubric_lines),
                 },
-                "message": f"方法论 {draft['name']} 的 LLM 审阅建议（需人工复核）",
-                "fix": "人工复核 LLM 建议；确认成立则按建议修复",
+                "message": f"方法论《{draft['name']}》的 LLM 审阅建议，需人工复核",
+                "fix": "人工复核 LLM 审阅建议；确认成立则按建议修复",
             }
         )
 
@@ -843,14 +843,14 @@ def build_generated_pack(draft, with_llm_review=False, fragment_rules=None):
         "author": f"methodology:{draft['id']}",
         "description": (
             f"由方法论 {draft['id']}@{draft['version']} 自动生成："
-            f"{len(programs)} 个程序的接入+执行门禁" + ("，附 LLM 审阅规则（advisory）" if with_llm_review else "")
+            f"{len(programs)} 个检查程序，各生成接入与运行门禁" + ("；另含 LLM 审阅规则（advisory）" if with_llm_review else "")
         ),
         "targets": ["any"],
         "rules": rules,
     }
     if programs and not fragment_rules:
         manifest["fixtures"] = {"good": ["fixtures/good"], "bad": ["fixtures/bad"]}
-        files["fixtures/bad/README.md"] = "# 未接入方法论程序的项目（fixtures 反例）\n"
+        files["fixtures/bad/README.md"] = "# 未接入检查程序的项目（fixtures 反例）\n"
     return manifest, files, fixtures_dropped
 
 
@@ -858,10 +858,10 @@ def render_checklist(meta):
     lines = [
         f"# 方法论监理清单 — {meta['name']}",
         "",
-        f"- 方法论：`{meta['id']}@{meta['version']}`（来源：{meta['source_kind']}）",
-        f"- 门禁：{len(meta['gates'])} 条 · 红线：{len(meta['redlines'])} 条 · 程序：{len(meta['programs'])} 个",
-        f"- 已挂载规则包：{', '.join('`' + p + '`' for p in meta['rulepacks']) or '（无）'}",
-        f"- 生成时间：{meta.get('imported_at', '')}（由 `supervision methodology import` 自动生成）",
+        f"- 方法论：`{meta['id']}@{meta['version']}`；来源：{meta['source_kind']}",
+        f"- 自动检查：{len(meta['programs'])} 个检查程序 · 文字要求：{len(meta['gates'])} 条门禁、{len(meta['redlines'])} 条红线",
+        f"- 已绑定规则包：{'、'.join('`' + p + '`' for p in meta['rulepacks']) or '无'}",
+        f"- 生成时间：{meta.get('imported_at', '')}，由 `supervision methodology import` 自动生成",
         "",
     ]
     if meta.get("rule_files"):
@@ -889,19 +889,19 @@ def render_checklist(meta):
         lines.append("| 编号 | 名称 | 类型 | 检查方式 / 命令 | 失败怎么改 | 章节 |")
         lines.append("| --- | --- | --- | --- | --- | --- |")
         for g in meta["gates"]:
-            name_cell = g.get("name", "") + ("（LLM 抽取·待确认）" if g.get("proposed") else "")
+            name_cell = g.get("name", "") + ("（LLM 抽取，待人工确认）" if g.get("proposed") else "")
             row = [g.get("id", ""), name_cell, g.get("type", ""), g.get("checker", ""), g.get("fix", ""), g.get("section", "")]
             lines.append("| " + " | ".join(str(c).replace("|", "\\|") for c in row) + " |")
         lines.append("")
         if any(g.get("proposed") for g in meta["gates"]):
-            lines.append("> 标注「LLM 抽取·待确认」的门禁来自可选的 LLM 散文抽取，未经自动校验，需人工确认后方可作为审计依据。")
+            lines.append("> 标注「LLM 抽取，待人工确认」的门禁来自可选的 LLM 文本抽取，未经自动校验，需人工确认后方可作为审计依据。")
             lines.append("")
     if meta["redlines"]:
         lines.append("## 红线（不可豁免）")
         lines.append("")
         for r in meta["redlines"]:
             why = f" — {r['why']}" if r.get("why") else ""
-            mark = "（LLM 抽取·待确认）" if r.get("proposed") else ""
+            mark = "（LLM 抽取，待人工确认）" if r.get("proposed") else ""
             lines.append(f"- **{r['id']}** {r.get('text', '')}{why}{mark}")
         lines.append("")
     if meta["docs"]:
@@ -912,7 +912,7 @@ def render_checklist(meta):
         lines.append("")
     lines.append("## 使用")
     lines.append("")
-    lines.append(f"1. 接入项目：`supervision methodology apply {meta['id']} --project <path>`（拷贝程序、写规则包挂载与命令白名单、写入本清单）")
+    lines.append(f"1. 接入项目：`supervision methodology apply {meta['id']} --project <path>`（写入自检脚本、绑定规则包与命令白名单、追加本清单）")
     lines.append(f"2. 登记并检查：`supervision add <path>` → `supervision check --project <id>`")
     lines.append(f"3. 出口门禁：`supervision gate --project <id> --stage pack`")
     lines.append("")
@@ -1075,8 +1075,8 @@ def import_methodology(src, home, id_override=None, version_override=None, with_
                 warnings.append("规则片段未提供 fixtures：生成的规则包标记为 unverified（block 降级为 warn）")
             elif fixtures_dropped:
                 warnings.append(
-                    "含规则片段：生成的规则包已移除程序门禁的自动 fixtures（片段规则无法被其覆盖），"
-                    "标记为 unverified（block 降级为 warn）"
+                    "含规则片段：生成的规则包不含程序门禁的自动 fixtures（片段规则无法由其覆盖），"
+                    "标记为未验证（block 规则降级为 warn）"
                 )
 
         # 3) 逐份安装完整规则文件（数量不限；各自带 fixtures 时独立验证）
@@ -1119,7 +1119,7 @@ def import_methodology(src, home, id_override=None, version_override=None, with_
             else:
                 warnings.append(
                     "未生成任何规则包（未发现可执行程序、规则文件，也未传 --with-llm-review）：本方法论以审计清单形式保存；"
-                    "挂载到项目后可手工补充规则包，或用 --with-llm-review 生成 LLM 审阅规则"
+                    "绑定到项目后可继续补充规则，或使用 --with-llm-review 生成 AI 审阅规则"
                 )
 
         # 3) store the template
@@ -1338,7 +1338,7 @@ def apply_methodology(home, mid, project_root):
     if not isinstance(cfg_rulepacks, list):
         raise ConfigError("project.json 的 rulepacks 必须是数组")
     # 配置即加载：模板已绑定为独立通道（project.json 或 registry methodologies）时，
-    # 不再把其规则包重复挂到 default 通道；apply 只负责写入程序脚本 / 命令白名单 / 审计清单。
+    # 其规则包不再重复绑定到 default 通道；apply 仅负责写入自检脚本、命令白名单与审计清单。
     bound = mid in (data_cfg.get("methodologies") or [])
     if not bound:
         try:
@@ -1465,8 +1465,8 @@ def read_guidance(home, mid, file=None, full=False, max_chars=6000, offset=0):
     text_out = chunk
     if truncated and not full:
         text_out = (
-            f"{chunk}\n…（已截断：已读 {offset}–{end} / 共 {total_chars} 字；"
-            f"继续读传 offset={end}，或用 file 只看某篇）"
+            f"{chunk}\n（内容已截断：当前返回第 {offset}–{end} 字，共 {total_chars} 字。"
+            f"继续读取请传入 offset={end}，或使用 file 参数仅读取单篇）"
         )
     return {
         "id": mid,

@@ -184,7 +184,7 @@ def test_safe_extract_zip_limits(tmp_path):
 
     with pytest.raises(rp.PackError) as ei2:
         rp.safe_extract_zip(z, tmp_path / "out2", max_total_bytes=8)
-    assert "总大小" in str(ei2.value)
+    assert "总体积" in str(ei2.value)
 
     dest = tmp_path / "out3"
     rp.safe_extract_zip(z, dest, max_entries=3, max_total_bytes=12)

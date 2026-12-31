@@ -86,7 +86,7 @@ def test_post_edit_hook_auto_checks_and_blocks(home, examples_dir, tmp_path, run
         home, "post-edit", {"cwd": str(game), "tool_name": "Edit", "tool_input": {"file_path": str(main)}}
     )
     assert code == 2 and out == ""
-    assert "common.no_debug_leftover" in err and "怎么改" in err
+    assert "common.no_debug_leftover" in err and "修复方式" in err
     assert "拦截" in err and entry["id"] in err
     # 钩子已自动补检，项目不再 stale，报告里能看到新问题
     info = autocheck.project_auto_info(home, entry)

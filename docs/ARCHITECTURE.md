@@ -1,12 +1,12 @@
-# 架构说明（给维护者与贡献者）
+# 架构说明（面向维护者与贡献者）
 
-本文是 Project Supervision 的**技术地图**：模块怎么分层、一次检查怎么流转、状态存在哪、想加东西该改哪里、有哪些不能破的约定。
+本文是 Project Supervision 的**技术地图**：模块分层、单次检查的执行流程、状态存储位置、扩展点对应修改位置、不可破坏的约定。
 
-## 1. 一眼看懂
+## 1. 总体结构
 
 - 纯 Python 3.10+ **标准库**的本地应用（`dependencies = []`），不依赖 git / 数据库 / 服务器。
-- **四种入口共享同一核心**：CLI（`cli.py`）· localhost HTTP + 内嵌页面（`server.py` + `pages.py`）· MCP stdio（`mcp_server.py`）· Agent 钩子（`agenthooks.py` → `_hook_launcher.py hook …` → `agenthooks.run_hook_event`）。
-- **只读被监理项目**：数据、报告、台账都在 `~/.supervision/`（`SUPERVISION_HOME` 可改）；写进项目的只有自己的 `.supervision/project.json`（登记 / init / apply）与可选的 Agent 钩子配置。
+- **四种入口共享同一核心**：CLI（`cli.py`）· localhost HTTP + 内嵌页面（`server.py` + `pages.py`）· MCP stdio（`mcp_server.py`）· Agent 钩子（`agenthooks.py`，经 `_hook_launcher.py hook …` 调用 `agenthooks.run_hook_event`）。
+- **只读被监理项目**：数据、报告、台账均位于 `~/.supervision/`（`SUPERVISION_HOME` 可改）；写入项目的仅有项目自身的 `.supervision/project.json`（登记 / init / apply）与可选的 Agent 钩子配置。
 
 ## 2. 模块地图
 
@@ -14,16 +14,16 @@
 | --- | --- | --- |
 | 入口 | `cli.py` · `server.py` · `mcp_server.py` · `_hook_launcher.py` | 参数/路由/工具定义；把请求转给下面的核心 |
 | 页面 | `pages.py` | 5 个 localhost 页面（内嵌 HTML/CSS/JS，原生 JS，无外部资源） |
-| 触发 / 自动 | `agenthooks.py` · `autocheck.py` · `watcher.py` · `daemon.py` | Agent 钩子（写后 / 停止前 / 会话开始）· 状态自动补检 · 盯文件 · 常驻服务 |
+| 触发 / 自动 | `agenthooks.py` · `autocheck.py` · `watcher.py` · `daemon.py` | Agent 钩子（写后 / 停止前 / 会话开始）· 状态自动补检 · 文件监听 · 常驻服务 |
 | 编排 | `service.py` · `strategies.py` | `perform_checks`（加锁、全通道、写统计/日志）· `resolve_lanes`（default + 方法论通道）· 绑定/解绑/登记 |
 | 执行 | `engine.py` · `exec_rules.py` · `checks/` · `llm.py` | `run_check`：规则分派（builtin / command / script / llm）；`checks/__init__.py` 的 `REGISTRY` 注册 11 个内置原子 |
 | 规则包 | `rulepack.py` | 清单校验（schema + fixtures 试跑）· 安装/导出 · `ref` 展开与组合规则包 · 通用级/项目级 scope |
-| 方法论 | `methodology.py` | 解析（manifest / SKILL.md / Markdown 表格 / scripts）→ 生成规则包 + 清单 · `apply` 拷程序 · 模板 ↔ 项目绑定 |
+| 方法论 | `methodology.py` | 解析（manifest / SKILL.md / Markdown 表格 / scripts）并生成规则包与清单 · `apply` 拷贝检查程序 · 模板 ↔ 项目绑定 |
 | 治理 | `gate.py` · `state.py` · `insights.py` · `sharing.py` · `approvals.py` | 发布前验收（stamp/snapshot/waiver/signoff）· 状态文件与日志/统计/台账 · 跨项目洞察 · 分享包 HMAC 签名 · 写操作面板审批队列（`approvals.json`） |
 | 支撑 | `snapshot.py` · `globs.py` · `png.py` · `jsonschema_mini.py` · `reports.py` | 文件快照（path→sha256，不依赖 git）· glob 匹配 · PNG 解码 · 迷你 JSON Schema · `report.json` / `report.md` 渲染 |
 | 配置 / 环境 | `config.py` · `envcheck.py` · `doctor.py` · `workflow.py` · `scaffold.py` · `demo.py` | `project.json` / `projects.json` / `config.toml` · 检查程序的运行环境检测 · 诊断 · 自动探测 · 真值表脚手架 · 示例工作区 |
 
-## 3. 一次检查怎么流转
+## 3. 单次检查的执行流程
 
 ```
 触发（手动 / 钩子 / 盯文件 / MCP 状态补检）
@@ -63,21 +63,21 @@ projects/<id>/              # 单个项目的平台状态：
   waivers.json / signoffs.json
 ```
 
-所有 JSON 读取走 `read_json_lenient`（损坏文件改名为 `.corrupt-<ts>` 并降级，不让平台崩）。
+所有 JSON 读取统一走 `read_json_lenient`（损坏文件改名为 `.corrupt-<ts>` 并降级处理，避免平台崩溃）。
 
-## 5. 想加东西该改哪里
+## 5. 扩展点对应修改位置
 
-| 想加什么 | 动哪里 | 别忘了 |
+| 扩展目标 | 修改位置 | 注意事项 |
 | --- | --- | --- |
-| **内置检查原子**（新 `check.type`） | `supervision/checks/<name>.py`：`run(ctx, params, files) -> [Issue]`；在 `checks/__init__.py` 的 `REGISTRY` 注册 | `docs/rulepack-spec.md` §4.3 补参数表；`tests/test_atoms*.py` 补用例；写进规则包并加 fixtures |
+| **内置检查原子**（新 `check.type`） | `supervision/checks/<name>.py`：`run(ctx, params, files) -> [Issue]`；在 `checks/__init__.py` 的 `REGISTRY` 注册 | `docs/rulepack-spec.md` §4.3 补充参数表；`tests/test_atoms*.py` 补充用例；写入规则包并附 fixtures |
 | **规则 kind**（builtin 之外的新执行方式） | `engine.KINDS_KNOWN` + `execute_rule` 分支 + 对应执行器 | schema / 规范文档 / 安全边界（信任、白名单、超时） |
-| **Agent 钩子适配**（新 AI 工具） | `agenthooks.AGENTS` 加一条（配置文件路径、事件名、匹配器） | `_cmd_sub` / `_cmd_targets_home` 兼容识别；`tests/test_auto_loop.py` |
+| **Agent 钩子适配**（新 AI 工具） | `agenthooks.AGENTS` 增加条目（配置文件路径、事件名、匹配器） | `_cmd_sub` / `_cmd_targets_home` 兼容识别；`tests/test_auto_loop.py` |
 | **MCP 工具** | `mcp_server.TOOL_DEFS` + `call_tool` 分支 | `docs/mcp.md` 工具表；`scripts/smoke_mcp.py`；`tests/test_mcp.py`（工具数量断言） |
 | **HTTP 接口 / 页面** | `server.py` 路由 + `pages.py` 的 HTML/JS | `tests/test_gui_api.py`、`tests/test_server.py`、`tests/test_gui_browser.py`（真浏览器走查） |
-| **规则包 / 方法论**（内容） | 纯数据，不改代码 —— 见 [CONTRIBUTING.md](../CONTRIBUTING.md) | 带 fixtures；semver 版本号；显式 `scope`（自带示例为 `generic`）；跑 `python scripts/gen_rules_catalog.py` 重新生成 [docs/rules-catalog.md](rules-catalog.md) |
-| **新层级 / 通道语义** | `rulepack.manifest_scope`、`service._assert_packs_usable`、`strategies.resolve_lanes` | 隔离测试在 `tests/test_scope_guard.py` |
+| **规则包 / 方法论**（内容） | 纯数据，不改代码——见 [CONTRIBUTING.md](../CONTRIBUTING.md) | 附 fixtures；semver 版本号；显式 `scope`（自带示例为 `generic`）；运行 `python scripts/gen_rules_catalog.py` 重新生成 [docs/rules-catalog.md](rules-catalog.md) |
+| **新层级 / 通道语义** | `rulepack.manifest_scope`、`service._assert_packs_usable`、`strategies.resolve_lanes` | 隔离测试位于 `tests/test_scope_guard.py` |
 
-## 6. 约定与不变量（改代码前先看）
+## 6. 约定与不变量（修改代码前必读）
 
 - **运行期零第三方依赖**（`dependencies = []` 不新增）；测试用 `pytest`。
 - **只读被监理项目**：状态只写 `~/.supervision/`；写项目仅 `.supervision/project.json` 与可选钩子配置。
@@ -90,7 +90,7 @@ projects/<id>/              # 单个项目的平台状态：
 
 ## 7. 已知技术债与演进方向
 
-- **大文件**：`pages.py`（内嵌 HTML/CSS/JS）、`cli.py`、`server.py`、`mcp_server.py` 都是单文件；继续长大时可拆（按页 / 按路由表 / 按工具表），拆分须保住现有测试。
-- **状态无版本迁移**：`~/.supervision/` 的 JSON 没有 schema 字段与自动迁移；升级靠读兼容（`read_json_lenient` + `dict.get` 默认值）。
-- **监理能力可加**（roadmap）：存量基线（只减不增的 baseline 计数）、按改动范围只查相关文件、规则级历史趋势、insights 页与看板的趋势/排行榜展示。
-- **看板**：已有项目漏斗 / 控制台 / 检查树 / 历史报告 / 分页日志 / 最近验收；可继续加趋势与规则命中排行。
+- **大文件**：`pages.py`（内嵌 HTML/CSS/JS）、`cli.py`、`server.py`、`mcp_server.py` 均为单文件；继续增大时可拆分（按页面 / 按路由表 / 按工具表），拆分必须保留现有测试。
+- **状态无版本迁移**：`~/.supervision/` 的 JSON 没有 schema 字段与自动迁移；升级依赖读取兼容（`read_json_lenient` + `dict.get` 默认值）。
+- **监理能力可扩展**（roadmap）：存量基线（只减不增的 baseline 计数）、按改动范围只检查相关文件、规则级历史趋势、洞察页与看板的趋势 / 规则命中排行展示。
+- **看板**：已有项目漏斗 / 自动监理控制台 / 检查树 / 历史报告 / 分页日志 / 最近发布前验收；可继续增加趋势与规则命中排行。

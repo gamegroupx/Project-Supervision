@@ -135,11 +135,11 @@ def test_extract_llm_merges_proposed_gates_and_redlines(run_cli, home, tmp_path)
 
         checklist = (home / "methodologies" / "guide@1.0.0" / "CHECKLIST.md").read_text(encoding="utf-8")
         assert "G-PROSE-1" in checklist
-        assert "（LLM 抽取·待确认）" in checklist
+        assert "（LLM 抽取，待人工确认）" in checklist
         assert "需人工确认后方可作为审计依据" in checklist
 
         code, out, _ = run_cli("methodology", "show", "guide")
-        assert "（LLM 抽取·待确认）" in out
+        assert "由 LLM 抽取，待人工确认" in out
 
         # 请求体包含文档正文
         assert len(state["calls"]) == 1

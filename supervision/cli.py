@@ -80,7 +80,7 @@ def _resolve_project(key):
         if entry is None:
             candidate = Path(key).expanduser()
             hint = (
-                "该目录尚未登记：先运行 supervision add " + str(key)
+                "该目录尚未登记，需先运行 supervision add " + str(key)
                 if candidate.is_dir()
                 else f"未找到项目：{key}"
             )
@@ -90,13 +90,15 @@ def _resolve_project(key):
     for entry in registry.get("projects", []):
         if entry.get("path") == cwd:
             return entry, home, registry
-    raise ConfigError("当前目录未登记为项目：先运行 supervision add . 或使用 --project <id>")
+    raise ConfigError("当前目录未登记为项目，需先运行 supervision add . 或指定 --project <id>")
 
 
 def _project_root(entry):
     root = Path(entry["path"])
     if not root.is_dir():
-        raise ConfigError(f"项目目录不存在：{root}（supervision remove {entry['id']} 后重新 add）")
+        raise ConfigError(
+            f"项目目录不存在：{root}，需运行 supervision remove {entry['id']} 删除登记后重新登记"
+        )
     return root
 
 
@@ -123,16 +125,16 @@ def cmd_add(args):
         _emit_json({"ok": True, "created": created, "project": entry, "project_rulepacks": cfg_rulepacks, "config_error": cfg_error})
         return 0
     verb = "已登记" if created else "已更新（幂等）"
-    _out(f"{verb}项目 {entry['id']}（{entry['name']}）→ {entry['path']}")
+    _out(f"{verb}项目 {entry['id']}（{entry['name']}），路径 {entry['path']}")
     if cfg_error:
-        _out(f"  注意：项目配置有问题（已登记，可用 supervision doctor --project {entry['id']} 诊断）：{cfg_error}")
+        _out(f"  注意：项目配置存在问题，登记已完成；可运行 supervision doctor --project {entry['id']} 诊断。详情：{cfg_error}")
     mounts = list(entry.get("rulepacks", []))
     if cfg_rulepacks:
         for p in cfg_rulepacks:
             if p not in mounts:
                 mounts.append(p)
-    _out(f"挂载规则包：{', '.join(mounts) if mounts else '（无）'}")
-    _out("下一步：supervision rulepack import <目录|zip>，再 supervision check")
+    _out(f"已绑定规则包：{', '.join(mounts) if mounts else '（无）'}")
+    _out("下一步：运行 supervision rulepack import <目录|zip> 导入规则包，再运行 supervision check")
     return 0
 
 
@@ -143,7 +145,10 @@ def cmd_remove(args):
     if args.json:
         _emit_json({"ok": True, "removed": entry, "removed_state": removed_state})
         return 0
-    _out(f"已移除项目 {entry['id']}（{entry['path']}）；项目文件未被改动；平台状态{'已清理' if removed_state else '无'}")
+    _out(
+        f"已删除项目登记 {entry['id']}（{entry['path']}）；项目文件未被改动；"
+        f"平台状态{'已清理' if removed_state else '原本无记录'}"
+    )
     return 0
 
 
@@ -154,7 +159,7 @@ def cmd_list(args):
         _emit_json({"projects": entries})
         return 0
     if not entries:
-        _out("尚无登记项目：supervision add <path>")
+        _out("尚无登记项目，可运行 supervision add <path>")
         return 0
     _out(f"{'ID':<16} {'NAME':<16} {'PATH':<40} RULEPACKS")
     for e in entries:
@@ -171,7 +176,7 @@ def cmd_init(args):
         raise ConfigError(f"目录不存在：{target}")
     cfg_path = project_config_path(target)
     if cfg_path.exists() and not args.force:
-        _out(f"已存在，未覆盖：{cfg_path}（--force 覆盖；加 --detect 可自动探测目录）")
+        _out(f"配置已存在，未覆盖：{cfg_path}；如需覆盖使用 --force，如需自动探测使用 --detect")
         return 0
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
     if getattr(args, "detect", False):
@@ -185,7 +190,7 @@ def cmd_init(args):
         )
         return 0
     write_json_atomic(cfg_path, default_project_json())
-    _out(f"已生成 {cfg_path}（最小模板；加 --detect 可自动探测 assets/docs/source/ignore）")
+    _out(f"已生成 {cfg_path}，内容为最小模板；可使用 --detect 自动探测 assets/docs/source/ignore")
     return 0
 
 
@@ -209,7 +214,7 @@ def cmd_check(args):
     if getattr(args, "all", False):
         entries = load_registry(home).get("projects", [])
         if not entries:
-            raise ConfigError("没有已登记项目：supervision add <path>")
+            raise ConfigError("没有已登记项目，需先运行 supervision add <path>")
         results = {}
         all_outcomes = []
         for entry in entries:
@@ -261,7 +266,7 @@ def cmd_check(args):
         expired = _expired_waivers(home, entry["id"], config.waivers)
         if expired:
             _out(
-                f"提醒：{len(expired)} 条豁免已过期（自动失效）：supervision waivers --expired 查看"
+                f"提醒：{len(expired)} 条豁免已过期并自动失效，可运行 supervision waivers --expired 查看"
             )
     return code
 
@@ -281,14 +286,14 @@ def cmd_strategy(args):
                 raise ConfigError("策略文件必须是 JSON 对象")
             spec.setdefault("schema", "strategy/v0")
             if args.id and spec.get("id") and spec["id"] != args.id:
-                raise ConfigError("策略文件里的 id 与参数不一致")
+                raise ConfigError("策略文件中的 id 与参数不一致")
             spec.setdefault("id", args.id)
             if not spec.get("id"):
-                raise ConfigError("需要策略 id（参数或文件内 id）")
+                raise ConfigError("需提供策略 id，可通过参数或文件内 id 给出")
             spec.setdefault("name", spec["id"])
         else:
             if not args.id:
-                raise ConfigError("strategy set 需要 <id>（或 --file）")
+                raise ConfigError("strategy set 需提供 <id> 或 --file")
             try:
                 existing = strat.load_strategy(home, args.id)
             except ConfigError:
@@ -304,7 +309,7 @@ def cmd_strategy(args):
                 ov = dict(spec.get("severity_overrides") or {})
                 for item in args.override:
                     if "=" not in item:
-                        raise ConfigError(f"--override 需要 rule=block|warn|review：{item!r}")
+                        raise ConfigError(f"--override 需符合 rule=block|warn|review 格式：{item!r}")
                     rid, sev = item.split("=", 1)
                     ov[rid.strip()] = sev.strip()
                 spec["severity_overrides"] = ov
@@ -334,7 +339,10 @@ def cmd_strategy(args):
         rr = (spec.get("gate") or {}).get("require_review")
         if rr:
             _out(f"  gate.require_review：{rr}")
-        _out(f"挂到项目：supervision use {spec['id']} --project <项目>（多策略可同时挂，各自独立通道/报告/通过戳）")
+        _out(
+            f"绑定到项目：supervision use {spec['id']} --project <项目>；"
+            "多个策略可同时绑定，各自拥有独立通道、报告与通过戳"
+        )
         return 0
     if action == "list":
         rows = [strat.strategy_summary(x) for x in strat.list_strategies(home)]
@@ -342,7 +350,7 @@ def cmd_strategy(args):
             _emit_json({"strategies": rows})
             return 0
         if not rows:
-            _out("尚无策略：supervision strategy set <id> --name N --rulepacks a,b")
+            _out("尚无策略，可运行 supervision strategy set <id> --name N --rulepacks a,b")
             return 0
         _out(f"{'ID':<24} {'NAME':<18} {'RULEPACKS':<44} OVERRIDES / REVIEW")
         for r in rows:
@@ -371,7 +379,7 @@ def cmd_strategy(args):
         if args.json:
             _emit_json({"ok": True, "removed": removed, "id": args.id})
             return 0
-        _out(f"已移除策略 {args.id}" if removed else f"策略不存在：{args.id}")
+        _out(f"已删除策略 {args.id}" if removed else f"策略不存在：{args.id}")
         return 0
     raise ConfigError(f"未知 strategy 子命令：{action}")
 
@@ -387,9 +395,12 @@ def cmd_use(args):
     if args.json:
         _emit_json({"ok": True, "project": entry["id"], "strategies": lanes})
         return 0
-    verb = "已挂策略通道" if is_use else "已卸策略通道"
-    _out(f"{verb}：{', '.join(args.strategies)}；项目 {entry['id']} 现有策略：{', '.join(lanes) or '（无）'}")
-    _out(f"下次 supervision check --project {entry['id']} 会对所有通道（default + 策略）分别出报告与通过戳")
+    verb = "已绑定策略通道" if is_use else "已解绑策略通道"
+    _out(f"{verb}：{', '.join(args.strategies)}；项目 {entry['id']} 当前策略：{', '.join(lanes) or '（无）'}")
+    _out(
+        f"下次运行 supervision check --project {entry['id']} 将对全部通道分别生成报告与通过戳，"
+        "通道包含 default 与各策略"
+    )
     return 0
 
 
@@ -405,12 +416,12 @@ def cmd_waive(args):
     reason = (args.reason or "").strip()
     expires = (args.expires or "").strip()
     if not rule or not glob or not reason:
-        raise ConfigError("waive 需要 <rule>、--glob、--reason 均非空（--expires 可选，不填 = 长期有效）")
+        raise ConfigError("waive 需提供非空的 <rule>、--glob、--reason；--expires 可选，缺省为长期有效")
     if expires:
         try:
             datetime.date.fromisoformat(expires)
         except ValueError:
-            raise ConfigError(f"--expires 必须是 YYYY-MM-DD，实际为 {expires!r}")
+            raise ConfigError(f"--expires 必须为 YYYY-MM-DD 格式，实际为 {expires!r}")
     from .state import add_waiver
 
     new_w = add_waiver(home, entry["id"], rule, glob, reason, expires, owner=args.owner or "")
@@ -422,11 +433,13 @@ def cmd_waive(args):
         _emit_json({"ok": True, "waiver": new_w, "status": status, "days": days, "count": count})
         return 0
     _out(
-        f"已写入豁免：{rule} @ {glob}（{'到期 ' + expires if expires else '长期有效（直到手动恢复）'}，负责人 {new_w['owner'] or '未填'}）"
+        f"已写入豁免：{rule} @ {glob}，"
+        f"{'到期日 ' + expires if expires else '长期有效，直到手动恢复'}，"
+        f"负责人 {new_w['owner'] or '未填写'}"
     )
     if status == "expired":
         _out(f"注意：该豁免已过期 {days} 天，不会生效")
-    _out("下次 supervision check 起生效；supervision waivers 可查看台账")
+    _out("下次 supervision check 起生效；台账可通过 supervision waivers 查看")
     return 0
 
 
@@ -438,12 +451,12 @@ def cmd_approvals_list(args):
         _emit_json({"ok": True, "approvals": rows, "count": len(rows)})
         return 0
     if not rows:
-        _out("没有待确认的写操作。")
+        _out("没有待批准的写操作。")
         return 0
-    _out("待确认的写操作（AI 通过 MCP 发起的写操作，需你在看板点「允许」或在这里放行）：")
+    _out("待批准的写操作由 AI 通过 MCP 发起，需在看板选择允许，或通过以下命令放行：")
     for r in rows:
         mins = max(0, int((r.get("seconds_left") or 0) + 59) // 60)
-        _out(f"  - {r['id']} · {r['tool']} · {r.get('summary') or ''}（剩约 {mins} 分钟）")
+        _out(f"  - {r['id']} · {r['tool']} · {r.get('summary') or ''}，剩余约 {mins} 分钟")
     _out("允许：supervision approvals allow <id> ｜ 拒绝：supervision approvals deny <id>")
     return 0
 
@@ -459,7 +472,7 @@ def cmd_approvals_decide(args):
         req = payload.get("request") or {}
         _out(f"已{'允许' if action == 'allow' else '拒绝'}：{req.get('id')}（{req.get('summary')}）")
         if action == "allow":
-            _out("AI 需要带上同一个 approval_id 以相同参数重试调用——才会真正执行。")
+            _out("AI 需携带同一 approval_id 以相同参数重试调用，操作才会实际执行。")
     else:
         _out(f"✗ {payload.get('error')}")
     return 0 if ok else 2
@@ -488,7 +501,7 @@ def cmd_guide(args):
         _emit_json({"ok": True, "query": args.query or "", "count": len(rows), "guidance": rows})
         return 0
     if not rows:
-        _out("没有找到匹配的指导方法论——可以先导入（supervision methodology import <目录>），或换个主题词试试。")
+        _out("未找到匹配的指导方法论。可先运行 supervision methodology import <目录> 导入，或更换主题词重新检索。")
         return 0
     for r in rows:
         tag = "指导型" if r["kind"] == "guidance" else f"门禁型（{r['gates']} 条门禁）"
@@ -497,7 +510,7 @@ def cmd_guide(args):
             _out(f"    {r['description'][:110]}")
         if r["docs"]:
             _out("    文档：" + "；".join((d["title"] or d["path"]) for d in r["docs"][:6]))
-    _out("看内容：supervision guide --id <id> [--file 某篇] [--full]")
+    _out("查看内容：supervision guide --id <id> [--file 文档路径] [--full]")
     return 0
 
 
@@ -524,17 +537,17 @@ def cmd_baseline(args):
             _emit_json({"ok": True, **res})
             return 0
         _out(
-            f"存量基线已更新：{res['count']} 条（原 {res['previous_count']} 条）"
-            + ("——已接受新增项（force）" if res["forced"] else "")
+            f"存量基线已更新：{res['count']} 条，原 {res['previous_count']} 条"
+            + ("；已通过 --force 接受新增项" if res["forced"] else "")
         )
-        _out("基线内的旧问题不再阻断、也不计入当前问题；新增的问题照常拦截。")
+        _out("基线内的旧问题不再阻断，也不计入当前问题；新增的问题照常拦截。")
         return 0
     if sub == "clear":
         res = clear_baseline(home, entry["id"])
         if getattr(args, "json", False):
             _emit_json({"ok": True, **res})
             return 0
-        _out(f"已清空存量基线（原 {res['previous_count']} 条），所有问题恢复拦截")
+        _out(f"已清空存量基线，原 {res['previous_count']} 条；所有问题恢复拦截")
         return 0
     if sub == "show":
         info = baseline_info(home, entry["id"])
@@ -542,9 +555,9 @@ def cmd_baseline(args):
             _emit_json({"ok": True, **info})
             return 0
         if not info["entries"]:
-            _out(f"项目 {info['project']} 没有存量基线（基线用来「接受旧问题、只拦新增」）")
+            _out(f"项目 {info['project']} 尚无存量基线。基线用于接受旧问题、只拦截新增问题")
             return 0
-        _out(f"存量基线（{info['project']}）：{info['count']} 条（只减不增）")
+        _out(f"存量基线（{info['project']}）：{info['count']} 条，只减不增")
         for e in info["entries"]:
             _out(f"  - {e['rule_id']} @ {e['file'] or '(项目级)'} × {e['count']}")
         return 0
@@ -560,9 +573,9 @@ def cmd_relocate(args):
         _emit_json({"ok": True, "project": entry["id"], "path": entry["path"], "changed": changed})
         return 0
     if changed:
-        _out(f"项目 {entry['id']} 已重新定位到：{entry['path']}（下次检查/盯盘按新目录生效）")
+        _out(f"项目 {entry['id']} 已重新定位至：{entry['path']}；下次检查与监听将按新目录生效")
     else:
-        _out(f"项目 {entry['id']} 已经在这个目录：{entry['path']}（未改动）")
+        _out(f"项目 {entry['id']} 的登记路径已是：{entry['path']}，未改动")
     return 0
 
 
@@ -587,7 +600,7 @@ def cmd_waivers(args):
         elif r["status"] == "expired":
             desc = f"已过期 {r['days']} 天"
         else:
-            desc = "无效（缺原因或到期日非法）"
+            desc = "无效（原因缺失或到期日非法）"
         _out(
             f"[{desc}] {r['rule']} @ {r['glob']} — 原因：{r['reason'] or '（空）'}"
             f" · 负责人：{r['owner'] or '-'} · 到期：{r['expires'] or '长期'} · 来源：{r['source']}"
@@ -595,7 +608,7 @@ def cmd_waivers(args):
     if not args.expired:
         expired_n = sum(1 for r in rows if r["status"] == "expired")
         if expired_n:
-            _out(f"提醒：{expired_n} 条豁免已过期（自动失效，对应规则恢复生效）")
+            _out(f"提醒：{expired_n} 条豁免已过期并自动失效，对应规则恢复生效")
     return 0
 
 
@@ -622,7 +635,7 @@ def cmd_demo(args):
         _out(f"  示例豁免：{w['rule']} @ {w['glob']}（到期 {w['expires']}，source=demo-pixel-quest）")
     for warning in res.get("warnings", []):
         _out(f"  提示：{warning}")
-    _out("下一步：supervision start（打开 http://127.0.0.1:9211/ 看板，示例项目已载入）")
+    _out("下一步：运行 supervision start，将打开看板 http://127.0.0.1:9211/，示例项目已载入")
     return 0
 
 
@@ -637,7 +650,10 @@ def cmd_start(args):
             f"示例工作区已就绪：{res['demo_root']}（{len(res['projects'])} 个示例项目已登记并完成首次检查）"
         )
     elif not load_registry(home).get("projects"):
-        _out("提示：尚无登记项目——在网页首页填目录路径登记，或 `supervision demo` 一键体验示例（也可用 start --demo）。")
+        _out(
+            "提示：尚无登记项目。可在网页首页填写目录路径进行登记，"
+            "或运行 supervision demo 生成示例工作区，start 亦支持 --demo。"
+        )
     if not getattr(args, "no_auto_env", False):
         try:
             from . import envcheck
@@ -645,7 +661,11 @@ def cmd_start(args):
             fix = envcheck.auto_install_for_start(home)
             for r in fix["results"]:
                 if r["ok"]:
-                    note = "" if r.get("now_found", True) else "（已装好，但当前 PATH 还找不到：重启终端后再启动，或把安装目录加入 PATH）"
+                    note = (
+                        ""
+                        if r.get("now_found", True)
+                        else "；工具已安装，但当前 PATH 未包含其目录，需重启终端或将安装目录加入 PATH"
+                    )
                     _out(f"✓ 运行环境缺 {r['tool']}，启动时已自动安装：{r['command']}{note}")
                 else:
                     _out(f"! 运行环境缺 {r['tool']}，自动安装失败：{r.get('error') or ''}；命令：{r['command']}")
@@ -669,14 +689,18 @@ def cmd_doctor(args):
         env_fix = envcheck.install_missing(home)
         if not args.json:
             if not env_fix["results"]:
-                _out("运行环境齐了，不需要安装。")
+                _out("运行环境完整，无需安装。")
             for r in env_fix["results"]:
                 if r["ok"]:
-                    note = "" if r.get("now_found", True) else "（已装好，但当前进程 PATH 还找不到：重启看板/终端，或把安装目录加入 PATH）"
+                    note = (
+                        ""
+                        if r.get("now_found", True)
+                        else "；工具已安装，但当前进程 PATH 未包含其目录，需重启看板或终端，或将安装目录加入 PATH"
+                    )
                     _out(f"✓ 已安装 {r['tool']}：{r['command']}{note}")
                 else:
                     extra = f" — {r.get('output', '')[-200:]}" if r.get("output") else ""
-                    _out(f"! {r['tool']} 没能自动安装：{r.get('error') or ''}；命令：{r['command']}{extra}")
+                    _out(f"! {r['tool']} 自动安装失败：{r.get('error') or ''}；命令：{r['command']}{extra}")
             _out("")
     result = run_doctor(home, project_key=args.project)
     if args.json:
@@ -692,7 +716,7 @@ def cmd_watch(args):
         registry = load_registry(home)
         entries = registry.get("projects", [])
         if not entries:
-            raise ConfigError("没有已登记项目：先 supervision add <path>")
+            raise ConfigError("没有已登记项目，需先运行 supervision add <path>")
     else:
         entry, home, _registry = _resolve_project(args.project)
         entries = [entry]
@@ -702,7 +726,7 @@ def cmd_watch(args):
         raise ConfigError("--debounce 不能为负")
     print(
         f"watch 已启动：{', '.join(e['id'] for e in entries)}"
-        f"（interval={args.interval:g}s, debounce={args.debounce:g}s；Ctrl-C 退出）",
+        f"（interval={args.interval:g} 秒，debounce={args.debounce:g} 秒；按 Ctrl-C 退出）",
         flush=True,
     )
     from .watcher import watch_loop
@@ -730,7 +754,7 @@ def cmd_insights(args):
         _emit_json(data)
         return 0
     if not data["projects"]:
-        _out("尚无登记项目：supervision add <path>")
+        _out("尚无登记项目，可运行 supervision add <path>")
         return 0
     _out("== 项目总览 ==")
     for p in data["projects"]:
@@ -779,7 +803,7 @@ def cmd_report(args):
             report_path = reports[-1]
     if report_path is None:
         hint = f"（lane={lane}）" if lane else ""
-        raise ConfigError(f"项目 {entry['id']} 尚无报告{hint}：先运行 supervision check")
+        raise ConfigError(f"项目 {entry['id']} 尚无报告{hint}，需先运行 supervision check")
 
     if getattr(args, "html", False):
         from .insights import render_report_html
@@ -812,7 +836,10 @@ def cmd_report(args):
             opened = bool(webbrowser.open(md_path.resolve().as_uri()))
         except Exception:  # noqa: BLE001 — opening a browser is best-effort
             opened = False
-        _out(f"报告：{md_path}（{'已在浏览器打开' if opened else '无法打开浏览器，直接输出内容'}）")
+        _out(
+            f"报告：{md_path}；"
+            + ("已在浏览器打开" if opened else "浏览器无法打开，以下内容直接输出")
+        )
         _out("")
     _out(text.rstrip())
     return 0
@@ -845,8 +872,8 @@ def cmd_serve(args):
         )
     except OSError as e:
         raise ConfigError(
-            f"无法监听 {host}:{port}（{e}）——若看板已在运行，直接打开 http://{host}:{port}/ 即可；"
-            f"否则换一个端口：--port <其它端口>"
+            f"无法监听 {host}:{port}（{e}）。若看板已在运行，直接访问 http://{host}:{port}/；"
+            f"否则使用 --port 指定其它端口"
         ) from None
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
@@ -861,12 +888,13 @@ def cmd_serve(args):
                 if spec.get("can_auto")
                 else f"手动安装：{spec.get('command', '')}（{spec.get('hint', '')}）"
             )
-            print(f"⚠ 运行环境缺：{m['tool']}（{who} 需要）—— {how}", flush=True)
+            print(f"⚠ 运行环境缺：{m['tool']}，{who} 需要。{how}", flush=True)
     except Exception:  # noqa: BLE001 — env check must never block startup
         pass
     watch_note = "；内置 watch 已启动（SSE 实时推送）" if getattr(args, "watch", False) else ""
     print(
-        f"supervision 状态页：{url} （规则包编辑器：/rulepacks；方法论：/methodologies；洞察：/insights{watch_note}；Ctrl-C 退出）",
+        f"supervision 状态页：{url} "
+        f"（规则包编辑器：/rulepacks；方法论：/methodologies；洞察：/insights{watch_note}；按 Ctrl-C 退出）",
         flush=True,
     )
     if getattr(args, "open", False):
@@ -899,7 +927,10 @@ def cmd_mcp_config(args):
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(text, encoding="utf-8")
         print(f"已写入 MCP 配置：{out_path}")
-        print("把其中 mcpServers.supervision 合并到你的 MCP 客户端配置（Claude Desktop / Cursor / Qoder 等）后重启客户端")
+        print(
+            "将其中的 mcpServers.supervision 合并至 MCP 客户端配置"
+            "（Claude Desktop、Cursor、Qoder 等），重启客户端后生效"
+        )
         return 0
     print(text.rstrip())
     return 0
@@ -915,7 +946,7 @@ def cmd_scaffold_truth_table(args):
     if args.json:
         _emit_json({"ok": True, "out": str(out), "items": count})
     else:
-        _out(f"已生成真值表：{out}（{count} 条条目；三态：✅ 已实现 / ⏳ 未实现 / ❌ 已废弃）")
+        _out(f"已生成真值表：{out}，共 {count} 条条目；三态：✅ 已实现 / ⏳ 未实现 / ❌ 已废弃")
     return 0
 
 
@@ -932,8 +963,8 @@ def cmd_keygen(args):
     if args.json:
         _emit_json({"ok": True, "path": str(path), "key_id": kid})
         return 0
-    _out(f"已生成签名密钥：{path}（key_id={kid}，权限 0600；请勿泄露或提交到仓库）")
-    _out("rulepack share 自动用它签名；rulepack pull 在本地有同一密钥时校验签名")
+    _out(f"已生成签名密钥：{path}，key_id={kid}，权限 0600；不得泄露或提交到仓库")
+    _out("rulepack share 将自动使用该密钥签名；rulepack pull 在本地存在同一密钥时会校验签名")
     return 0
 
 
@@ -948,7 +979,7 @@ def cmd_config(args):
         return 0
     _out(f"配置路径：{config_path(home)}（{'存在' if existed else '不存在，使用默认值'}）")
     if not existed:
-        _out("可写入以下示例后生效（GUI 状态页底部「全局配置」也可编辑）：")
+        _out("可将以下示例写入该文件后生效；GUI 状态页底部的「全局配置」同样支持编辑：")
         _out(EXAMPLE_CONFIG_TOML.rstrip())
         return 0
     for e in errors:
@@ -966,9 +997,9 @@ def cmd_rulepack_share(args):
         return 0
     e = res["entry"]
     _out(f"已分享：{e['id']}@{e['version']} → {res['path']}")
-    sig = f"已签名（key_id={e['key_id']}）" if res["signed"] else "未签名（supervision keygen 可生成密钥）"
+    sig = f"已签名（key_id={e['key_id']}）" if res["signed"] else "未签名，可运行 supervision keygen 生成密钥"
     _out(f"  完整性哈希：{e['hash'][:16]}… · 签名：{sig}")
-    _out(f"  分享索引：{res['dir']}/index.json（其它机器：supervision rulepack browse/pull --dir <该目录>）")
+    _out(f"  分享索引：{res['dir']}/index.json；其它机器运行 supervision rulepack browse/pull --dir <该目录>")
     return 0
 
 
@@ -980,7 +1011,7 @@ def cmd_rulepack_browse(args):
         _emit_json({"ok": True, **res})
         return 0
     if not res["packs"]:
-        _out(f"分享目录为空：{res['dir']}（supervision rulepack share <id> 可写入）")
+        _out(f"分享目录为空：{res['dir']}，可运行 supervision rulepack share <id> 写入")
         return 0
     _out(f"分享目录：{res['dir']}")
     _out(f"{'ID':<28} {'VERSION':<8} {'RULES':<6} {'SIGNED':<10} HASH")
@@ -1005,7 +1036,7 @@ def cmd_rulepack_pull(args):
     for w in res.get("warnings", []):
         _out(f"  提示：{w}")
     pack = res["imported"]["pack"]
-    _out(f"  → 安装到 {rp.packs_dir(get_home()) / pack['dir']}（{'verified' if pack['verified'] else 'unverified'}）")
+    _out(f"  安装位置：{rp.packs_dir(get_home()) / pack['dir']}（{'verified' if pack['verified'] else 'unverified'}）")
     return 0
 
 
@@ -1021,11 +1052,12 @@ def cmd_methodology_bind(args):
         _emit_json({"ok": True, "project": entry["id"], "methodologies": ids})
         return 0
     verb = "已绑定方法论模板（配置即加载）" if is_use else "已解绑方法论模板"
-    _out(f"{verb}：{', '.join(args.id)}；项目 {entry['id']} 现有模板：{', '.join(ids) or '（无）'}")
+    _out(f"{verb}：{', '.join(args.id)}；项目 {entry['id']} 当前模板：{', '.join(ids) or '（无）'}")
     if is_use:
         _out(
-            f"下次 supervision check --project {entry['id']} 自动把模板规则包加载为独立通道（并带上程序命令白名单）；"
-            f"带程序的模板再运行 methodology apply {args.id[0]} --project {entry['id']} 把脚本写入项目（仅缺失时）"
+            f"下次运行 supervision check --project {entry['id']} 将自动把模板规则包加载为独立通道，"
+            "并带上程序命令白名单；包含程序的模板需再运行 "
+            f"methodology apply {args.id[0]} --project {entry['id']} 将脚本写入项目，仅补写缺失文件"
         )
     return 0
 
@@ -1039,7 +1071,7 @@ def cmd_methodology_matrix(args):
         return 0
     ts, ps = data["templates"], data["projects"]
     if not ts and not ps:
-        _out("尚无绑定：methodology use <模板id> --project P（模板 ↔ 项目多对多，配置即加载）")
+        _out("尚无绑定，可运行 methodology use <模板id> --project P；模板与项目为多对多，配置即加载")
         return 0
     _out("== 模板 → 项目 ==")
     for tid in sorted(ts):
@@ -1086,11 +1118,14 @@ def cmd_methodology_import(args):
     for w in result.get("warnings", []):
         _out(f"  提示：{w}")
     if not m.get("gate_count") and not m.get("program_count"):
-        _out(f"下一步：这是「指导型方法论」（不是门禁）——按主题取用：supervision guide <主题>（或 --id {m['id']} 看全文）")
+        _out(
+            f"下一步：该方法论为指导型方法论，不构成门禁；可按主题运行 supervision guide <主题>，"
+            f"或使用 --id {m['id']} 查看全文"
+        )
     else:
         _out(
             f"下一步：supervision methodology apply {m['id']} --project <path>"
-            " 接入程序与白名单，再 supervision add/check"
+            " 接入程序与命令白名单，再运行 supervision add / check"
         )
     return 0
 
@@ -1108,7 +1143,7 @@ def cmd_methodology_list(args):
         _emit_json({"methodologies": rows})
         return 0
     if not rows:
-        _out("尚未导入方法论：supervision methodology import <dir|zip|md>")
+        _out("尚未导入方法论，可运行 supervision methodology import <dir|zip|md>")
         return 0
     _out(f"{'ID':<30} {'VERSION':<8} {'SCOPE':<6} {'GATES':<6} {'REDLINE':<8} {'PROG':<5} {'RULEPACKS':<44} PROJECTS")
     for m in rows:
@@ -1133,7 +1168,7 @@ def cmd_methodology_show(args):
     _out(f"  来源：{data.get('source_kind')} · 文档 {len(data.get('docs', []))} 篇")
     _out(f"  规则包：{', '.join(data.get('rulepacks', [])) or '（无）'}")
     bound = meth.template_projects(get_home())["templates"].get(meta["id"], [])
-    _out(f"  绑定项目：{', '.join(bound) or '（无）'}（methodology use {meta['id']} --project P 配置即加载）")
+    _out(f"  绑定项目：{', '.join(bound) or '（无）'}；可运行 methodology use {meta['id']} --project P 绑定，配置即加载")
     if data.get("rule_files"):
         _out(f"  规则文件（{len(data['rule_files'])}）：" + "、".join(data["rule_files"]))
     _out(f"  审计清单：{store / 'CHECKLIST.md'}")
@@ -1147,12 +1182,12 @@ def cmd_methodology_show(args):
     if data.get("gates"):
         _out(f"  门禁（{len(data['gates'])}）：")
         for g in data["gates"]:
-            mark = "（LLM 抽取·待确认）" if g.get("proposed") else ""
+            mark = "（由 LLM 抽取，待人工确认）" if g.get("proposed") else ""
             _out(f"    - [{g.get('type')}] {g['id']} {g.get('name', '')}{mark}")
     if data.get("redlines"):
         _out(f"  红线（{len(data['redlines'])}）：")
         for r in data["redlines"]:
-            mark = "（LLM 抽取·待确认）" if r.get("proposed") else ""
+            mark = "（由 LLM 抽取，待人工确认）" if r.get("proposed") else ""
             _out(f"    - {r['id']} {r.get('text', '')}{mark}")
     return 0
 
@@ -1170,7 +1205,7 @@ def cmd_methodology_remove(args):
     if removed.get("unbound_from"):
         _out(f"  已自动从项目解绑：{', '.join(removed['unbound_from'])}")
     if removed["removed_rulepacks"]:
-        _out(f"  同时删除它生成的规则包：{', '.join(removed['removed_rulepacks'])}")
+        _out(f"  同时删除其生成的规则包：{', '.join(removed['removed_rulepacks'])}")
     return 0
 
 
@@ -1189,20 +1224,20 @@ def cmd_methodology_apply(args):
     else:
         entry = find_project_entry(load_registry(home), args.project)
         if entry is None:
-            raise ConfigError(f"--project 既不是目录也不是已登记项目：{args.project}")
+            raise ConfigError(f"--project 需为目录或已登记项目，实际均不符合：{args.project}")
         root = Path(entry["path"]).resolve()
         registered = entry
     actions = meth.apply_methodology(home, args.id, root)
     if args.json:
         _emit_json({"ok": True, **actions, "registered": registered is not None})
         return 0
-    _out(f"已把方法论 {args.id} 应用到项目：{root}")
+    _out(f"方法论 {args.id} 已应用到项目：{root}")
     if actions["programs"]:
         for p in actions["programs"]:
             status = "已拷贝" if p["status"] == "copied" else "已存在（未覆盖）"
             _out(f"  程序 {p['name']}：{p['install_to']} → {status}")
     if actions["mounted"]:
-        _out(f"  挂载规则包：{', '.join(actions['mounted'])}")
+        _out(f"  绑定规则包：{', '.join(actions['mounted'])}")
     if actions["allowed"]:
         for a in actions["allowed"]:
             _out(f"  写入命令白名单：bin={a['bin']} args_prefix={a['args_prefix']}")
@@ -1212,7 +1247,7 @@ def cmd_methodology_apply(args):
     for w in actions.get("warnings", []):
         _out(f"  提示：{w}")
     if not actions["programs"] and not actions["mounted"] and not actions["allowed"] and not actions["checklist"]:
-        _out("  （模板无可写入项）")
+        _out("  模板无可写入项")
     if registered is None:
         _out(f"下一步：supervision add {root} && supervision check --project {root.name}")
     else:
@@ -1227,12 +1262,12 @@ def cmd_signoff(args):
     reason = (args.reason or "").strip()
     expires = (args.expires or "").strip() or None
     if not rule or not reason:
-        raise ConfigError("signoff 需要 <rule> 与 --reason 非空")
+        raise ConfigError("signoff 需提供非空的 <rule> 与 --reason")
     if expires is not None:
         try:
             datetime.date.fromisoformat(expires)
         except ValueError:
-            raise ConfigError(f"--expires 必须是 YYYY-MM-DD，实际为 {expires!r}")
+            raise ConfigError(f"--expires 必须为 YYYY-MM-DD 格式，实际为 {expires!r}")
     state = load_state(home, entry["id"])
     manifest_hash = state.get("manifest_hash") if state else None
     from .state import add_signoff
@@ -1246,8 +1281,8 @@ def cmd_signoff(args):
     if args.json:
         _emit_json({"ok": True, "signoff": entry_s})
         return 0
-    _out(f"已记录签核：{rule} @ {glob}（负责人 {entry_s['owner'] or '未填'}，原因：{reason}）")
-    _out("下次 supervision check 时对匹配的 review 项标注已签核；gate 在要求签核的阶段将放行")
+    _out(f"已记录签核：{rule} @ {glob}，负责人 {entry_s['owner'] or '未填写'}，原因：{reason}")
+    _out("下次 supervision check 起，匹配的 review 项将标注已签核；要求签核的阶段 gate 将放行")
     return 0
 
 
@@ -1273,7 +1308,7 @@ def cmd_signoffs(args):
         elif r["status"] == "expired":
             desc = f"已过期 {r['days']} 天"
         else:
-            desc = "无效（缺原因或到期日非法）"
+            desc = "无效（原因缺失或到期日非法）"
         exp = r.get("expires") or "长期"
         _out(
             f"[{desc}] {r['rule']} @ {r['glob']} — 原因：{r['reason']} · 负责人：{r['owner'] or '-'} · 到期：{exp} · 签核于 {r.get('signed_at') or '-'}"
@@ -1314,14 +1349,14 @@ def cmd_daemon(args):
                 _out(f"  手动启用：launchctl bootstrap gui/$(id -u) {info['path']}")
             else:
                 _out("  手动启用：systemctl --user daemon-reload && systemctl --user enable --now supervision.service")
-        _out("查看状态：supervision daemon status；卸载：supervision daemon uninstall")
+        _out("查看状态：supervision daemon status；删除服务：supervision daemon uninstall")
         return 0
     if action == "uninstall":
         info = daemon.uninstall_daemon(home, unload=not getattr(args, "no_unload", False), file_path=args.file)
         if args.json:
             _emit_json({"ok": True, **info})
             return 0
-        _out(f"已停止并移除服务文件：{info['path']}" if info["removed"] else f"服务文件不存在：{info['path']}")
+        _out(f"已停止并删除服务文件：{info['path']}" if info["removed"] else f"服务文件不存在：{info['path']}")
         return 0
     if action == "status":
         info = daemon.daemon_status(home, port=args.port)
@@ -1345,8 +1380,8 @@ def cmd_hooks(args):
             _emit_json({"ok": True, **info})
             return 0
         _out(f"已安装 {info['hook']} 钩子（{info['action']}）：{info['path']}")
-        _out(f"  每次 {info['hook']} 时运行：supervision gate --verify-only --stage {info['stage']}（不通过则阻止）")
-        _out("  卸载：supervision hooks uninstall")
+        _out(f"  每次触发 {info['hook']} 时运行：supervision gate --verify-only --stage {info['stage']}，不通过则阻止")
+        _out("  删除钩子：supervision hooks uninstall")
         return 0
     if args.hooks_command == "uninstall":
         info = workflow.uninstall_hook(root, hook=args.hook)
@@ -1354,7 +1389,7 @@ def cmd_hooks(args):
             _emit_json({"ok": True, **info})
             return 0
         if info["removed"]:
-            _out(f"已移除 supervision 钩子：{info['path']}" + ("（文件已删除）" if info["deleted_file"] else "（保留其它钩子内容）"))
+            _out(f"已删除 supervision 钩子：{info['path']}" + ("（文件已删除）" if info["deleted_file"] else "（保留其它钩子内容）"))
         else:
             _out(f"未安装 supervision 钩子：{info.get('reason') or info['path']}")
         return 0
@@ -1416,20 +1451,20 @@ def cmd_agent_hooks(args):
         return 0 if res.get("ok") else 1
     if action == "status":
         labels = res.get("labels", {})
-        _out("自动监理钩子（AI 每写完一次文件自动检查，拦截未修完不让停）：")
+        _out("自动监理钩子：AI 每次写完文件后自动检查，拦截项未修复前不会结束：")
         for a in res.get("supported", []):
             g = (res.get("global") or {}).get(a, {})
-            _out(f"  {labels.get(a, a)}：用户级 {'已装' if g.get('installed') else '未装'}（{g.get('path')}）")
+            _out(f"  {labels.get(a, a)}：用户级 {'已安装' if g.get('installed') else '未安装'}（{g.get('path')}）")
         projects = res.get("projects") or {}
         if not projects:
-            _out("  尚无登记项目：supervision add <路径>")
+            _out("  尚无登记项目，可运行 supervision add <路径>")
         for pid, per in projects.items():
             bits = []
             for a in res.get("supported", []):
-                bits.append(f"{labels.get(a, a)}={'已装' if (per.get(a) or {}).get('installed') else '未装'}")
+                bits.append(f"{labels.get(a, a)}={'已安装' if (per.get(a) or {}).get('installed') else '未安装'}")
             _out(f"  项目 {pid}：" + " · ".join(bits))
         for r in res.get("reminders") or []:
-            _out(f"  待确认：{r}")
+            _out(f"  待人工确认：{r}")
         _out("安装到项目：supervision agent-hooks install   ｜  全局：supervision agent-hooks install --scope global")
         return 0
     if action == "install":
@@ -1437,15 +1472,15 @@ def cmd_agent_hooks(args):
         for t in res.get("targets", []):
             mark = "✓" if t.get("installed") else ("!" if t.get("ok") else "✗")
             _out(f"  {mark} {t['agent']} · {t.get('project') or '全局'} → {t['path']}" + (f"（{t['error']}）" if t.get("error") else ""))
-        _out(f"已安装自动监理钩子：{len(ok_targets)} 个配置（Agent 下次启动会话生效）")
-        _out("效果：AI 每次写完文件自动检查并把「拦截」回传；拦截未清零不让它结束回复。")
+        _out(f"已安装自动监理钩子：{len(ok_targets)} 个配置，Agent 下次启动会话时生效")
+        _out("效果：AI 每次写完文件将自动检查并回传拦截结果；拦截项未清零前不会结束回复。")
         for n in res.get("next") or []:
             _out(f"  → {n}")
         return 0 if res.get("ok") else 1
     removed = [t for t in res.get("targets", []) if not t.get("installed")]
     for t in res.get("targets", []):
-        _out(f"  {'✓ 已撤掉' if not t.get('installed') else '· 本来就没装'} {t['agent']} · {t.get('project') or '全局'} → {t['path']}")
-    _out(f"已撤掉自动监理钩子：{len(removed)} 个配置")
+        _out(f"  {'✓ 已删除' if not t.get('installed') else '· 原本未安装'} {t['agent']} · {t.get('project') or '全局'} → {t['path']}")
+    _out(f"已删除自动监理钩子：{len(removed)} 个配置")
     return 0 if res.get("ok") else 1
 
 
@@ -1459,7 +1494,7 @@ def cmd_allow_command(args):
         return 0
     last = res["allow"][-1]
     shown = " ".join([last["bin"]] + list(last.get("args_prefix") or []))
-    _out(("已允许" if res["added"] else "已经在白名单里") + f"：{shown}（项目 {entry['id']}）")
+    _out(("已允许" if res["added"] else "该命令已在白名单中") + f"：{shown}（项目 {entry['id']}）")
     return 0
 
 
@@ -1483,7 +1518,8 @@ def cmd_quickstart(args):
             _out(f"首次检查：status {r['status']} · block {s['block']} warn {s['warn']} review {s['review']} pass {s['pass']}（exit {st['exit_code']}）")
         elif st["step"] == "hooks" and st["status"] == "installed":
             _out(
-                f"✓ 自动监理钩子：已装（{','.join(st.get('agents') or [])}）——AI 每写完一次文件自动检查，拦截没修完不让它停"
+                f"✓ 自动监理钩子：已安装（{','.join(st.get('agents') or [])}）；"
+                "AI 每次写完文件后自动检查，拦截项未修复前不会结束"
             )
         elif st["status"] in ("created", "ok", "exists", "done"):
             mark = {"created": "＋", "ok": "✓", "exists": "＝", "done": "✓"}.get(st["status"], "·")
@@ -1528,7 +1564,7 @@ def cmd_gate(args):
     if getattr(args, "all", False):
         entries = load_registry(home).get("projects", [])
         if not entries:
-            raise ConfigError("没有已登记项目：supervision add <path>")
+            raise ConfigError("没有已登记项目，需先运行 supervision add <path>")
         out = {}
         ok_all = True
         for entry in entries:
@@ -1671,7 +1707,7 @@ def cmd_rulepack_list(args):
         _emit_json({"packs": packs})
         return 0
     if not packs:
-        _out("尚未安装规则包：supervision rulepack import <目录|zip>")
+        _out("尚未安装规则包，可运行 supervision rulepack import <目录|zip>")
         return 0
     _out(f"{'ID':<24} {'VERSION':<10} {'VERIFIED':<11} {'RULES':<6} {'SCOPE':<6} HASH")
     for p in packs:
@@ -1712,7 +1748,7 @@ def cmd_rulepack_remove(args):
     if args.json:
         _emit_json({"ok": True, **removed})
     else:
-        _out(f"已移除规则包 {args.id}@{removed['pack'].get('version')}")
+        _out(f"已删除规则包 {args.id}@{removed['pack'].get('version')}")
     return 0
 
 
@@ -1731,11 +1767,11 @@ def build_parser():
     p_add.add_argument("path")
     p_add.add_argument("--id", help="项目 id（默认由目录名生成）")
     p_add.add_argument("--name", help="显示名称")
-    p_add.add_argument("--rulepacks", help="挂载的规则包 id，逗号分隔")
+    p_add.add_argument("--rulepacks", help="要绑定的规则包 id，逗号分隔")
     p_add.add_argument("--json", action="store_true")
     p_add.set_defaults(func=cmd_add)
 
-    p_remove = sub.add_parser("remove", help="移除项目登记（不动项目文件）")
+    p_remove = sub.add_parser("remove", help="删除项目登记（不修改项目文件）")
     p_remove.add_argument("project")
     p_remove.add_argument("--json", action="store_true")
     p_remove.set_defaults(func=cmd_remove)
@@ -1756,7 +1792,7 @@ def build_parser():
     p_start.add_argument("--debounce", type=float, default=2.0)
     p_start.add_argument("--no-notify", action="store_true")
     p_start.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
-    p_start.add_argument("--demo", action="store_true", help="启动前先生成示例工作区（第一次使用推荐）")
+    p_start.add_argument("--demo", action="store_true", help="启动前先生成示例工作区（首次使用推荐）")
     p_start.add_argument("--no-auto-env", action="store_true", help="启动时缺运行环境也不自动安装（只提示安装命令）")
     p_start.set_defaults(func=cmd_start)
 
@@ -1767,12 +1803,12 @@ def build_parser():
     p_doc = sub.add_parser("doctor", help="环境/项目诊断：逐项 ✓/!/✗ 并给出修复命令")
     p_doc.add_argument("--project", help="只看某个项目（id 或路径）；缺省检查全部登记项目 + 全局")
     p_doc.add_argument("--json", action="store_true")
-    p_doc.add_argument("--fix", action="store_true", help="缺运行环境（node/ruby/python3…）时自动安装：macOS 用 Homebrew 一键装；其它系统给出可复制的命令")
+    p_doc.add_argument("--fix", action="store_true", help="缺少运行环境（node / ruby / python3 等）时自动安装：macOS 使用 Homebrew 安装，其它系统输出可复制的安装命令")
     p_doc.set_defaults(func=cmd_doctor)
 
     p_check = sub.add_parser("check", help="执行检查，产出 report.json/md")
     p_check.add_argument("--project", help="项目 id 或路径（默认当前目录）")
-    p_check.add_argument("--rulepacks", help="仅用指定规则包（逗号分隔，覆盖 default 通道挂载）")
+    p_check.add_argument("--rulepacks", help="仅使用指定规则包（逗号分隔，覆盖 default 通道已绑定的规则包）")
     p_check.add_argument("--lane", help="只运行指定监理通道（default 或策略 id）")
     p_check.add_argument("--all", action="store_true", help="对所有已登记项目批量检查（多项目）")
     p_check.add_argument("--json", action="store_true", help="stdout 输出 report.json（多通道时为 {lanes: {lane: report}}）")
@@ -1836,7 +1872,7 @@ def build_parser():
     p_unuse.add_argument("--json", action="store_true")
     p_unuse.set_defaults(func=cmd_use)
 
-    p_hooks = sub.add_parser("hooks", help="在项目 .git/hooks 安装/移除 supervision gate 钩子")
+    p_hooks = sub.add_parser("hooks", help="在项目 .git/hooks 安装或删除 supervision gate 钩子")
     h_sub = p_hooks.add_subparsers(dest="hooks_command", metavar="<subcommand>")
     p_h_install = h_sub.add_parser("install", help="安装 pre-push 钩子：运行 gate --verify-only，不通过阻止推送")
     p_h_install.add_argument("--project", help="项目 id 或路径（默认当前目录）")
@@ -1844,7 +1880,7 @@ def build_parser():
     p_h_install.add_argument("--stage", choices=["pack", "release", "export"], default="pack")
     p_h_install.add_argument("--json", action="store_true")
     p_h_install.set_defaults(func=cmd_hooks)
-    p_h_uninstall = h_sub.add_parser("uninstall", help="移除 supervision 钩子块（保留其它钩子内容）")
+    p_h_uninstall = h_sub.add_parser("uninstall", help="删除 supervision 钩子块（保留其它钩子内容）")
     p_h_uninstall.add_argument("--project", help="项目 id 或路径（默认当前目录）")
     p_h_uninstall.add_argument("--hook", choices=["pre-push", "pre-commit"], default="pre-push")
     p_h_uninstall.add_argument("--json", action="store_true")
@@ -1855,7 +1891,7 @@ def build_parser():
     for ah_name, ah_help in (
         ("status", "查看哪些项目 / Agent 装了自动监理钩子"),
         ("install", "安装自动监理钩子：写文件后自动检查并回传拦截，拦截未修完不让结束"),
-        ("uninstall", "撤掉自动监理钩子（保留其它设置）"),
+        ("uninstall", "取消安装自动监理钩子（保留其它设置）"),
     ):
         p_ahc = ah_sub.add_parser(ah_name, help=ah_help)
         p_ahc.add_argument("--project", help="项目 id 或路径（默认所有已登记项目；scope=global 时忽略）")
@@ -1884,8 +1920,8 @@ def build_parser():
 
     p_qs = sub.add_parser("quickstart", help="引导式接入：init → 导入示例 → 登记 → 首次检查 → 下一步")
     p_qs.add_argument("path", nargs="?", default=".")
-    p_qs.add_argument("--rulepacks", help="挂载的规则包 id（逗号分隔）")
-    p_qs.add_argument("--examples", action="store_true", help="导入仓库自带示例规则包并挂载 art.pixel-basics,common.anti-patterns")
+    p_qs.add_argument("--rulepacks", help="要绑定的规则包 id（逗号分隔）")
+    p_qs.add_argument("--examples", action="store_true", help="导入仓库自带示例规则包并绑定 art.pixel-basics,common.anti-patterns")
     p_qs.add_argument("--no-check", action="store_true", help="跳过首次检查")
     p_qs.add_argument("--no-hooks", action="store_true", help="不安装 Agent 自动监理钩子（默认安装：AI 写完自动检查）")
     p_qs.add_argument("--json", action="store_true")
@@ -1969,10 +2005,10 @@ def build_parser():
 
     p_apr = sub.add_parser(
         "approvals",
-        help="写操作审批队列：AI 通过 MCP 发起的写操作会先挂起，等你在看板（或这里）确认允许后才执行",
+        help="写操作审批队列：AI 通过 MCP 发起的写操作将挂起，需用户在看板或本命令中选择允许后执行",
     )
     apr_sub = p_apr.add_subparsers(dest="approvals_command", metavar="<subcommand>")
-    p_ap_l = apr_sub.add_parser("list", help="列出待确认的写操作（默认）")
+    p_ap_l = apr_sub.add_parser("list", help="列出待批准的写操作（默认）")
     p_ap_l.add_argument("--json", action="store_true")
     p_ap_l.set_defaults(func=cmd_approvals_list)
     p_ap_a = apr_sub.add_parser("allow", help="允许某条写操作（AI 带上 approval_id 重试后才真正执行）")
@@ -1995,7 +2031,7 @@ def build_parser():
     p_guide.add_argument("--json", action="store_true")
     p_guide.set_defaults(func=cmd_guide)
 
-    p_brief = sub.add_parser("brief", help="输出一页监理简报（状态 / 在查什么 / 当前问题与怎么改 / 上次验收）——可选，按需喂给 Agent")
+    p_brief = sub.add_parser("brief", help="输出单页监理简报（状态、检查内容、当前问题与修复建议、最近发布前验收）；按需调用，不自动注入 Agent 上下文")
     p_brief.add_argument("--project", help="项目 id 或路径（默认当前目录）")
     p_brief.add_argument("--full", action="store_true", help="不截断问题列表")
     p_brief.add_argument("--json", action="store_true")
@@ -2060,7 +2096,7 @@ def build_parser():
     p_rp_show.add_argument("--json", action="store_true")
     p_rp_show.set_defaults(func=cmd_rulepack_show)
 
-    p_rp_remove = rp_sub.add_parser("remove", help="卸载规则包")
+    p_rp_remove = rp_sub.add_parser("remove", help="删除已安装的规则包")
     p_rp_remove.add_argument("id")
     p_rp_remove.add_argument("--json", action="store_true")
     p_rp_remove.set_defaults(func=cmd_rulepack_remove)
@@ -2104,7 +2140,7 @@ def build_parser():
 
     p_meth = sub.add_parser(
         "methodology",
-        help="方法论导入：把别人总结的方法论变成可启动监理的模板（解析门禁/红线/程序 → 生成规则包+审计清单）",
+        help="导入方法论：将方法论文档转换为可运行的监理模板（解析门禁、红线与检查程序，生成规则包与审计清单）",
     )
     meth_sub = p_meth.add_subparsers(dest="methodology_command", metavar="<subcommand>")
 
@@ -2131,7 +2167,7 @@ def build_parser():
     p_ms.add_argument("--json", action="store_true")
     p_ms.set_defaults(func=cmd_methodology_show)
 
-    p_mr = meth_sub.add_parser("remove", help="移除方法论（默认同时卸载其安装的规则包）")
+    p_mr = meth_sub.add_parser("remove", help="删除方法论（默认同时删除其生成的规则包）")
     p_mr.add_argument("id")
     p_mr.add_argument("--keep-rulepacks", action="store_true")
     p_mr.add_argument("--json", action="store_true")
@@ -2152,7 +2188,7 @@ def build_parser():
     p_mm.set_defaults(func=cmd_methodology_matrix)
 
     p_ma = meth_sub.add_parser(
-        "apply", help="把方法论模板接入项目：拷贝程序脚本、挂载规则包、写命令白名单、写入审计清单（均不覆盖已有文件）"
+        "apply", help="将方法论模板接入项目：写入缺失的自检脚本、绑定规则包、写入命令白名单与审计清单，不覆盖已有文件"
     )
     p_ma.add_argument("id")
     p_ma.add_argument("--project", required=True, help="项目 id 或目录路径")

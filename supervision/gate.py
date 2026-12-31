@@ -99,7 +99,7 @@ def run_gate(home, project_id, project_root, config, stage="pack", verify_only=F
         reasons.append(
             {
                 "code": "stale_stamp",
-                "message": f"工作区自上次通过戳后已变化（changed_since_stamp: {changed['count']}）",
+                "message": "上次通过后文件有变更，正在自动重新检查。",
             }
         )
 
@@ -120,14 +120,14 @@ def run_gate(home, project_id, project_root, config, stage="pack", verify_only=F
 
     if report is None:
         reasons.append(
-            {"code": "no_report", "message": "尚无检查报告：先运行 supervision check"}
+            {"code": "no_report", "message": "尚未执行检查，需运行 supervision check 生成报告。"}
         )
     else:
         if report.get("manifest_hash") != manifest:
             reasons.append(
                 {
                     "code": "report_stale",
-                    "message": "最近一次报告不覆盖当前工作区：重跑 supervision check",
+                    "message": "文件已变更，正在自动重新检查，需重新运行 supervision check。",
                 }
             )
         blocks = [
@@ -139,7 +139,7 @@ def run_gate(home, project_id, project_root, config, stage="pack", verify_only=F
             reasons.append(
                 {
                     "code": "block_findings",
-                    "message": f"存在 {len(blocks)} 条未豁免 block 项",
+                    "message": f"存在未修复的拦截项，共 {len(blocks)} 条，需修复后重新检查。",
                 }
             )
         if require_review:
@@ -153,8 +153,8 @@ def run_gate(home, project_id, project_root, config, stage="pack", verify_only=F
                     {
                         "code": "unsigned_review",
                         "message": (
-                            f"存在 {len(unsigned_reviews)} 条未签核的 review 项（stage={stage} 要求人工签核；"
-                            "使用 supervision signoff 签核后重跑 check）"
+                            f"存在未确认的人工确认项，共 {len(unsigned_reviews)} 条；"
+                            f"stage={stage} 要求人工签核，可调用 supervision signoff 完成签核后重新运行 check。"
                         ),
                     }
                 )
@@ -201,7 +201,7 @@ def _journal_gate(home, project_id, payload):
         code = r.get("code")
         if code and code not in codes:
             codes.append(code)
-    text = "发布前验收：" + ("通过，可以交付" if ok else "未通过（" + "、".join(codes) + "）")
+    text = "发布前验收：通过，项目可交付" if ok else "发布前验收：未通过，原因：" + "；".join(codes)
     journal_append(
         home,
         project_id,
@@ -227,7 +227,7 @@ def run_gate_lanes(home, entry, project_root, config, lanes, stage="pack", verif
             from .config import ConfigError
 
             raise ConfigError(
-                f"项目 {entry['id']} 没有监理通道 {lane_filter!r}（现有：{', '.join(s.lane for s in lanes)}）"
+                f"项目 {entry['id']} 不存在监理通道 {lane_filter!r}，现有通道：{', '.join(s.lane for s in lanes)}。"
             )
     results = []
     for spec in specs:
@@ -272,21 +272,21 @@ def render_gate_text(payload):
     lines = []
     if payload.get("multi_lane"):
         lines.append(
-            f"gate[{payload['stage']}] {payload['project']}（多监理通道 {len(payload.get('lanes', {}))} 条）："
-            + ("通过" if payload["ok"] else "拒绝通过")
+            f"gate[{payload['stage']}] {payload['project']}，多监理通道 {len(payload.get('lanes', {}))} 条："
+            + ("通过" if payload["ok"] else "未通过，项目不可交付")
         )
         for lane_name, sub in (payload.get("lanes") or {}).items():
             lines.append(f"── lane {lane_name} ──")
             lines.extend("  " + ln for ln in render_gate_text(sub).splitlines())
         return "\n".join(lines)
     if payload["ok"]:
-        verb = "校验通过（verify-only，未更新通过戳）" if payload["verify_only"] else "通过，通过戳已更新"
+        verb = "校验通过，verify-only 模式未更新通过戳" if payload["verify_only"] else "通过，已更新通过戳"
         lines.append(
             f"gate[{payload['stage']}] {payload['project']}：{verb}"
         )
         lines.append(f"  快照：{payload['manifest_hash']}")
         return "\n".join(lines)
-    lines.append(f"gate[{payload['stage']}] {payload['project']}：拒绝通过")
+    lines.append(f"gate[{payload['stage']}] {payload['project']}：未通过，项目不可交付")
     for r in payload["reasons"]:
         lines.append(f"  ✗ {r['message']}")
     changed = payload["changed_since_stamp"]
@@ -295,31 +295,31 @@ def render_gate_text(payload):
             for p in changed.get(key, [])[:20]:
                 lines.append(f"      {label}：{p}")
             if len(changed.get(key, [])) > 20:
-                lines.append(f"      {label}：… 共 {len(changed[key])} 个")
+                lines.append(f"      {label}：共 {len(changed[key])} 项，以上仅列出前 20 项。")
     if payload["blocks"]:
-        lines.append("  未豁免 block 清单：")
+        lines.append("  未修复的拦截项清单：")
         for b in payload["blocks"]:
-            loc = b.get("file") or "（规则级）"
+            loc = b.get("file") or "规则级"
             if b.get("line"):
                 loc = f"{loc}:{b['line']}"
             lines.append(f"    - [{b['rule_id']}] {loc}：{b.get('message')}")
             if b.get("fix"):
                 lines.append(f"      修复：{b['fix']}")
     if payload.get("unsigned_reviews"):
-        lines.append("  未签核 review 清单（阶段要求人工签核）：")
+        lines.append("  以下人工确认项未签核，该阶段要求人工签核：")
         for b in payload["unsigned_reviews"]:
-            loc = b.get("file") or "（规则级）"
+            loc = b.get("file") or "规则级"
             if b.get("line"):
                 loc = f"{loc}:{b['line']}"
             lines.append(f"    - [{b['rule_id']}] {loc}：{b.get('message')}")
-    lines.append("  处理：修复后重跑 supervision check，再到 gate 复验")
+    lines.append("  处理：修复后重新运行 supervision check，再执行 gate 复验。")
     return "\n".join(lines)
 
 def deliverability(home, entry, config=None):
     """Read-only automatic "can deliver now?" verdict (stage=release) across lanes.
 
-    No journal / stats writes and no user click — the dashboard shows 可交付 / 还不能交付
-    automatically from the latest check + freshness + review signoff requirements.
+    No journal / stats writes and no manual action — the dashboard shows 可交付 / 不可交付
+    from the latest check, freshness and review signoff requirements.
     """
     from pathlib import Path
 
@@ -333,12 +333,16 @@ def deliverability(home, entry, config=None):
         cfg = config if config is not None else load_project_config(root)
         lanes = strat.resolve_lanes(home, entry, cfg)
     except Exception as e:  # noqa: BLE001 — a broken project config shouldn't break the dashboard
-        if "未挂载任何规则包" in str(e):
-            return {"ok": False, "reasons": [{"code": "no_rules", "message": "还没绑定任何检查内容"}], "lanes": {}}
-        return {"ok": False, "reasons": [{"code": "config_error", "message": f"读取项目配置失败：{e}"}], "lanes": {}}
+        if "未绑定任何规则包" in str(e):
+            return {"ok": False, "reasons": [{"code": "no_rules", "message": "未绑定检查内容"}], "lanes": {}}
+        return {
+            "ok": False,
+            "reasons": [{"code": "config_error", "message": f"项目配置读取失败：{e}"}],
+            "lanes": {},
+        }
     specs = [s for s in (lanes or []) if s.rulepacks]
     if not specs:
-        return {"ok": False, "reasons": [{"code": "no_rules", "message": "还没绑定任何检查内容"}], "lanes": {}}
+        return {"ok": False, "reasons": [{"code": "no_rules", "message": "未绑定检查内容"}], "lanes": {}}
     ok_all = True
     reasons = []
     lane_out = {}

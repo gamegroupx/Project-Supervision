@@ -176,7 +176,7 @@ def pull_rulepack(pack_id, home, from_dir=None, trust_script=False):
     if entry.get("hash") and actual_hash != entry["hash"]:
         raise rp.PackError(
             [
-                f"分享包完整性校验失败（哈希不符）：{entry.get('file')} 可能被篡改或损坏"
+                f"分享包完整性校验失败（哈希不一致）：{entry.get('file')} 可能被篡改或已损坏"
                 f"（索引 {entry['hash'][:12]}… ≠ 实际 {actual_hash[:12]}…）"
             ]
         )
@@ -201,7 +201,7 @@ def pull_rulepack(pack_id, home, from_dir=None, trust_script=False):
             signature_state = "skipped_no_key"
             warnings.append("分享条目带签名，但本地未配置签名密钥，已跳过签名校验（supervision keygen 生成或设置 SUPERVISION_SIGNING_KEY）")
     else:
-        warnings.append("分享条目未签名（仅做了完整性哈希校验）")
+        warnings.append("分享条目未签名，仅执行完整性哈希校验")
 
     result = rp.import_rulepack(zip_path, home, trust_script=trust_script)
     warnings.extend(result.get("warnings", []))

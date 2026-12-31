@@ -5,31 +5,31 @@
   "name": "RPG 设计底线（配合 rpg-design 指南）",
   "version": "1.0.0",
   "author": "project-supervision",
-  "description": "可选配套「RPG 游戏设计指南」：只把最硬的 5 份设计文档（概念含核心循环 / 世界观 / 地图 / 角色 / 数值）列为提醒（warn，不拦发布）。缺了 = 可能没按指南走；剧情、经济、美术音频等保持建议。",
+  "description": "可选配套「RPG 游戏设计指南」：仅将概念（含核心循环）、世界观、地图、角色、数值 5 份核心设计文档列为提醒，不拦截发布。文档缺失表示项目未按指南执行；剧情、经济、美术音频等内容保持建议。",
   "targets": ["prd"],
   "rules": [
     {
       "id": "rpg.design-baseline.concept_doc",
-      "title": "有概念文档（01-概念.md）",
+      "title": "存在概念文档 01-概念.md",
       "severity": "warn",
       "kind": "builtin",
       "check": { "type": "exists", "paths": ["**/01-概念*.md"] },
-      "message": "缺少概念文档 01-概念.md（可能还没按 RPG 设计指南第 0 节想清楚三件事）",
+      "message": "缺少概念文档 01-概念.md，项目可能尚未按 RPG 设计指南第 0 节完成概念设计",
       "fix": "按指南第 0 节新建 docs/01-概念.md：平台与体量、一句话概念、核心循环"
     },
     {
       "id": "rpg.design-baseline.concept_loop",
-      "title": "概念文档写了「核心循环」",
+      "title": "概念文档包含「核心循环」",
       "severity": "warn",
       "kind": "builtin",
       "when": { "include": ["**/01-概念*.md"] },
       "check": { "type": "text_contains", "pattern": "核心循环", "min_count": 1 },
-      "message": "01-概念.md 里没看到「核心循环」",
-      "fix": "补一段核心循环：玩家反复做什么（探索 → 战斗/抉择 → 拿奖励成长 → 解锁新区域 → 再探索）"
+      "message": "01-概念.md 中未出现「核心循环」内容",
+      "fix": "补充核心循环说明，写清玩家反复执行的动作：探索、战斗或抉择、获取奖励与成长、解锁新区域、再次探索"
     },
     {
       "id": "rpg.design-baseline.world_doc",
-      "title": "有世界观文档（02-世界观.md）",
+      "title": "存在世界观文档 02-世界观.md",
       "severity": "warn",
       "kind": "builtin",
       "check": { "type": "exists", "paths": ["**/02-世界观*.md"] },
@@ -38,38 +38,38 @@
     },
     {
       "id": "rpg.design-baseline.map_doc",
-      "title": "有地图文档（03-地图.md）",
+      "title": "存在地图文档 03-地图.md",
       "severity": "warn",
       "kind": "builtin",
       "check": { "type": "exists", "paths": ["**/03-地图*.md"] },
       "message": "缺少地图文档 03-地图.md",
-      "fix": "按指南第 2 节新建 docs/03-地图.md：地图名 / 区域 / 推荐等级 / 产出 / 入口→出口（先做 1 张新手村 + 1 张核心野外）"
+      "fix": "按指南第 2 节新建 docs/03-地图.md：地图名、区域、推荐等级、产出、入口至出口；先完成 1 张新手村与 1 张核心野外"
     },
     {
       "id": "rpg.design-baseline.character_doc",
-      "title": "有角色文档（04-角色.md）",
+      "title": "存在角色文档 04-角色.md",
       "severity": "warn",
       "kind": "builtin",
       "check": { "type": "exists", "paths": ["**/04-角色*.md"] },
       "message": "缺少角色文档 04-角色.md",
-      "fix": "按指南第 3 节新建 docs/04-角色.md：主角卡 + NPC 表 + 怪物表"
+      "fix": "按指南第 3 节新建 docs/04-角色.md：主角卡、NPC 表、怪物表"
     },
     {
       "id": "rpg.design-baseline.numbers_doc",
-      "title": "有数值文档（06-数值.md）",
+      "title": "存在数值文档 06-数值.md",
       "severity": "warn",
       "kind": "builtin",
       "check": { "type": "exists", "paths": ["**/06-数值*.md"] },
       "message": "缺少数值文档 06-数值.md",
-      "fix": "按指南第 5 节新建 docs/06-数值.md：属性表 / 经验表 / 敌人表 / 10 场模拟结论"
+      "fix": "按指南第 5 节新建 docs/06-数值.md：属性表、经验表、敌人表与 10 场模拟结论"
     },
     {
       "id": "rpg.design-baseline.read_guide",
-      "title": "缺设计文档时对照 RPG 指南补齐",
+      "title": "缺少设计文档时对照 RPG 指南补齐",
       "severity": "warn",
       "kind": "prompt",
       "check": {
-        "prompt": "若「RPG 设计底线」提醒缺少某份设计文档，先取《RPG 游戏设计指南》（指导型方法论 rpg-design：supervision guide --id rpg-design / MCP supervision_guidance）对应章节补齐 01-概念.md、02-世界观.md、03-地图.md、04-角色.md、06-数值.md，再继续写玩法代码。"
+        "prompt": "若「RPG 设计底线」提示缺少某份设计文档，需先按《RPG 游戏设计指南》（指导型方法论 rpg-design：supervision guide --id rpg-design / MCP supervision_guidance）对应章节补齐 01-概念.md、02-世界观.md、03-地图.md、04-角色.md、06-数值.md，再继续编写玩法代码。"
       }
     }
   ],

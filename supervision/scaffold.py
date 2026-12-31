@@ -11,13 +11,13 @@ TASK_RE = re.compile(r"^\s*[-*]\s+\[( |x|X)\]\s+(.*\S)\s*$")
 REQ_ROW_RE = re.compile(r"^\s*\|\s*([A-Za-z]+\d*-\d+)\s*\|\s*([^|]*)\|")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 
-LEGEND = """## 状态口径（三态）
+LEGEND = """## 状态定义（三态）
 
-| 状态 | 写法 | 审计怎么查 |
+| 状态 | 写法 | 审计核查方式 |
 | --- | --- | --- |
-| 已实现 | ✅ 已实现（测试名 / 文件） | 去代码找入口与测试，找不到 = 偏差 |
-| 未实现（计划） | ⏳ 未实现（计划批次 Px） | 不查代码，查台账 |
-| 废弃 | ❌ 已废弃（原因） | 不查 |
+| 已实现 | ✅ 已实现（测试名 / 文件） | 核对代码入口与对应测试；缺失即判定为偏差 |
+| 未实现（计划） | ⏳ 未实现（计划批次 Px） | 核对计划台账，不核查代码 |
+| 废弃 | ❌ 已废弃（原因） | 不核查 |
 """
 
 
@@ -54,9 +54,9 @@ def render_truth_table(prd_path, items=None):
     if items is None:
         items = parse_prd_items(prd_path.read_text(encoding="utf-8"))
     lines = [
-        f"# 真值表 — {prd_path.stem}",
+        f"# 需求真值表 — {prd_path.stem}",
         "",
-        f"来源：`{prd_path.as_posix()}`（由 `supervision scaffold truth-table` 生成；逐条把「状态」改为三态之一）。",
+        f"来源：`{prd_path.as_posix()}`，由 `supervision scaffold truth-table` 生成。请逐条将「状态」修改为三种取值之一。",
         "",
         LEGEND.rstrip(),
         "",
@@ -67,12 +67,12 @@ def render_truth_table(prd_path, items=None):
     ]
     if not items:
         lines.append(
-            "| 1 | （PRD 未发现 `- [ ]` 任务行或 `| P0-1 | … |` 需求行，请手工补充条目） | ⏳ 未实现（计划批次 待定） | — |"
+            "| 1 | （未在 PRD 中识别到 `- [ ]` 任务行或 `| P0-1 | … |` 需求行，请手工补充条目） | ⏳ 未实现（计划批次 待定） | — |"
         )
     for i, item in enumerate(items, 1):
         text_cell = item["text"].replace("|", "\\|")
         if item["kind"] == "task" and item["checked"]:
-            status = "✅ 已实现（测试：待补）"
+            status = "✅ 已实现（测试待补充）"
         else:
             status = "⏳ 未实现（计划批次 待定）"
         lines.append(f"| {i} | {text_cell} | {status} | — |")

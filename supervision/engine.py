@@ -54,7 +54,7 @@ class PackMeta:
 
 
 def _rule_exec_pack(rule, pack):
-    """组合包里的 ref 规则：按「来源规则包」的信任 / 已验证 / 目标 / 目录 执行（规则复用不改行为）。"""
+    """组合包中的 ref 规则按来源规则包的信任、已验证、目标与目录执行，规则复用不改变行为。"""
     src = rule.get("_src") if isinstance(rule, dict) else None
     if not isinstance(src, dict):
         return pack
@@ -193,12 +193,12 @@ def run_rule(rule, pack_meta, ctx, files=None, overrides=None):
     if kind not in KINDS_KNOWN:
         return {
             "status": "error",
-            "findings": [make("error", message=f"未知规则类型 kind={kind!r}（支持 builtin/command/script/llm）", fix=rule.get("fix"))],
+            "findings": [make("error", message=f"未知规则类型 kind={kind!r}，支持 builtin/command/script/llm。", fix=rule.get("fix"))],
         }
     if kind != "builtin":
         return {
             "status": "error",
-            "findings": [make("error", message=f"规则类型 {kind} 需要完整的检查上下文（仅 builtin 可独立试跑）", fix=rule.get("fix"))],
+            "findings": [make("error", message=f"规则类型 {kind} 需要完整的检查上下文，仅 builtin 类型可独立试跑。", fix=rule.get("fix"))],
         }
     check = rule.get("check") or {}
     ctype = check.get("type")
@@ -206,7 +206,7 @@ def run_rule(rule, pack_meta, ctx, files=None, overrides=None):
     if atom is None:
         return {
             "status": "error",
-            "findings": [make("error", message=f"未知内置检查类型 check.type={ctype!r}", fix=rule.get("fix"))],
+            "findings": [make("error", message=f"未知内置检查类型 check.type={ctype!r}。", fix=rule.get("fix"))],
         }
     if files is None:
         files = select_files(ctx, rule)
@@ -236,8 +236,8 @@ def execute_rule(rule, pack_meta, ctx, config, llm_ctx=None, overrides=None):
     """Dispatch a rule by kind: builtin / command / script / llm."""
     kind = rule.get("kind")
     if kind == "prompt":
-        # 提示词规则：不是检查（按需交给 Agent 的指引），不执行、不产生判定
-        return {"status": "skipped", "findings": [], "skip_reason": "提示词规则（不是检查）"}
+        # 提示词规则属于按需交付给 Agent 的指引，不作为检查执行，也不产生判定
+        return {"status": "skipped", "findings": [], "skip_reason": "提示词规则，不属于检查"}
     if kind == "builtin" or kind not in KINDS_KNOWN:
         return run_rule(rule, pack_meta, ctx, overrides=overrides)
     make = make_finding_factory(rule, pack_meta, overrides)
@@ -306,7 +306,7 @@ def dependency_signature(rule, pack_meta, ctx, snapshot_hashes):
     """Signature of the inputs a rule actually depends on (for incremental reuse)."""
     kind = rule.get("kind")
     if kind == "script":
-        # 脚本内容也是依赖：同名规则包重新导入 / 换了脚本必须重跑，不能吃旧缓存
+        # 脚本内容也是依赖：同名规则包重新导入或替换脚本后必须重新执行，不复用旧缓存
         entry = (rule.get("check") or {}).get("entry")
         pack_dir = getattr(pack_meta, "dir", None)
         script_sig = ""
@@ -428,7 +428,7 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
         try:
             for rule in pack.data.get("rules", []):
                 if rule.get("kind") == "prompt":
-                    continue  # 提示词规则不是检查：不进统计、不执行；按需由 brief / MCP 资源交给 Agent
+                    continue  # 提示词规则不作为检查：不计入统计、不执行，按需由 brief / MCP 资源交付给 Agent
                 total_rules += 1
                 key = f"{pack.id}::{rule.get('id')}"
                 exec_pack = _rule_exec_pack(rule, pack)
@@ -483,15 +483,15 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
                 "status": "error",
                 "findings": [
                     make_finding_factory(rule, exec_pack, severity_overrides)(
-                        "error", message="规则执行返回了非法结果"
+                        "error", message="规则执行返回非法结果。"
                     )
                 ],
             }
         return res
 
-    # 外部规则（command / script，各起一个子进程）并发执行（有上限），几百个脚本的规则包不必串行等；
-    # 内置原子（进程内极快）与 llm 规则（共享调用预算）仍按原顺序在当前线程执行。
-    # 结果按规则原始顺序回填：findings / 缓存 / 统计与串行完全一致。
+    # 外部规则（command / script，各起一个子进程）并发执行并设上限，数百条脚本规则无需串行等待；
+    # 内置检查在进程内执行且耗时极短，llm 规则共享单次调用预算，两者仍按原顺序在当前线程执行。
+    # 结果按规则原始顺序回填，findings、缓存与统计与串行执行完全一致。
     external = [
         it for it in items if it["res"] is None and it["rule"].get("kind") in ("command", "script")
     ]
@@ -570,12 +570,12 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
         if item.get("aborted"):
             continue
         res = item["res"]
-        if res is None:  # 防御：未执行项兜底为 error，不静默丢规则
+        if res is None:  # 兜底：未拿到执行结果的规则记为 error，不静默丢弃
             res = {
                 "status": "error",
                 "findings": [
                     make_finding_factory(item["rule"], item["exec_pack"], severity_overrides)(
-                        "error", message="规则未执行（内部调度异常）"
+                        "error", message="规则未执行，内部调度异常。"
                     )
                 ],
             }
@@ -594,7 +594,7 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
                 {
                     "rule_id": item["rule"].get("id"),
                     "rulepack": item["pack"].id,
-                    "reason": res.get("skip_reason") or "跳过",
+                    "reason": res.get("skip_reason") or "规则已跳过，未提供原因。",
                 }
             )
         elif res["status"] == "pass":
@@ -640,7 +640,7 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
         else:
             kept.append(f)
 
-    # 已删除的检查项（mutes）：彻底不再显示——不计拦截/提醒/已豁免；可在看板记录里恢复
+    # 已删除的检查项（mutes）：不再显示，不计入拦截、提醒与已豁免；可在处理记录中恢复显示
     mute_entries = load_mutes(home, project_id)
     if mute_entries and kept:
         kept = [
@@ -656,7 +656,8 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
             )
         ]
 
-    # 存量基线（只减不增）：基线内的旧问题收进 baselined 列表——不计入拦截/提醒、不污染当前问题；新增的照常报
+    # 存量基线（只减不增）：基线内的旧问题记入 baselined 列表，不计入拦截与提醒，也不进入当前问题；
+    # 基线之后新增的问题照常报告。
     baselined = []
     baseline_entries = load_baseline(home, project_id)
     if baseline_entries:
@@ -681,7 +682,7 @@ def run_check(home, project_id, project_root, config, packs, write_snapshot=True
     review = sum(1 for f in kept if f["status"] == "fail" and f["severity"] == "review")
     error = sum(1 for f in kept if f["status"] == "error")
 
-    # 人工签核：命中有效签核的 review 项标注 signed（gate 的阶段策略据此判断是否阻断）
+    # 人工签核：命中有效签核的人工确认项标注 signed，gate 的阶段策略据此判断是否阻断。
     active_signoffs = [s for s in load_signoffs(home, project_id) if signoff_status(s)[0] == "active"]
     if active_signoffs:
         for f in kept:

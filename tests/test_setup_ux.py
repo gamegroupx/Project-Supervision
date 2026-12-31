@@ -75,10 +75,10 @@ def test_doctor_healthy_and_text(run_cli, home, tmp_path, examples_dir):
     assert proj["project"] == "ok-game" and proj["ok"] is True
     texts = [i["text"] for i in proj["items"]]
     assert any("监理通道：default(默认)" in t or "监理通道：default" in t for t in texts)
-    assert any("所有挂载规则包均已安装" in t for t in texts)
+    assert any("已绑定的规则包均已安装" in t for t in texts)
     assert any("最近状态 green" in t for t in texts)
     code, out, _ = run_cli("doctor")
-    assert code == 0 and "环境健康：无阻断问题" in out and "== 项目 ok-game（" in out
+    assert code == 0 and "环境健康：无阻断问题" in out and "== 项目 ok-game " in out
 
 
 def test_doctor_reports_unconfigured_project_with_fix(run_cli, home, tmp_path):
@@ -88,7 +88,7 @@ def test_doctor_reports_unconfigured_project_with_fix(run_cli, home, tmp_path):
     code, out, _ = run_cli("doctor", "--project", "bare")
     assert code == 1
     assert "无法加载监理通道" in out
-    assert "→ 挂规则包" in out
+    assert "绑定规则包需配置" in out
     assert "尚未检查" not in out  # 通道都没加载，不进入后续检查
     # 项目配置缺 .supervision/project.json 仅提示（warn）
     code, out, _ = run_cli("doctor", "--project", "bare", "--json")

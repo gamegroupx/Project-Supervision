@@ -123,9 +123,9 @@ class ProjectWatcher:
     def run_check(self, reason, pre_sig=None):
         t0 = time.time()
         if not self.root.is_dir():
-            # 目录被删 / 被移走：不要拿空目录当项目去检查（会得出误导结果）。跳过并提示恢复方式。
+            # 项目目录已删除或已移动：不以空目录执行检查，避免得出误导性结果；记录跳过原因并提示恢复方式。
             self._log(
-                f"{reason}跳过：项目目录不存在（{self.root}）——把目录移回原位，或 supervision relocate {self.id} <新路径>，或 supervision remove {self.id} 后重新 add"
+                f"{reason}跳过：项目目录不存在（{self.root}）。可恢复目录到原位置，或运行 supervision relocate {self.id} <新路径>，或 supervision remove {self.id} 后重新 add。"
             )
             return None
         from .state import clear_checking, set_checking
@@ -198,13 +198,13 @@ class ProjectWatcher:
             s = rep.get("summary") or {}
             lane_rows.append({"lane": o.lane, "status": rep.get("status"), "summary": s})
             st_cn = {"red": "有拦截", "yellow": "有提醒", "green": "通过"}.get(rep.get("status"), rep.get("status"))
-            # 自动检查只在结果有变化或异常时记日志（避免每次改文件都刷一条「通过」）
+            # 自动检查仅在结果发生变化或出现异常时写入日志，避免每次改动都新增一条「通过」记录。
             if check_log_changed(self.home, self.id, o.lane, rep):
                 journal_append(
                     self.home,
                     self.id,
                     "check",
-                    f"自动检查（{o.lane}）：{st_cn}（拦截 {s.get('block', 0)} · 提醒 {s.get('warn', 0)} · 通过 {s.get('pass', 0)}）",
+                    f"自动检查（{o.lane}）：{st_cn}，拦截 {s.get('block', 0)} 条，提醒 {s.get('warn', 0)} 条，通过 {s.get('pass', 0)} 条。",
                     lane=o.lane,
                     status=rep.get("status"),
                     summary=s,
@@ -238,8 +238,8 @@ class ProjectWatcher:
         if len(statuses) > 1:
             lane_suffix = " · lanes: " + ", ".join(f"{k}={v}" for k, v in statuses.items())
         self._log(
-            f"{reason}完成 → status {overall}"
-            f"（执行 {totals['rules_executed']} / 复用 {totals['rules_reused']} 条规则，{dt:.2f}s）{lane_suffix}"
+            f"{reason}完成，status {overall}，执行 {totals['rules_executed']} 条规则，"
+            f"复用 {totals['rules_reused']} 条，耗时 {dt:.2f} 秒。{lane_suffix}"
         )
         return {"status": overall, "stats": totals, "lanes": statuses, "outcomes": outcomes}
 
@@ -270,7 +270,7 @@ class ProjectWatcher:
             return None
         if sig == self.quick_sig:
             if self.pending_since is not None and self.debug:
-                self._log("变更已回落（与上次检查一致），取消待执行检查")
+                self._log("文件签名与上次检查一致，取消待执行的检查。")
             self.pending_sig = None
             self.pending_since = None
             return None
@@ -278,7 +278,7 @@ class ProjectWatcher:
             self.pending_sig = sig
             self.pending_since = now
             if self.debug:
-                self._log(f"检测到文件变更，等待防抖 {self.debounce:g}s")
+                self._log(f"检测到文件变更，等待防抖 {self.debounce:g} 秒。")
             return None
         if self.pending_since is not None and now - self.pending_since >= self.debounce:
             sig = self.pending_sig
@@ -291,8 +291,8 @@ class ProjectWatcher:
             new_status = outcome["status"]
             self.last_status = new_status
             if old_status is not None and new_status != old_status:
-                self._log(f"状态变化 {old_status} → {new_status}")
-                os_notify("Project Supervision", f"{self.id}: {old_status} → {new_status}", self.notify_enabled)
+                self._log(f"状态变化：{old_status} 变为 {new_status}。")
+                os_notify("Project Supervision", f"{self.id}: {old_status} 变为 {new_status}", self.notify_enabled)
             return outcome
         return None
 
@@ -315,7 +315,7 @@ class WatcherService:
         self.on_event = on_event
         self.stop_event = stop_event or threading.Event()
         self.watchers = {}
-        self._synced_ids = None  # 上次 registry 快照里的项目 id（只据此移除被删的登记，不动手动 add_entry 的）
+        self._synced_ids = None  # 上次 registry 快照中的项目 id，仅据此删除已不存在的登记，不影响手动 add_entry
 
     def add_entry(self, entry):
         pid = entry["id"]
@@ -379,13 +379,13 @@ class WatcherService:
                 prev_path = w.entry.get("path")
                 w.entry = dict(e)
                 if e.get("path") and e.get("path") != prev_path:
-                    # 项目被 relocate 到新目录：换 root 并清掉旧目录的缓存，重新做初始检查
+                    # 项目 relocate 到新目录：更新 root，清空旧目录缓存并重新执行初始检查
                     w.root = Path(e["path"])
                     w.caches = {}
                     w.quick_sig = None
                     w.pending_sig = None
                     w.initial_done = False
-        # 只移除「上一次在 registry 里、现在没了」的项目（被删除的登记）；手动 add_entry 的不管
+        # 仅删除上次存在于 registry、本次已不存在的登记项目；手动 add_entry 的 watcher 不受影响
         if self._synced_ids is not None:
             for pid in list(self.watchers):
                 if pid in self._synced_ids and pid not in ids:

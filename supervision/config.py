@@ -80,7 +80,7 @@ def load_registry(home=None):
         except OSError:
             pass
         raise ConfigError(
-            f"项目注册表损坏，已备份到 {backup.name}，请修复后重试：{e}"
+            f"项目注册表损坏，已备份为 {backup.name}，修复后重试：{e}"
         ) from None
     if not isinstance(data, dict) or not isinstance(data.get("projects", []), list):
         raise ConfigError("项目注册表格式错误：应为 {\"projects\": [...]}")
@@ -216,11 +216,11 @@ def load_project_config(project_root):
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError) as e:
-        raise ConfigError(f"{path.name} 解析失败（{path}）：{e}") from None
+        raise ConfigError(f"{path.name} 解析失败，文件：{path}，原因：{e}") from None
     errors = jsonschema_mini.validate(raw, PROJECT_SCHEMA)
     if errors:
         raise ConfigError(
-            "project.json 校验失败：" + "；".join(errors) + f"（文件：{path}）"
+            "project.json 校验失败：" + "；".join(errors) + f"，文件：{path}"
         )
     return ProjectConfig(
         assets=list(raw.get("assets", [])),
@@ -280,7 +280,7 @@ def parse_toml_text(text):
         if stripped.startswith("[") and stripped.endswith("]"):
             name = stripped[1:-1].strip()
             if not name:
-                errors.append(f"第 {lineno} 行：空的 [section]")
+                errors.append(f"第 {lineno} 行：[section] 名称为空")
                 continue
             section = data
             ok = True
@@ -305,7 +305,7 @@ def parse_toml_text(text):
                 v = v.split("#", 1)[0]
             section[key] = _parse_toml_value(v)
             continue
-        errors.append(f"第 {lineno} 行不是 [section] 或 key = value：{stripped[:40]}")
+        errors.append(f"第 {lineno} 行既不是 [section] 也不是 key = value：{stripped[:40]}")
     return data, errors
 
 
@@ -390,9 +390,9 @@ def load_config_text(home=None):
         return "", False
 
 
-EXAMPLE_CONFIG_TOML = """# ~/.supervision/config.toml（全部可选）
+EXAMPLE_CONFIG_TOML = """# ~/.supervision/config.toml，所有配置项均可选
 [llm]
-enabled = false            # true 且配置 base_url/api_key/model 才启用 LLM 规则
+enabled = false            # 设为 true 并配置 base_url/api_key/model 后启用 LLM 规则
 protocol = "openai"        # openai | anthropic
 base_url = ""
 api_key = ""
@@ -402,16 +402,16 @@ max_input_chars = 24000
 max_calls = 4
 
 [server]
-port = 9211                # supervision serve 默认端口（仅绑定回环地址）
+port = 9211                # supervision serve 默认端口，仅绑定回环地址
 
 [gate]
-require_review = false     # true=所有阶段要求 review 已签核；或 ["release", "export"]
+require_review = false     # true 表示所有阶段均要求 review 已签核；或阶段列表 ["release", "export"]
 
 [storage]
-keep_reports = 200         # 每项目保留的历史报告数（最小 5）
+keep_reports = 200         # 每个项目保留的历史报告数，最小值 5
 
 [notify]
-# 通知仅 macOS osascript；其它平台静默（--no-notify 可关闭）
+# 通知仅支持 macOS osascript，其它平台不发送；可用 --no-notify 关闭
 """
 
 

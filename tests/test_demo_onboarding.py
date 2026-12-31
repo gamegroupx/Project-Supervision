@@ -113,7 +113,7 @@ def test_api_demo_and_gui_onboarding(server):
     port = server["port"]
     code, html = _http(port, "GET", "/")
     assert code == 200
-    for token in ('id="demo-btn"', "一键体验示例", "第一次使用"):
+    for token in ('id="demo-btn"', "生成示例项目", "快速上手"):
         assert token in html
     for token in ('id="add-detect"', 'id="pick-btn"', 'id="fs-modal"', 'id="fs-list"', 'id="pick-list"'):
         assert token in REGISTER_HTML, token

@@ -62,7 +62,7 @@ def test_examples_closed_loop_bad_to_fixed(run_cli, home, tmp_path, examples_dir
     # 3) gate fails and lists block items with fixes
     code, out, _ = run_cli("gate", "--project", str(game), "--stage", "pack")
     assert code == 1
-    assert "拒绝通过" in out and "未豁免 block" in out and "修复：" in out
+    assert "未通过，项目不可交付" in out and "存在未修复的拦截项" in out and "修复：" in out
 
     # 4) fix the project
     (game / "assets" / "Hero.png").rename(game / "assets" / "hero_idle.png")

@@ -5,7 +5,7 @@
   "name": "文档与真值表",
   "version": "1.0.0",
   "author": "project-supervision",
-  "description": "PRD 必备章节 / 真值表三态（text_contains + exists）",
+  "description": "检查 PRD 必备章节与真值表三态，使用 text_contains 与 exists 两类原子",
   "targets": ["prd"],
   "rules": [
     {
@@ -16,7 +16,7 @@
       "when": { "include": ["**/PRD.md"] },
       "check": { "type": "text_contains", "pattern": "## 验收清单", "min_count": 1 },
       "message": "PRD 缺少「## 验收清单」章节",
-      "fix": "在 PRD 增加「## 验收清单」并逐条列出可验证的验收项"
+      "fix": "在 PRD 中增加「## 验收清单」章节，逐条列出可验证的验收项"
     },
     {
       "id": "prd.docs.truth_table_exists",
@@ -25,7 +25,7 @@
       "kind": "builtin",
       "check": { "type": "exists", "paths": ["docs/generated/TRUTH-TABLE.md"] },
       "message": "缺少 docs/generated/TRUTH-TABLE.md",
-      "fix": "运行 supervision scaffold truth-table docs/PRD.md 生成真值表模板并逐条填写"
+      "fix": "运行 supervision scaffold truth-table docs/PRD.md 生成真值表模板，并逐条填写"
     },
     {
       "id": "prd.docs.truth_table_implemented",
@@ -35,7 +35,7 @@
       "when": { "include": ["**/TRUTH-TABLE.md"] },
       "check": { "type": "text_contains", "pattern": "✅ 已实现", "min_count": 1 },
       "message": "真值表缺少「✅ 已实现（测试名）」条目",
-      "fix": "已实现的条目写「✅ 已实现（测试名 / 文件）」"
+      "fix": "已实现条目标注为「✅ 已实现（测试名 / 文件）」"
     },
     {
       "id": "prd.docs.truth_table_planned",
@@ -45,7 +45,7 @@
       "when": { "include": ["**/TRUTH-TABLE.md"] },
       "check": { "type": "text_contains", "pattern": "⏳ 未实现", "min_count": 1 },
       "message": "真值表缺少「⏳ 未实现（计划批次）」条目",
-      "fix": "未实现的条目写「⏳ 未实现（计划批次 Px）」"
+      "fix": "未实现条目标注为「⏳ 未实现（计划批次 Px）」"
     },
     {
       "id": "prd.docs.truth_table_deprecated",
@@ -55,7 +55,7 @@
       "when": { "include": ["**/TRUTH-TABLE.md"] },
       "check": { "type": "text_contains", "pattern": "❌ 已废弃", "min_count": 1 },
       "message": "真值表缺少「❌ 已废弃（原因）」条目",
-      "fix": "废弃的条目写「❌ 已废弃（原因）」；确无废弃项可保留示例行并注明"
+      "fix": "废弃条目标注为「❌ 已废弃（原因）」；确实无废弃项时，可保留示例行并注明原因"
     }
   ],
   "fixtures": { "good": ["fixtures/good"], "bad": ["fixtures/bad"] }

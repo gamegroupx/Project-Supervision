@@ -244,7 +244,7 @@ def test_watch_loop_incremental_and_multi_project(run_cli, home, tmp_path):
     t.start()
     try:
         assert _wait_until(lambda: _report_count(home, "game-one") == 1 and _report_count(home, "game-two") == 1)
-        assert any("初始检查完成" in ln and "执行 2 / 复用 0" in ln for ln in lines)
+        assert any("初始检查完成" in ln and "执行 2 条规则，复用 0 条" in ln for ln in lines)
 
         # 只改 game-one → 只有 game-one 更新
         (game1 / "src" / "app.ts").write_text("console.log(1);\n", encoding="utf-8")
@@ -257,8 +257,8 @@ def test_watch_loop_incremental_and_multi_project(run_cli, home, tmp_path):
         assert report["status"] == "red"
         assert [f["rule_id"] for f in report["findings"]] == ["w.no_debug"]
         # 未改文件的规则复用：执行 1 / 复用 1
-        assert any("执行 1 / 复用 1" in ln for ln in lines), lines
-        assert any("状态变化 green → red" in ln for ln in lines), lines
+        assert any("执行 1 条规则，复用 1 条" in ln for ln in lines), lines
+        assert any("状态变化：green 变为 red" in ln for ln in lines), lines
     finally:
         stop.set()
         t.join(timeout=3)
@@ -348,7 +348,7 @@ def test_watch_cli_subprocess_updates_report_and_logs_reuse(home, tmp_path, exam
     assert "检测到变更，增量检查完成" in out
     assert "复用" in out
     # 第二次检查只重跑受影响规则（8 条中：asset_refs + 3 条代码正则重跑；3 条 PNG 规则 + exists 复用）
-    assert any("执行 4 / 复用 4" in line for line in out.splitlines()), out
+    assert any("执行 4 条规则，复用 4 条" in line for line in out.splitlines()), out
 
 
 @pytest.mark.slow

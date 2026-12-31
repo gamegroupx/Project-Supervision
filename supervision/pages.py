@@ -1,8 +1,8 @@
 """Embedded HTML pages for `supervision serve`: dashboard, register, project detail, library, settings.
 
-Vanilla JS + fetch against /api/v1/*; no external assets, no CDN. 所有界面文案面向非程序员（小白）：
-「拦截 / 提醒 / 待确认」代替 block/warn/review；「绑定 / 解绑 / 删除」代替 挂载/卸载/移除；
-「交付前把关」代替 pack/release/export 阶段选择。
+Vanilla JS + fetch against /api/v1/*; no external assets, no CDN. 界面文案面向非专业读者，统一使用正式技术说明书语体：
+严重程度显示为「拦截 / 提醒 / 人工确认 / 仅参考 / 检查出错」（对应 block/warn/review/advisory/error）；
+配置动作统一为「绑定 / 解绑 / 删除」；机器出口统一称「发布前验收」（对应 pack/release/export 阶段的 gate 校验）。
 """
 
 STYLE = """
@@ -150,7 +150,7 @@ section > label { margin-bottom:10px; }
 .agent-name { font-weight:650; color:var(--ink); min-width:128px; }
 .agent-hint { color:var(--muted); font-size:14px; }
 .agent-foot { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:12px; }
-/* 首页顶部：Agent 连接小状态条（置顶；点开弹框看详情） */
+/* 首页顶部：Agent 连接状态条（置顶；点击打开弹框查看详情） */
 .agent-strip { position:sticky; top:64px; z-index:55; display:flex; align-items:center; gap:6px 12px; flex-wrap:wrap; padding:8px 12px; margin:0 0 14px; background:rgba(255,255,255,.95); border:1px solid var(--line); border-radius:12px; box-shadow:0 2px 8px rgba(15,23,42,.05); cursor:pointer; font-size:13.5px; }
 .agent-strip:hover { border-color:#c2cad8; }
 .agent-strip-label { font-weight:650; color:var(--ink); white-space:nowrap; }
@@ -191,7 +191,7 @@ section > label { margin-bottom:10px; }
 .live-text { color:var(--ink-2); line-height:1.55; }
 .live-empty { padding:14px; color:var(--muted); font-size:14px; }
 
-/* ---------- 项目详情：在查什么（层级树） ---------- */
+/* ---------- 项目详情：检查内容与规则（层级树） ---------- */
 .chk-group { border:1px solid var(--line); border-radius:var(--r-lg); padding:14px 16px; margin-bottom:10px; background:var(--surface); }
 .chk-group:last-child { margin-bottom:0; }
 .chk-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
@@ -444,18 +444,18 @@ function fmtTime(iso) {
 }
 function statusLabel(st) { return ({green: "通过", yellow: "有提醒", red: "有拦截", unknown: "未检查"})[st] || st; }
 
-const FUNNEL_NOTE = "指标说明：检查次数 = 累计检查了多少次（每次改完文件自动查；自动监理没在跑时可在详情页用备用按钮重查）；发现问题 = 历次检查里出现过的不重复问题数（按 规则 + 文件）；已解决 = 出现过、现在不再出现的问题数。「可交付」是自动结论：最新代码检查通过、没有未豁免拦截、要求人工确认的都已确认时自动显示，不需要你点任何按钮。";
+const FUNNEL_NOTE = "指标说明：检查次数：累计执行检查的次数，文件修改后自动检查；自动监理未运行时可在详情页使用备用按钮重新检查；发现问题：历次检查中出现过的不重复问题数量（按规则与文件去重）；已解决：曾经出现、现已不再出现的问题数量。「可交付」为自动结论：最新代码检查通过、无未豁免拦截项、人工确认项均已签核时自动显示，无需手动操作。";
 function verdictLine(p) {
-  if (!p.summary) return { cls: "unknown", text: "还没检查过：保持看板运行会自动检查" };
+  if (!p.summary) return { cls: "unknown", text: "尚未执行检查：保持看板运行将自动检查" };
   const s = p.summary;
   const parts = [];
-  if (s.block) parts.push(s.block + " 条规则拦截（必须修）");
+  if (s.block) parts.push(s.block + " 条拦截项（必须修复）");
   if (s.warn) parts.push(s.warn + " 条提醒");
-  if (s.review) parts.push(s.review + " 条待确认");
+  if (s.review) parts.push(s.review + " 条人工确认项");
   if (s.pass) parts.push(s.pass + " 条规则通过");
   if (s.waived) parts.push(s.waived + " 条已豁免");
   if (s.error) parts.push(s.error + " 条检查出错");
-  return { cls: p.status || "unknown", text: "最新检查：" + (parts.join(" · ") || "没有可检查的规则") };
+  return { cls: p.status || "unknown", text: "最新检查：" + (parts.join(" · ") || "无可检查的规则") };
 }
 function funnelStatsHtml(st) {
   st = st || {};
@@ -464,12 +464,12 @@ function funnelStatsHtml(st) {
     <span class="stat green"><b>${st.issues_resolved || 0}</b>已解决</span>`;
 }
 const DELIVER_REASON_TEXT = {
-  no_report: "还没检查过",
-  report_stale: "刚改过文件，正在自动复查",
-  stale_stamp: "上次通过后文件又改过，正在自动复查",
-  block_findings: "还有拦截项没修",
-  unsigned_review: "还有待确认项等你确认",
-  no_rules: "还没绑定任何检查内容",
+  no_report: "尚未执行检查",
+  report_stale: "文件已变更，正在自动重新检查",
+  stale_stamp: "上次通过后文件有变更，正在自动重新检查",
+  block_findings: "存在未修复的拦截项",
+  unsigned_review: "存在未确认的人工确认项",
+  no_rules: "未绑定检查内容",
   missing_dir: "项目目录不存在",
   config_error: "项目配置读取失败",
 };
@@ -479,10 +479,10 @@ function deliverReasonsText(d) {
     const t = DELIVER_REASON_TEXT[r.code] || r.message || r.code;
     if (t && !out.includes(t)) out.push(t);
   }
-  return out.join("；") || "还不能交付";
+  return out.join("；") || "不可交付";
 }
 
-// 写操作审批（面板确认）：AI 通过 MCP 发起的写操作会先挂起，这里每 2.5 秒拉一次待确认列表，任何页面都会弹出确认条。
+// 写操作审批（面板确认）：AI 通过 MCP 发起的写操作会先挂起；页面每 2.5 秒轮询一次待审批列表，所有页面均显示确认条。
 async function loadApprovals() {
   let el = document.getElementById("approval-bar");
   if (!el) {
@@ -497,7 +497,7 @@ async function loadApprovals() {
   el.innerHTML = rows.map(a => `<div class="hint warn" data-apr="${esc(a.id)}" style="margin:0 0 8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 18px rgba(0,0,0,.12)">
     <div style="flex:1;min-width:260px"><b>AI 请求修改监理配置（尚未执行）</b>
       <div style="margin-top:3px">${esc(a.summary || a.tool)}</div>
-      <div class="meta" style="margin:3px 0 0">${esc(a.tool)} · ${esc(a.id)} · 约 ${Math.max(1, Math.round((a.seconds_left || 0) / 60))} 分钟内有效</div></div>
+      <div class="meta" style="margin:3px 0 0">${esc(a.tool)} · ${esc(a.id)} · 约 ${Math.max(1, Math.round((a.seconds_left || 0) / 60))} 分钟内有效，逾期自动失效</div></div>
     <div style="display:flex;gap:6px;flex-shrink:0">
       <button class="primary apr-allow" data-id="${esc(a.id)}">允许</button>
       <button class="apr-deny" data-id="${esc(a.id)}">拒绝</button>
@@ -515,7 +515,7 @@ setInterval(() => { if (!document.hidden) loadApprovals(); }, 2500);
 function sevLabel(sev, advisory, status) {
   if (status === "error") return "检查出错";
   if (advisory) return "仅参考";
-  return ({block: "拦截", warn: "提醒", review: "待确认"})[sev] || "提醒";
+  return ({block: "拦截", warn: "提醒", review: "人工确认"})[sev] || "提醒";
 }
 function sevCls(sev, advisory, status) {
   if (status === "error" || advisory) return "gray";
@@ -532,46 +532,46 @@ function fmtGlobs(g) {
   }).join("、");
 }
 function describeWhen(when) {
-  if (!when || (!when.include && !when.exclude)) return "项目里所有文件";
+  if (!when || (!when.include && !when.exclude)) return "项目内全部文件";
   const parts = [];
-  if (when.include) parts.push("只看 " + fmtGlobs(when.include));
-  if (when.exclude) parts.push("跳过 " + fmtGlobs(when.exclude));
+  if (when.include) parts.push("仅检查 " + fmtGlobs(when.include));
+  if (when.exclude) parts.push("排除 " + fmtGlobs(when.exclude));
   return parts.join("；");
 }
 function describeCheck(r) {
   const kind = r.kind || "builtin";
   const c = r.check || {};
-  if (kind === "command") return `运行命令：${(c.cmd || []).join(" ")}（在项目根执行，退出码 0 算通过）`;
-  if (kind === "script") return `运行规则包自带的脚本：${c.entry || "（未指定）"}（需信任）`;
-  if (kind === "llm") return `交给 AI 按要点给建议（只算「仅参考」，永远不会拦截）：${String(c.rubric || "").split("\\n")[0].slice(0, 60)}`;
-  if (kind === "prompt") return `提示词规则（不是检查）：写给 AI 的指引，需要时随简报交给 Agent —— ${String(c.prompt || r.message || "").slice(0, 60)}`;
+  if (kind === "command") return `运行命令：${(c.cmd || []).join(" ")}（在项目根目录执行，退出码 0 为通过）`;
+  if (kind === "script") return `运行规则包自带脚本：${c.entry || "（未指定）"}（需信任）`;
+  if (kind === "llm") return `AI 审阅：按评分要点给出建议（级别为「仅参考」，不会拦截）：${String(c.rubric || "").split("\\n")[0].slice(0, 60)}`;
+  if (kind === "prompt") return `提示词规则（非检查项）：为 AI 编写的指引，需要时随简报提供给 Agent：${String(c.prompt || r.message || "").slice(0, 60)}`;
   switch (c.type || "") {
     case "naming": return `文件名（不含扩展名）必须完全符合格式 ${c.pattern}`;
-    case "forbidden_regex": return `文件内容里出现 ${c.pattern} 就算不合格`;
+    case "forbidden_regex": return `文件内容中出现 ${c.pattern} 即判为不合格`;
     case "exists": return `必须存在：${(c.paths || []).join("、")}`;
-    case "file_size": return c.max_kb != null ? `每个文件不能超过 ${c.max_kb} KB` : `每个文件不能超过 ${c.max_bytes} 字节`;
+    case "file_size": return c.max_kb != null ? `每个文件不得超过 ${c.max_kb} KB` : `每个文件不得超过 ${c.max_bytes} 字节`;
     case "png_size": {
       const a = [];
-      if (c.max_width != null) a.push(`宽不超过 ${c.max_width}`);
-      if (c.max_height != null) a.push(`高不超过 ${c.max_height}`);
-      if (c.min_width != null) a.push(`宽不小于 ${c.min_width}`);
-      if (c.min_height != null) a.push(`高不小于 ${c.min_height}`);
+      if (c.max_width != null) a.push(`宽度不超过 ${c.max_width}`);
+      if (c.max_height != null) a.push(`高度不超过 ${c.max_height}`);
+      if (c.min_width != null) a.push(`宽度不小于 ${c.min_width}`);
+      if (c.min_height != null) a.push(`高度不小于 ${c.min_height}`);
       if (c.must_be_power_of_two) a.push("宽高必须是 2 的幂（如 64、128）");
       return "PNG 图片尺寸：" + (a.join("、") || "按配置限制");
     }
-    case "png_palette": return `图片颜色不超过 ${c.max_colors || "?"} 种` + (c.allowed_colors ? `，且只能用色板文件 ${c.allowed_colors} 里的颜色` : "");
+    case "png_palette": return `图片颜色数不超过 ${c.max_colors || "?"} 种` + (c.allowed_colors ? `，且仅可使用色板文件 ${c.allowed_colors} 中的颜色` : "");
     case "glob_count": {
       const inc = fmtGlobs(c.include);
-      if (c.min != null && c.max != null) return `「${inc}」的文件数量要在 ${c.min}–${c.max} 个之间`;
+      if (c.min != null && c.max != null) return `「${inc}」的文件数量须在 ${c.min}–${c.max} 个之间`;
       if (c.min != null) return `「${inc}」的文件至少 ${c.min} 个`;
       if (c.max != null) return `「${inc}」的文件最多 ${c.max} 个`;
       return `「${inc}」的文件数量按配置限制`;
     }
-    case "json_schema": return `按 ${c.schema_file || "规则里写好的格式"} 校验匹配到的 JSON 文件`;
-    case "manifest_refs": return `读清单文件 ${c.manifest} 里「${(c.fields || []).join("、")}」列出的每一项，对应文件必须存在`;
-    case "text_contains": return `文件内容里必须出现 ${c.pattern}，至少 ${c.min_count || 1} 次`;
-    case "asset_refs": return `代码里引用的素材名必须都能在 ${c.asset_dir} 目录里找到`;
-    default: return `自定义检查（${c.type || kind}）——细节见下方「技术细节」`;
+    case "json_schema": return `按 ${c.schema_file || "规则内置格式"} 校验匹配的 JSON 文件`;
+    case "manifest_refs": return `读取清单文件 ${c.manifest} 中「${(c.fields || []).join("、")}」列出的每一项，对应文件必须存在`;
+    case "text_contains": return `文件内容中必须出现 ${c.pattern}，且不少于 ${c.min_count || 1} 次`;
+    case "asset_refs": return `代码中引用的素材名必须均存在于 ${c.asset_dir} 目录`;
+    default: return `自定义检查（${c.type || kind}）：细节见下方「技术细节」`;
   }
 }
 async function initHeader() {
@@ -583,9 +583,9 @@ async function initHeader() {
     if (chip) {
       const m = h.mcp || {};
       if (m.connected) { chip.textContent = "AI 助手对话：已接通"; chip.className = "mcp-chip on"; }
-      else if (m.last_seen) { chip.textContent = "AI 助手对话：已配置"; chip.className = "mcp-chip"; }
+      else if (m.last_seen) { chip.textContent = "AI 助手对话：已配置，近期无调用"; chip.className = "mcp-chip"; }
       else { chip.textContent = "AI 助手对话：未配置"; chip.className = "mcp-chip"; }
-      chip.title = m.last_seen ? ("上次 AI 调用：" + m.last_seen + " · " + (m.last_method || "")) : "到「设置」复制 MCP 配置后，AI 才能在对话框里调用平台";
+      chip.title = m.last_seen ? ("上次 AI 调用：" + m.last_seen + " · " + (m.last_method || "")) : "需在「设置」页面复制 MCP 配置并粘贴到 AI 客户端，AI 助手方可调用本平台";
     }
     return h;
   } catch (e) { return {}; }
@@ -616,13 +616,13 @@ const SEC_ICON_PAT = {
   ring:'<circle cx="12" cy="12" r="9"/>'
 };
 const SEC_ICON_MAP = [
-  ["当前问题", "alert"], ["发布前验收", "shield"], ["交付前把关", "shield"], ["自动监理", "bolt"],
-  ["这个项目在查什么", "layers"], ["用了哪些检查", "layers"], ["Agent 连接", "plug"],
-  ["历史报告", "file"], ["监理日志", "list"], ["确认与先放过", "bookmark"],
+  ["当前问题", "alert"], ["发布前验收", "shield"], ["自动监理", "bolt"],
+  ["检查内容与规则", "layers"], ["用了哪些检查", "layers"], ["Agent 连接", "plug"],
+  ["历史报告", "file"], ["监理日志", "list"], ["处理记录", "bookmark"],
   ["导入规则包", "importi"], ["已导入的规则包", "package"], ["导入方法论", "importi"], ["已导入的方法论", "book"],
   ["已有的策略", "sliders"], ["AI 助手接入", "plug"], ["运行环境", "cpu"], ["AI 模型", "spark"],
-  ["数据位置", "database"], ["第一次使用", "compass"], ["选一个本地项目文件夹", "folder"],
-  ["选要一起用的检查", "layers"], ["项目总览", "chart"], ["到期提醒", "clock"], ["全局高频规则", "trend"]
+  ["数据位置", "database"], ["快速上手", "compass"], ["选择本地项目文件夹", "folder"],
+  ["选择检查内容", "layers"], ["项目总览", "chart"], ["到期提醒", "clock"], ["全局高频规则", "trend"]
 ];
 function decorateSections() {
   const svg = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">' + p + "</svg>";
@@ -644,7 +644,7 @@ function uiConfirm(opts) {
     let m = document.getElementById("ui-confirm");
     if (!m) { m = document.createElement("div"); m.id = "ui-confirm"; m.className = "modal"; document.body.appendChild(m); }
     m.hidden = false;
-    m.innerHTML = `<div class="modal-box confirm"><h2 class="confirm-title">${esc(opts.title || "确认？")}</h2>
+    m.innerHTML = `<div class="modal-box confirm"><h2 class="confirm-title">${esc(opts.title || "操作确认")}</h2>
       <ul class="confirm-lines">${(opts.lines || []).map(l => `<li>${esc(l)}</li>`).join("")}</ul>
       <div class="confirm-actions"><button id="uc-cancel" class="big">取消</button><button id="uc-ok" class="big ${opts.danger ? "danger-solid" : "primary"}">${esc(opts.okText || "确定")}</button></div></div>`;
     const done = (v) => { m.hidden = true; resolve(v); };
@@ -673,7 +673,7 @@ def _header(active):
             insights='class="active"' if active == "insights" else "",
             settings='class="active"' if active == "settings" else "",
         )
-        + '<a class="mcp-chip" id="mcp-chip" href="/settings#sec-mcp">AI 助手对话：…</a></header>'
+        + '<a class="mcp-chip" id="mcp-chip" href="/settings#sec-mcp">AI 助手对话</a></header>'
     ).replace('class=""', "")
 
 
@@ -697,17 +697,17 @@ INDEX_HTML = (
   <div class="page-head">
     <div>
       <h1 class="page-title">我的项目</h1>
-      <p class="page-sub" id="summary-line">AI 每改完一次，自动被监理检查；你只看结果、确认和放行。</p>
+      <p class="page-sub" id="summary-line">AI 每次修改文件后自动触发监理检查，无需手动操作；查看结果、确认与放行均在页面完成。</p>
     </div>
     <div class="head-actions">
       <a class="btn primary big" href="/register" id="new-project-btn">＋ 登记新项目</a>
     </div>
   </div>
 
-  <div id="agent-strip" class="agent-strip" role="button" tabindex="0" title="点击查看 Agent 连接详情 / 安装">
+  <div id="agent-strip" class="agent-strip" role="button" tabindex="0" title="点击查看 Agent 连接详情并安装">
     <span class="agent-strip-label">Agent 连接</span>
-    <span id="agent-strip-items" class="agent-strip-items"><span class="meta" style="margin:0">检查中…</span></span>
-    <span class="agent-strip-more">详情 →</span>
+    <span id="agent-strip-items" class="agent-strip-items"><span class="meta" style="margin:0">正在检查</span></span>
+    <span class="agent-strip-more">查看详情</span>
   </div>
 
   <div id="approval-bar"></div>
@@ -716,8 +716,8 @@ INDEX_HTML = (
   <div id="guide"></div>
 
   <div id="list" class="proj-list"></div>
-  <div class="meta">点项目卡片进入详情：看自动「可交付」结论、当前问题、控制台和日志。<br>
-  不想自己点？<a href="/settings#sec-mcp">到「设置」复制 MCP 配置和一句话</a>，让 AI 助手替你登记、检查、修复。</div>
+  <div class="meta">点击项目卡片进入详情页：查看自动「可交付」结论、当前问题、控制台与日志。<br>
+  也可通过 AI 助手完成登记、检查与修复：<a href="/settings#sec-mcp">在「设置」页面复制 MCP 配置并粘贴到 AI 客户端</a>。</div>
 </main>
 
 <div class="modal" id="agent-modal" hidden>
@@ -726,11 +726,11 @@ INDEX_HTML = (
       <h2 style="margin:0">Agent 连接</h2>
       <button id="agent-modal-close" style="margin-left:auto">关闭</button>
     </div>
-    <div class="sec-desc" style="margin:0">这个平台和你的 AI 编程工具之间有两条连接：<b>① 自动监理钩子</b>——AI 每写完一次文件自动检查，拦截直接回传给 AI 修（装上就不用管）；<b>② AI 助手对话（MCP）</b>——让你直接在 AI 的对话框里说「帮我检查这个项目」，AI 通过这条通道来调用平台（第一次要先到「设置」粘贴一段配置）。</div>
-    <div id="agent-rows" class="agent-rows"><div class="agent-row"><span class="agent-hint">检查中…</span></div></div>
+    <div class="sec-desc" style="margin:0">本平台与 AI 编程工具之间有两条连接：<b>① 自动监理钩子</b>：AI 每次修改文件后自动检查，拦截问题直接回传给 AI 修复，安装后无需其他操作；<b>② AI 助手对话（MCP）</b>：在 AI 对话框中提出「检查该项目」，AI 即通过该通道调用本平台，首次使用需先在「设置」页面粘贴一段配置。</div>
+    <div id="agent-rows" class="agent-rows"><div class="agent-row"><span class="agent-hint">正在检查</span></div></div>
     <div class="agent-foot">
-      <span class="meta" id="live-ind" style="margin:0">看板盯文件：检测中…</span>
-      <a class="btn-link" href="/settings#sec-auto">到「设置 → 自动监理」安装 / 看说明 →</a>
+      <span class="meta" id="live-ind" style="margin:0">文件监听：检测中</span>
+      <a class="btn-link" href="/settings#sec-auto">前往「设置 → 自动监理」安装或查看说明</a>
     </div>
   </div>
 </div>
@@ -744,15 +744,15 @@ function renderGuide(projects) {
   const g = document.getElementById("guide");
   if (projects.length) { g.innerHTML = ""; return; }
   g.innerHTML = `<section class="empty-card">
-    <h2>第一次使用？三步看懂</h2>
+    <h2>快速上手（三步）</h2>
     <div class="steps">
-      <div class="step"><div class="t">1 · 登记项目</div><div class="d">选一个本地项目文件夹，检查内容之后也能绑。</div></div>
-      <div class="step"><div class="t">2 · 自动检查（不用你手点）</div><div class="d">AI 每改完一次文件自动查；拦截的问题直接回传给 AI 修，修不完不让它停。</div></div>
-      <div class="step"><div class="t">3 · 可交付自动判定</div><div class="d">检查通过、没有未解决拦截、需要你确认的都确认后，页面自动显示「✓ 可交付」，不用你点。</div></div>
+      <div class="step"><div class="t">1 · 登记项目</div><div class="d">选择本地项目文件夹完成登记，检查内容可在登记后绑定。</div></div>
+      <div class="step"><div class="t">2 · 自动检查（无需手动操作）</div><div class="d">AI 每次修改文件后自动触发检查；拦截问题直接回传给 AI 修复，未修复完成前不会结束任务。</div></div>
+      <div class="step"><div class="t">3 · 可交付自动判定</div><div class="d">检查通过、拦截项清零、人工确认项完成签核后，页面自动显示「✓ 可交付」，无需手动操作。</div></div>
     </div>
     <div class="guide-actions" style="justify-content:center;margin-top:16px">
-      <a class="btn primary big" href="/register">＋ 登记第一个项目</a>
-      <button class="big" id="demo-btn">一键体验示例</button>
+      <a class="btn primary big" href="/register">＋ 登记首个项目</a>
+      <button class="big" id="demo-btn">生成示例项目</button>
       <span class="meta" id="demo-msg" style="margin:0"></span>
     </div>
   </section>`;
@@ -760,7 +760,7 @@ function renderGuide(projects) {
   const db = document.getElementById("demo-btn");
   if (db) db.onclick = async () => {
     const dm = document.getElementById("demo-msg");
-    db.disabled = true; if (dm) { dm.className = "meta"; dm.textContent = "正在生成示例…"; }
+    db.disabled = true; if (dm) { dm.className = "meta"; dm.textContent = "正在生成示例"; }
     const r = await api("POST", "/api/v1/demo", {});
     if (!r.ok) { if (dm) { dm.className = "hint bad"; dm.textContent = "示例生成失败：" + (r.error || "未知错误"); } db.disabled = false; return; }
     await load(); loadAgentPanel();
@@ -786,41 +786,41 @@ async function loadAgentPanel() {
     for (const pid of Object.keys(proj)) { total++; if (proj[pid] && proj[pid][ag] && proj[pid][ag].installed) onCount++; }
     const missing = Object.keys(proj).filter(pid => !(proj[pid] && proj[pid][ag] && proj[pid][ag].installed));
     let pill, hint;
-    if (gOn) { pill = '<span class="pill green">自动监理钩子：已装（全局）</span>'; hint = "AI 每次写完文件自动检查，拦截回传给 AI 修"; }
+    if (gOn) { pill = '<span class="pill green">自动监理钩子：已安装（全局）</span>'; hint = "AI 每次修改文件后自动检查，拦截问题回传给 AI 修复"; }
     else if (onCount > 0) {
-      pill = `<span class="pill green">自动监理钩子：已装（${onCount}/${total} 个项目）</span>`;
-      hint = "AI 每次写完文件自动检查，拦截回传给 AI 修" + (missing.length ? `（还没装的项目：${missing.join("、")}）` : "");
+      pill = `<span class="pill green">自动监理钩子：已安装（${onCount}/${total} 个项目）</span>`;
+      hint = "AI 每次修改文件后自动检查，拦截问题回传给 AI 修复" + (missing.length ? `；未安装的项目：${missing.join("、")}` : "");
     }
-    else { pill = '<span class="pill gray">自动监理钩子：未装</span>'; hint = "装上后 AI 每写完一次文件自动检查，不用你手点"; }
-    if (!detected.length) hint = "没检测到已安装的 AI 编程工具（默认按 Qoder CN 处理）";
+    else { pill = '<span class="pill gray">自动监理钩子：未安装</span>'; hint = "安装后 AI 每次修改文件后自动检查，无需手动操作"; }
+    if (!detected.length) hint = "未检测到已安装的 AI 编程工具，默认按 Qoder CN 处理";
     rows.push(`<div class="agent-row"><span class="agent-name">${esc(name)}</span>${pill}<span class="agent-hint">${esc(hint)}</span></div>`);
-    const agState = gOn ? "钩子已装（全局）" : (onCount > 0 ? `钩子已装 ${onCount}/${total}` : "钩子未装");
-    const chipTitle = !gOn && onCount > 0 && missing.length ? `未装的项目：${missing.join("、")}` : "";
+    const agState = gOn ? "钩子已安装（全局）" : (onCount > 0 ? `钩子已安装 ${onCount}/${total}` : "钩子未安装");
+    const chipTitle = !gOn && onCount > 0 && missing.length ? `未安装的项目：${missing.join("、")}` : "";
     chips.push(`<span class="ast-chip ${gOn || onCount > 0 ? "on" : "off"}"${chipTitle ? ` title="${esc(chipTitle)}"` : ""}>${esc(name)} · ${esc(agState)}</span>`);
   }
   const m = (h && h.mcp) || {};
   const tool = (m.last_method || "").replace("tools/call:", "");
   if (m.connected) {
-    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill green">已接通</span><span class="agent-hint">最近活动 ${esc(fmtTime(m.last_seen))}${tool ? " · AI 在对话框里调用了平台的 " + esc(tool) : ""}</span></div>`);
+    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill green">已接通</span><span class="agent-hint">最近活动 ${esc(fmtTime(m.last_seen))}${tool ? " · AI 最近调用的平台工具：" + esc(tool) : ""}</span></div>`);
     chips.push('<span class="ast-chip on">AI 助手对话（MCP） · 已接通</span>');
   } else if (m.last_seen) {
-    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">已配置 · 最近没调用</span><span class="agent-hint">上次活动 ${esc(fmtTime(m.last_seen))}${tool ? " · " + esc(tool) : ""}${m.count ? "（累计 " + esc(String(m.count)) + " 次）" : ""}。这条只在 AI 于对话框里用到平台工具时才有活动——超过 5 分钟没调用就会这样显示，下次调用会自动变成「已接通」，不用管</span></div>`);
-    chips.push('<span class="ast-chip warn">AI 助手对话（MCP） · 已配置 · 最近没调用</span>');
+    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">已配置，近期无调用</span><span class="agent-hint">上次活动 ${esc(fmtTime(m.last_seen))}${tool ? " · " + esc(tool) : ""}${m.count ? "（累计 " + esc(String(m.count)) + " 次）" : ""}。仅当 AI 在对话框中调用平台工具时才有记录；超过 5 分钟无调用即显示本状态，下次调用后自动变为「已接通」，无需处理</span></div>`);
+    chips.push('<span class="ast-chip warn">AI 助手对话（MCP） · 已配置，近期无调用</span>');
   } else {
-    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">未配置</span><span class="agent-hint">还没配过：到「设置 → AI 助手接入」把那段配置粘贴给你的 AI 客户端一次，之后就能在对话框里让 AI 帮你登记、检查、修复</span></div>`);
+    rows.push(`<div class="agent-row"><span class="agent-name">AI 助手对话（MCP）</span><span class="pill gray">未配置</span><span class="agent-hint">尚未配置：在「设置 → AI 助手接入」复制配置并粘贴到 AI 客户端一次，之后即可在对话框中通过 AI 完成登记、检查与修复</span></div>`);
     chips.push('<span class="ast-chip off">AI 助手对话（MCP） · 未配置</span>');
   }
   el.innerHTML = rows.join("");
   const ind = document.getElementById("live-ind");
   const w = (a && a.watch) || {};
   if (w.alive) {
-    ind.textContent = "看板盯文件：运行中（改完文件约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动复查）";
+    ind.textContent = "文件监听：运行中（文件修改后约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动重新检查）";
     ind.className = "meta ok";
-    chips.push('<span class="ast-chip on">看板盯文件 · 运行中</span>');
+    chips.push('<span class="ast-chip on">文件监听 · 运行中</span>');
   } else {
-    ind.textContent = "看板盯文件：未运行（用 supervision start 启动即可自动盯文件）";
+    ind.textContent = "文件监听：未运行（运行 supervision start 启动看板后即可自动监听文件）";
     ind.className = "meta";
-    chips.push('<span class="ast-chip off">看板盯文件 · 未运行</span>');
+    chips.push('<span class="ast-chip off">文件监听 · 未运行</span>');
   }
   const strip = document.getElementById("agent-strip-items");
   if (strip) strip.innerHTML = chips.join("");
@@ -839,35 +839,35 @@ async function load() {
     const mounts = [];
     if ((p.rulepacks || []).length) mounts.push("规则包 " + p.rulepacks.map(esc).join("、"));
     if ((p.methodologies || []).length) mounts.push("方法论 " + p.methodologies.map(esc).join("、"));
-    const bound = mounts.length ? "在用检查：" + mounts.join(" · ") : "还没绑定任何检查内容（点进去可以绑）";
+    const bound = mounts.length ? "已绑定检查内容：" + mounts.join(" · ") : "尚未绑定检查内容，进入项目详情后可绑定";
     const st = p.stats || {};
     const dl = p.deliverable || {};
     const dTag = dl.ok
-      ? '<span class="deliver-tag ok" title="自动判定：最新代码检查通过、没有未豁免拦截、要求人工确认的都已确认">✓ 可交付</span>'
-      : `<span class="deliver-tag bad" title="自动判定：${esc(deliverReasonsText(dl))}">✗ 还不能交付</span>`;
+      ? '<span class="deliver-tag ok" title="自动判定：最新代码检查通过、无未豁免拦截项、人工确认项均已签核">✓ 可交付</span>'
+      : `<span class="deliver-tag bad" title="自动判定：${esc(deliverReasonsText(dl))}">✗ 不可交付</span>`;
     const supPill = p.paused ? '<span class="pill gray">已暂停监理</span>' : '<span class="pill green">监理中</span>';
     const noHook = !!(p.hooks && !p.hooks.installed && !p.paused);
-    const hookPill = noHook ? '<span class="pill yellow" title="还没给这个项目的 AI 装「自动检查钩子」：AI 写/改文件时不会自动触发检查、拦截也不会回传给你；点进去可一键装">AI 钩子未装</span>' : "";
+    const hookPill = noHook ? '<span class="pill yellow" title="该项目尚未安装「自动检查钩子」：AI 写入或修改文件时不会自动触发检查，拦截问题也不会回传；进入项目详情页可一键安装">AI 钩子未安装</span>' : "";
     return `<div class="proj-card" data-card="${esc(p.id)}" role="link" tabindex="0">
       <div class="proj-top">
         <a class="proj-name" href="/project/${encodeURIComponent(p.id)}">${esc(p.name)}</a>
         ${supPill}
         ${hookPill}
-        ${p.checking ? '<span class="pill blue">正在检查…</span>' : ""}
-        <span class="proj-time" style="margin-left:auto">${p.generated_at ? "最近检查 " + esc(fmtTime(p.generated_at)) : "还没检查"}</span>
+        ${p.checking ? '<span class="pill blue">正在检查</span>' : ""}
+        <span class="proj-time" style="margin-left:auto">${p.generated_at ? "最近检查 " + esc(fmtTime(p.generated_at)) : "尚未检查"}</span>
       </div>
       <div class="proj-path">${esc(p.path)}</div>
       <div class="proj-latest"><span class="dot ${esc(v.cls)}"></span><span>${esc(v.text)}</span>${dTag}</div>
       <div class="proj-funnel">
-        <span class="fitem" title="累计检查了多少次：每次改完文件自动检查（自动监理没在跑时可在详情页备用重查）"><b>${st.checks || 0}</b>检查次数</span>
-        <span class="fitem" title="历次检查里出现过的不重复问题（按 规则 + 文件 去重）"><b>${st.issues_found || 0}</b>发现问题</span>
-        <span class="fitem good" title="出现过、现在已经不再出现的问题"><b>${st.issues_resolved || 0}</b>已解决</span>
+        <span class="fitem" title="累计执行检查的次数：文件修改后自动检查；自动监理未运行时可在详情页使用备用按钮重新检查"><b>${st.checks || 0}</b>检查次数</span>
+        <span class="fitem" title="历次检查中出现过的不重复问题（按规则与文件去重）"><b>${st.issues_found || 0}</b>发现问题</span>
+        <span class="fitem good" title="曾经出现、现已不再出现的问题"><b>${st.issues_resolved || 0}</b>已解决</span>
       </div>
       <div class="funnel-note">${FUNNEL_NOTE}</div>
       <div class="proj-bottom">
         <span class="proj-bound">${bound}</span>
         <div class="proj-actions">
-          <a class="btn primary" href="/project/${encodeURIComponent(p.id)}">进入 →</a>
+          <a class="btn primary" href="/project/${encodeURIComponent(p.id)}">进入项目</a>
         </div>
       </div>
     </div>`;
@@ -897,15 +897,15 @@ async function loadEnvBanner() {
       : `手动安装：<code>${esc(inst.command || "")}</code>`;
     return `<div style="margin:4px 0">✗ <b>${esc(m.tool)}</b>（${esc(who)} 需要）　${act}</div>`;
   }).join("");
-  el.innerHTML = `<div class="hint warn" id="env-banner-box" style="margin:0 0 12px"><b>运行环境缺 ${d.missing.length} 样</b>——用到它们的检查程序会跑不起来：${rows}<div class="meta" style="margin:4px 0 0"><span id="env-banner-msg"></span><a href="/settings#sec-env">到「设置 → 运行环境」查看全部 / 重新检查</a></div></div>`;
+  el.innerHTML = `<div class="hint warn" id="env-banner-box" style="margin:0 0 12px"><b>运行环境缺少 ${d.missing.length} 项</b>：依赖这些工具的检查程序将无法执行。${rows}<div class="meta" style="margin:4px 0 0"><span id="env-banner-msg"></span><a href="/settings#sec-env">前往「设置 → 运行环境」查看全部并重新检查</a></div></div>`;
   document.querySelectorAll("#env-banner .env-install").forEach(b => b.onclick = async () => {
     const msg = document.getElementById("env-banner-msg");
-    b.disabled = true; b.textContent = "安装中…";
-    msg.textContent = `正在安装 ${b.dataset.tool}（可能要一两分钟）…`;
+    b.disabled = true; b.textContent = "正在安装";
+    msg.textContent = `正在安装 ${b.dataset.tool}，通常需要 1-2 分钟。`;
     const r = await api("POST", "/api/v1/env/install", { tool: b.dataset.tool });
     const res = ((r && r.results) || [])[0] || {};
-    if (res.ok) { msg.textContent = "✓ 安装完成，重新检查中…"; await new Promise(x => setTimeout(x, 500)); await loadEnvBanner(); }
-    else { b.disabled = false; b.textContent = "一键安装 " + b.dataset.tool; msg.className = "bad"; msg.textContent = `没能自动装：${res.error || ""}；可手动执行 ${res.command || ""}`; }
+    if (res.ok) { msg.textContent = "安装完成，正在重新检查。"; await new Promise(x => setTimeout(x, 500)); await loadEnvBanner(); }
+    else { b.disabled = false; b.textContent = "一键安装 " + b.dataset.tool; msg.className = "bad"; msg.textContent = `自动安装失败：${res.error || ""}，可手动执行 ${res.command || ""}`; }
   });
 }
 const AGENT_STRIP = document.getElementById("agent-strip");
@@ -948,29 +948,29 @@ REGISTER_HTML = (
     <div>
       <a class="meta" href="/">← 返回看板</a>
       <h1 class="page-title">登记新项目</h1>
-      <p class="page-sub">选一个本地项目文件夹。登记后自动检查，并给 AI 装上自动检查钩子：以后 AI 每写完一次文件都会被检查。</p>
+      <p class="page-sub">选择本地项目文件夹进行登记。登记后自动执行检查，并可为 AI 安装自动检查钩子：AI 每次修改文件后自动被检查。</p>
     </div>
   </div>
 
   <section>
-    <h2>1 · 选一个本地项目文件夹</h2>
+    <h2>步骤 1 · 选择本地项目文件夹</h2>
     <div class="row">
       <label style="flex:1;min-width:280px">项目文件夹
         <span class="row-inline">
-          <input type="text" id="add-path" placeholder="点右边「选择文件夹」，或直接粘贴路径">
+          <input type="text" id="add-path" placeholder="点击「选择文件夹」，或直接粘贴路径">
           <button type="button" id="pick-btn" class="big primary">选择文件夹</button>
         </span>
       </label>
-      <label>显示名（可选）<input type="text" id="add-name" style="width:190px" placeholder="比如：我的游戏"></label>
+      <label>显示名（可选）<input type="text" id="add-name" style="width:190px" placeholder="例如：我的游戏"></label>
     </div>
-    <label class="inline"><input type="checkbox" id="add-detect" checked> 自动识别素材、文档、源码文件夹（只在这个项目里记一份小配置 .supervision/project.json）</label>
-    <label class="inline"><input type="checkbox" id="add-hooks" checked> 给 AI 装自动检查钩子（推荐）：AI 每次写完文件自动检查，拦截问题直接回传给 AI 修，修不完不让它停（按本机装了的 AI 写入项目本地钩子配置，不动项目其它文件）</label>
+    <label class="inline"><input type="checkbox" id="add-detect" checked> 自动识别素材、文档、源码文件夹；仅在项目内写入一份配置文件 .supervision/project.json</label>
+    <label class="inline"><input type="checkbox" id="add-hooks" checked> 为 AI 安装自动检查钩子（推荐）：AI 每次修改文件后自动检查，拦截问题直接回传给 AI 修复，未修复完成前不会结束；按本机已安装的 AI 工具写入项目本地钩子配置，不修改项目其他文件</label>
   </section>
 
   <section>
-    <h2>2 · 选要一起用的检查（可以跳过，登记后也能绑）</h2>
-    <div class="tab-explain"><b>规则包 = 一组检查规则（唯一绑到项目上的东西）；方法论 = 别人的整套做法（导入后产出规则包 + 检查程序）</b>选好的内容登记后在项目页里绑。<strong>不知道选什么就先留空。</strong></div>
-    <div id="pick-list" class="pick-list"><span class="meta">加载中…</span></div>
+    <h2>步骤 2 · 选择检查内容（可跳过，登记后可绑定）</h2>
+    <div class="tab-explain"><b>规则包：一组检查规则，绑定到项目的唯一单位；方法论：可导入的检查知识来源，导入后产出规则包与检查程序。</b>所选内容在登记后进入项目详情页绑定。<strong>无法确定时可以先留空。</strong></div>
+    <div id="pick-list" class="pick-list"><span class="meta">正在加载</span></div>
   </section>
 
   <div class="row">
@@ -985,7 +985,7 @@ REGISTER_HTML = (
       <div class="fs-list" id="fs-list"></div>
       <div class="row">
         <button id="fs-up">↑ 上一级</button>
-        <button class="primary big" id="fs-choose">选这个文件夹</button>
+        <button class="primary big" id="fs-choose">选择此文件夹</button>
         <button id="fs-close" style="margin-left:auto">取消</button>
       </div>
     </div>
@@ -1003,7 +1003,7 @@ async function loadFs(path) {
   fsState.path = data.path; fsState.parent = data.parent;
   document.getElementById("fs-path").textContent = data.path;
   document.getElementById("fs-up").disabled = !data.parent;
-  listEl.innerHTML = (data.dirs || []).map(d => `<div class="fs-item" data-path="${esc(d.path)}">${esc(d.name)}${d.is_project ? `<span class="proj">像项目</span>` : ""}</div>`).join("") || `<div class="empty">这个文件夹里没有子文件夹，可以直接选它</div>`;
+  listEl.innerHTML = (data.dirs || []).map(d => `<div class="fs-item" data-path="${esc(d.path)}">${esc(d.name)}${d.is_project ? `<span class="proj">疑似项目</span>` : ""}</div>`).join("") || `<div class="empty">该文件夹内无子文件夹，可直接选择</div>`;
   listEl.querySelectorAll(".fs-item").forEach(it => it.onclick = () => loadFs(it.dataset.path));
 }
 function openFs(path) {
@@ -1031,24 +1031,24 @@ async function loadPicks() {
   for (const p of packs) {
     cards.push(`<label class="pick-card"><input type="checkbox" data-kind="rulepack" value="${esc(p.id)}">
       <span><span class="pk-name">${esc(p.name || p.id)}</span> <span class="pk-meta">规则包 · ${p.rule_count} 条规则</span>
-      <div class="pk-desc">${esc(p.description || "（这个规则包没有写说明）")}</div></span></label>`);
+      <div class="pk-desc">${esc(p.description || "（该规则包未提供说明）")}</div></span></label>`);
   }
   for (const m of meths) {
     const bindable = (m.rulepacks || []).length > 0;
     cards.push(`<label class="pick-card"><input type="checkbox" data-kind="methodology" value="${esc(m.id)}" ${bindable ? "" : "disabled"}>
-      <span><span class="pk-name">${esc(m.name || m.id)}</span> <span class="pk-meta">方法论 · 自动检查 ${m.program_count} 个检查程序 · 文字要求 ${m.gate_count} 条门禁 / ${m.redline_count || 0} 条红线${bindable ? "" : " · 只有清单，不能绑定"}</span>
-      <div class="pk-desc">${esc(m.description || "（没有说明）")}</div></span></label>`);
+      <span><span class="pk-name">${esc(m.name || m.id)}</span> <span class="pk-meta">方法论 · 自动检查：${m.program_count} 个检查程序 · 文字要求：${m.gate_count} 条门禁、${m.redline_count || 0} 条红线${bindable ? "" : " · 只有清单，不能绑定"}</span>
+      <div class="pk-desc">${esc(m.description || "（未提供说明）")}</div></span></label>`);
   }
-  if (hidden) cards.push(`<div class="meta" style="margin:2px 0 0">另有 ${hidden} 个<b>项目级</b>内容（只属于某个项目）不在此列出——如果登记的就是那个项目，登记后到项目页「绑定检查内容」里绑定。</div>`);
-  document.getElementById("pick-list").innerHTML = cards.join("") || `<div class="hint info" style="margin:0">监理库里还没有可绑定的检查内容——登记后到「监理库」导入，或让 AI 助手帮你配。</div>`;
+  if (hidden) cards.push(`<div class="meta" style="margin:2px 0 0">另有 ${hidden} 个<b>项目级</b>内容仅属于特定项目，不在此列出；如登记的项目即为其所属项目，登记后可在项目详情页「绑定检查内容」中绑定。</div>`);
+  document.getElementById("pick-list").innerHTML = cards.join("") || `<div class="hint info" style="margin:0">监理库暂无可绑定的检查内容；登记后可前往「监理库」导入，或通过 AI 助手完成配置。</div>`;
   document.querySelectorAll("#pick-list input").forEach(cb => cb.onchange = () => cb.closest(".pick-card").classList.toggle("on", cb.checked));
 }
 
 document.getElementById("add-btn").onclick = async () => {
   const msg = document.getElementById("add-msg");
   const path = document.getElementById("add-path").value.trim();
-  if (!path) { msg.className = "hint warn"; msg.textContent = "先选一个项目文件夹（点「选择文件夹」，或粘贴路径）。"; return; }
-  msg.className = "hint info"; msg.textContent = "登记中…";
+  if (!path) { msg.className = "hint warn"; msg.textContent = "请先选择项目文件夹：点击「选择文件夹」，或粘贴路径。"; return; }
+  msg.className = "hint info"; msg.textContent = "正在登记";
   const rps = [...document.querySelectorAll('#pick-list input[data-kind="rulepack"]:checked')].map(x => x.value);
   const mids = [...document.querySelectorAll('#pick-list input[data-kind="methodology"]:checked')].map(x => x.value);
   const detect = document.getElementById("add-detect").checked;
@@ -1071,7 +1071,7 @@ document.getElementById("add-btn").onclick = async () => {
   if (rps.length || mids.length) await api("POST", `/api/v1/projects/${encodeURIComponent(pid)}/check`, {});
   if (fails.length) {
     msg.className = "hint warn";
-    msg.textContent = "项目已登记，但部分内容绑定失败（可在项目页重试）：" + fails.join("；");
+    msg.textContent = "项目已登记，部分内容绑定失败，可在项目详情页重试：" + fails.join("；");
     setTimeout(() => { location.href = "/project/" + encodeURIComponent(pid); }, 1800);
   } else {
     location.href = "/project/" + encodeURIComponent(pid);
@@ -1108,19 +1108,19 @@ PROJECT_HTML = (
     <div>
       <a class="meta" href="/">← 我的项目</a>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <h1 class="page-title" id="p-title">加载中…</h1>
-        <span class="pill gray" id="p-sup-pill">…</span>
-        <span class="pill blue" id="p-checking-pill" hidden>正在检查…</span>
+        <h1 class="page-title" id="p-title">正在加载</h1>
+        <span class="pill gray" id="p-sup-pill">—</span>
+        <span class="pill blue" id="p-checking-pill" hidden>正在检查</span>
       </div>
       <div class="meta" id="p-path"></div>
     </div>
     <div class="head-actions">
-      <button id="btn-pause" title="总开关：暂停后看板不再盯这个项目、AI 钩子不再拦截、查状态也不自动补检；随时可点「启动监理」恢复">暂停监理</button>
-      <button id="btn-check-fallback" hidden title="只在没暂停、但看板没在盯文件时出现的备用按钮（正常开着看板/钩子时永远不用点）">立即重查</button>
+      <button id="btn-pause" title="总开关：暂停后看板不再监听该项目文件、AI 钩子不再拦截、查询状态时也不再自动补检；可随时点击「启动监理」恢复">暂停监理</button>
+      <button id="btn-check-fallback" hidden title="备用按钮：仅在未暂停且看板未监听文件时显示；看板与钩子正常运行时无需使用">重新检查</button>
       <button class="danger" id="btn-remove">删除登记</button>
     </div>
   </div>
-  <div id="p-missing" class="empty" hidden>找不到这个项目，<a href="/">回「我的项目」</a>。</div>
+  <div id="p-missing" class="empty" hidden>未找到该项目，请<a href="/">返回「我的项目」</a>。</div>
   <div id="p-msg"></div>
   <div id="hook-warn"></div>
 
@@ -1128,9 +1128,9 @@ PROJECT_HTML = (
     <section id="progress-sec">
       <div class="row" style="align-items:center;margin-bottom:4px">
         <h2 style="margin:0">监理进度</h2>
-        <span class="meta" style="margin:0">和首页卡片同一组数字（累计）· 全自动更新</span>
+        <span class="meta" style="margin:0">与首页卡片为同一组累计数据，自动更新</span>
       </div>
-      <div class="sec-desc">最新结论 + 自动的「可交付」判定 + 累计指标，和首页卡片一致；下面的「当前问题」是最近一次检查的快照。全部自动更新，不需要你点任何按钮。</div>
+      <div class="sec-desc">展示最新检查结论、自动「可交付」判定与累计指标，与首页卡片一致；下方「当前问题」为最近一次检查的快照。内容全部自动更新，无需手动操作。</div>
       <div id="p-verdict" class="proj-latest" style="margin-top:6px"></div>
       <div id="p-deliver"></div>
       <div id="p-funnel" class="stat-row"></div>
@@ -1142,7 +1142,7 @@ PROJECT_HTML = (
         <h2 style="margin:0">当前问题</h2>
         <span class="meta" id="p-time" style="margin:0"></span>
       </div>
-      <div class="sec-desc">最新一次检查发现的全部问题：先处理「拦截」，再看「提醒」「待确认」；每条都写了「怎么改」。</div>
+      <div class="sec-desc">最近一次检查发现的全部问题：优先处理「拦截」项，其次处理「提醒」与「人工确认」项；每条问题均附修复方法。</div>
       <div id="p-counts" class="stat-row"></div>
       <div id="p-lanes" class="meta"></div>
       <div id="findings"></div>
@@ -1150,41 +1150,41 @@ PROJECT_HTML = (
 
     <section id="trend-sec">
       <h2>趋势与规则排行</h2>
-      <p class="sec-desc">最近检查的走向（每条柱 = 一次检查；颜色看有没有拦截 / 提醒）与历次报告里最常出现的规则——命中越多的越值得先修。</p>
+      <p class="sec-desc">最近检查的趋势：每条柱对应一次检查，颜色对应拦截、提醒状态；下方为历次报告中最常命中的规则，命中次数越多越应优先修复。</p>
       <div id="trend-bars" class="trend-bars"></div>
       <div id="top-rules" class="meta"></div>
     </section>
 
     <section id="live-sec">
       <div class="row" style="align-items:center">
-        <h2 style="margin:0">自动监理 · 控制台</h2>
-        <button id="btn-hook" style="margin-left:auto">给 AI 装自动检查钩子</button>
+        <h2 style="margin:0">自动监理控制台</h2>
+        <button id="btn-hook" style="margin-left:auto">为 AI 安装自动检查钩子</button>
       </div>
-      <div class="sec-desc">AI 每改完一次文件自动被检查（不用你手点）。这里能看到现在在不在检查、刚才是怎么查的、跑了哪些检查程序，以及 AI 助手通过 MCP 调了什么。</div>
-      <div class="meta" id="auto-line" style="margin:0 0 12px">检查中…</div>
+      <div class="sec-desc">AI 每次修改文件后自动触发检查，无需手动操作。此处显示当前检查状态、上次检查方式、已执行的检查程序，以及 AI 助手通过 MCP 发起的调用。</div>
+      <div class="meta" id="auto-line" style="margin:0 0 12px">正在检查</div>
       <div class="ctl-grid">
-        <div class="ctl-card"><h3>最近一次检查</h3><div id="ctl-last" class="ctl-line">加载中…</div></div>
-        <div class="ctl-card"><h3>这次检查跑了什么</h3><div id="ctl-progs" class="ctl-line">加载中…</div></div>
+        <div class="ctl-card"><h3>最近一次检查</h3><div id="ctl-last" class="ctl-line">正在加载</div></div>
+        <div class="ctl-card"><h3>本次检查执行内容</h3><div id="ctl-progs" class="ctl-line">正在加载</div></div>
       </div>
-      <div class="ctl-card" style="margin-bottom:12px"><h3>最近动态（检查 · 验收 · AI 助手 MCP 调用）</h3><div id="live-feed" class="live-feed"><div class="live-empty">加载中…</div></div></div>
-      <div class="meta" id="auto-diff" style="margin:0 0 8px">「暂停监理」= 整个项目先不监理（右上角的总开关）；「撤掉 Agent 钩子」= 只停 AI 那侧的自动检查，看板盯文件照常。</div>
+      <div class="ctl-card" style="margin-bottom:12px"><h3>最近动态（检查 · 发布前验收 · AI 助手 MCP 调用）</h3><div id="live-feed" class="live-feed"><div class="live-empty">正在加载</div></div></div>
+      <div class="meta" id="auto-diff" style="margin:0 0 8px">「暂停监理」：暂停整个项目的自动监理，即右上角总开关；「取消安装 Agent 钩子」：仅停止 AI 侧自动检查，看板文件监听不受影响。</div>
       <div id="auto-msg"></div>
     </section>
 
     <section id="checks-sec">
       <div class="row" style="align-items:center">
-        <h2 style="margin:0">这个项目在查什么</h2>
+        <h2 style="margin:0">检查内容与规则</h2>
         <button class="primary" id="btn-bind" style="margin-left:auto">＋ 绑定检查内容</button>
       </div>
-      <p class="sec-desc">绑定的规则包与方法论全部叠加生效、同一规则包不会重复检查（绑定方法论会带上它生成的规则包）。下面按层级列出这个项目当前在查的每一条规则。</p>
-      <div id="checks-tree"><span class="meta">加载中…</span></div>
+      <p class="sec-desc">所有绑定的规则包与方法论叠加生效，同一规则包不会重复检查；绑定方法论时一并绑定其生成的规则包。以下按层级列出当前生效的每一条规则。</p>
+      <div id="checks-tree"><span class="meta">正在加载</span></div>
     </section>
 
     <section id="reports-sec" class="sec-quiet">
       <h2>历史报告</h2>
       <div class="row">
         <label id="lane-wrap" hidden>检查通道<select id="lane-sel"></select></label>
-        <label>选一次检查<select id="hist-sel" class="hist"></select></label>
+        <label>选择检查记录<select id="hist-sel" class="hist"></select></label>
         <button class="primary btn-report" id="btn-report">查看报告</button>
       </div>
       <div class="md-body report-scroll" id="report-body" hidden></div>
@@ -1192,59 +1192,59 @@ PROJECT_HTML = (
 
     <section id="journal-sec" class="sec-quiet">
       <h2>监理日志</h2>
-      <div id="journal" class="timeline"><span class="meta">加载中…</span></div>
+      <div id="journal" class="timeline"><span class="meta">正在加载</span></div>
       <div id="j-pager" class="pager"></div>
     </section>
 
     <section id="records-sec" class="sec-quiet">
-      <h2>我已确认与处理记录</h2>
-      <div class="meta">「先不管」= 这条问题不再提示（拦截 / 提醒都适用；可以设期限或长期，随时点「恢复检查」取消）；「删除」= 彻底不显示这条（也不计入已豁免，可在下面「已删除的检查项」恢复）；「督促 AI」= 通知 AI 修复这一条（下次它查状态 / 写文件钩子触发时必须处理）；「人工确认」= 你对一条「待确认」项说：我看过了，没问题。</div>
-      <details class="waivers"><summary>先放过（豁免）<span id="w-count">0</span> 条</summary><div id="w-list"></div></details>
+      <h2>处理记录</h2>
+      <div class="meta">豁免：该条问题不再提示，适用于拦截与提醒，可设期限或长期，可随时点击「恢复检查」取消；不再显示：彻底隐藏该条问题，不计入已豁免，可在下方「已删除的检查项」中恢复显示；督促 AI 修复：登记后 AI 在下次查询状态或写文件钩子触发时必须处理该条；人工确认：表示已人工复核该「人工确认」项并认可。</div>
+      <details class="waivers"><summary>豁免记录<span id="w-count">0</span> 条</summary><div id="w-list"></div></details>
       <details class="waivers"><summary>已删除的检查项<span id="m-count">0</span> 条</summary><div id="m-list"></div></details>
-      <details class="waivers"><summary>人工确认<span id="s-count">0</span> 条</summary><div id="s-list"></div></details>
+      <details class="waivers"><summary>人工确认记录<span id="s-count">0</span> 条</summary><div id="s-list"></div></details>
     </section>
   </div>
 
   <div class="modal" id="waive-modal" hidden>
     <div class="modal-box">
-      <h2 style="margin:0">先不管这条问题？</h2>
+      <h2 style="margin:0">豁免这条问题</h2>
       <div class="meta" id="waive-target" style="margin:0"></div>
-      <div class="hint info" style="margin:0">标成「先不管」后这条不再提示（拦截和提醒都适用）——可以设期限，也可以一直不管；随时能在下方记录里点「恢复检查」取消。</div>
-      <label>原因（可留空）<input type="text" id="waive-reason" placeholder="比如：历史素材，下批统一重命名（留空 = 手动忽略）"></label>
+      <div class="hint info" style="margin:0">豁免后该条问题不再提示，拦截与提醒均适用；可设期限或长期有效，可随时在下方记录中点击「恢复检查」取消。</div>
+      <label>原因（可留空）<input type="text" id="waive-reason" placeholder="例如：历史素材，下批统一重命名（留空表示手动忽略）"></label>
       <div class="row">
-        <label>多久
+        <label>有效期限
           <select id="waive-term">
-            <option value="forever">一直不管（直到我恢复）</option>
+            <option value="forever">长期有效（直至恢复检查）</option>
             <option value="14">14 天</option>
             <option value="30">30 天</option>
-            <option value="custom">自定义日期…</option>
+            <option value="custom">自定义日期</option>
           </select>
         </label>
-        <label id="waive-expires-wrap" hidden>到哪天为止<input type="text" id="waive-expires" style="width:140px" placeholder="2027-01-15"></label>
-        <label>谁负责<input type="text" id="waive-owner" style="width:110px" value="我"></label>
+        <label id="waive-expires-wrap" hidden>到期日期<input type="text" id="waive-expires" style="width:140px" placeholder="2027-01-15"></label>
+        <label>负责人<input type="text" id="waive-owner" style="width:110px" value="我"></label>
       </div>
-      <div class="row"><button class="primary big" id="waive-save">先不管</button><button id="waive-cancel">取消</button><span id="waive-msg"></span></div>
+      <div class="row"><button class="primary big" id="waive-save">豁免</button><button id="waive-cancel">取消</button><span id="waive-msg"></span></div>
     </div>
   </div>
 
   <div class="modal" id="sign-modal" hidden>
     <div class="modal-box">
-      <h2 style="margin:0">我来确认这条「待确认」项</h2>
+      <h2 style="margin:0">人工确认这条问题</h2>
       <div class="meta" id="sign-target" style="margin:0"></div>
-      <div class="hint info" style="margin:0">确认 = 你本人看过并认可这一条。要求人工确认时，只有你确认过的「待确认」项才放行。</div>
-      <label>确认理由（必填）<input type="text" id="sign-reason" placeholder="比如：人工复核过，没问题"></label>
+      <div class="hint info" style="margin:0">确认表示本人已复核并认可该条问题。启用发布前验收的人工确认要求后，仅已签核的「人工确认」项才会放行。</div>
+      <label>确认理由（必填）<input type="text" id="sign-reason" placeholder="例如：已人工复核，符合要求"></label>
       <div class="row">
-        <label>谁确认<input type="text" id="sign-owner" style="width:110px" value="我"></label>
-        <label>有效期（可空 = 长期）<input type="text" id="sign-expires" style="width:140px" placeholder="2027-01-15"></label>
+        <label>确认人<input type="text" id="sign-owner" style="width:110px" value="我"></label>
+        <label>有效期（留空表示长期）<input type="text" id="sign-expires" style="width:140px" placeholder="2027-01-15"></label>
       </div>
-      <div class="row"><button class="primary big" id="sign-save">确认已看过</button><button id="sign-cancel">取消</button><span id="sign-msg"></span></div>
+      <div class="row"><button class="primary big" id="sign-save">确认</button><button id="sign-cancel">取消</button><span id="sign-msg"></span></div>
     </div>
   </div>
 
   <div class="modal" id="bind-modal" hidden>
     <div class="modal-box wide">
       <div class="row" style="align-items:center"><h2 style="margin:0">绑定检查内容</h2><button id="bind-close" style="margin-left:auto">关闭</button></div>
-      <div class="hint info" style="margin:0"><b>怎么选：</b>可以绑多个规则包，全部生效；同一条规则出现在多个规则包里时按最严的级别算（拦截 &gt; 待确认 &gt; 提醒）、不会重复算。方法论绑定 = 把它产出的规则包绑过来 + 接入检查程序。取消勾选保存 = 解绑；不会动你项目里的文件。</div>
+      <div class="hint info" style="margin:0"><b>选择方式：</b>可绑定多个规则包，全部生效；同一规则出现在多个规则包时按最严格级别计算（拦截 &gt; 人工确认 &gt; 提醒），不重复计数。绑定方法论即绑定其生成的规则包并接入检查程序。取消勾选并保存即解绑，不会修改项目内文件。</div>
       <div id="bind-pick"></div>
       <div class="row"><button class="primary big" id="bind-save">保存绑定</button><span id="bind-msg"></span></div>
     </div>
@@ -1312,17 +1312,17 @@ function findingCard(f) {
   let actions = "";
   if (f.status !== "error" && !f.advisory) {
     if (f.signed) actions = `<span class="pill green">已确认</span> `;
-    else if (sev === "review") actions += `<button class="mini f-confirm" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">我来确认</button> `;
+    else if (sev === "review") actions += `<button class="mini f-confirm" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">人工确认</button> `;
     const nk = `${f.rule_id}|${f.file || ""}`;
-    if (PENDING_NUDGES.has(nk)) actions += `<span class="pill blue" title="已通知 AI：下次它查状态 / 写文件钩子触发时必须先修这条">已督促 AI</span> `;
-    else actions += `<button class="mini f-nudge" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" data-msg="${esc(f.message || "")}" data-fix="${esc(f.fix || "")}" title="登记督促项：AI 下次查状态 / 写文件钩子触发时必须按「怎么改」修这一条">督促 AI 修复</button> `;
-    if (sev !== "review") actions += `<button class="mini f-waive" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">先不管…</button> `;
-    actions += `<button class="mini f-mute" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" title="彻底不显示这条（可在下方「已删除的检查项」恢复）">删除</button>`;
+    if (PENDING_NUDGES.has(nk)) actions += `<span class="pill blue" title="已登记督促：AI 下次查询状态或写文件钩子触发时必须先修复该条">已督促 AI</span> `;
+    else actions += `<button class="mini f-nudge" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" data-msg="${esc(f.message || "")}" data-fix="${esc(f.fix || "")}" title="登记督促项：AI 下次查询状态或写文件钩子触发时，必须按修复方法处理该条">督促 AI 修复</button> `;
+    if (sev !== "review") actions += `<button class="mini f-waive" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}">豁免</button> `;
+    actions += `<button class="mini f-mute" data-rule="${esc(f.rule_id)}" data-file="${esc(f.file || "")}" title="彻底隐藏该条问题，可在下方「已删除的检查项」中恢复显示">不再显示</button>`;
   }
   return `<div class="finding-card sev-${esc(sev)}${f.advisory ? " adv" : ""}">
     <div class="f-head"><span class="pill ${cls}">${esc(label)}</span><span class="f-title">${esc(f.message || f.rule_id)}</span></div>
     <div class="f-meta">${file}</div>
-    ${f.fix ? `<div class="f-fix">怎么改：${esc(f.fix)}</div>` : ""}
+    ${f.fix ? `<div class="f-fix">修复方法：${esc(f.fix)}</div>` : ""}
     <div class="f-foot"><span class="f-rule">规则编号 ${esc(f.rule_id)}</span>${actions}</div>
   </div>`;
 }
@@ -1339,7 +1339,7 @@ async function loadJournal(page) {
   const pages = Math.max(1, Math.ceil(J_TOTAL / J_SIZE));
   if (page > pages) return loadJournal(pages);
   J_PAGE = page;
-  el.innerHTML = items.length ? items.map(e => `<div class="tl-item ${esc(e.kind || "")}"><span class="tl-time">${esc(fmtTime(e.ts))}</span>${esc(e.text)}</div>`).join("") : `<span class="meta">还没有日志。</span>`;
+  el.innerHTML = items.length ? items.map(e => `<div class="tl-item ${esc(e.kind || "")}"><span class="tl-time">${esc(fmtTime(e.ts))}</span>${esc(e.text)}</div>`).join("") : `<span class="meta">暂无日志记录。</span>`;
   const pager = document.getElementById("j-pager");
   if (!pager) return;
   if (pages <= 1) { pager.innerHTML = `<span class="meta">共 ${J_TOTAL} 条日志</span>`; return; }
@@ -1378,11 +1378,11 @@ async function toggleReport() {
   const qs = params.length ? "?" + params.join("&") : "";
   const res = await fetch(`/api/v1/projects/${encodeURIComponent(PID)}/report.md` + qs);
   body.hidden = false;
-  body.innerHTML = res.ok ? mdToHtml(await res.text()) : `<p class="bad">还没有报告：先点「检查一下」。</p>`;
+  body.innerHTML = res.ok ? mdToHtml(await res.text()) : `<p class="bad">暂无报告：请先执行检查。</p>`;
 }
 
 function triggerLabel(t) {
-  return ({ manual: "手动「检查一下」", watch: "看板盯文件", hook: "Agent 钩子（AI 改完文件）", status: "AI 查状态", mcp: "AI 助手（MCP）" }[t] || "手动检查");
+  return ({ manual: "手动检查", watch: "看板文件监听", hook: "Agent 钩子（AI 修改文件）", status: "AI 查询状态", mcp: "AI 助手（MCP）" }[t] || "手动检查");
 }
 function shortStatus(st) { return ({ red: "有拦截", yellow: "有提醒", green: "通过", unknown: "未检查" }[st] || st || ""); }
 
@@ -1402,16 +1402,16 @@ function packRulesHtml(pid, overrides, showName) {
     if (kind === "command") kindTxt = "运行命令：" + ((c.cmd || []).join(" "));
     else if (kind === "script") kindTxt = "运行脚本：" + (c.entry || "");
     else if (kind === "llm") kindTxt = "AI 审阅";
-    else if (kind === "prompt") kindTxt = "提示词（不是检查）";
+    else if (kind === "prompt") kindTxt = "提示词（不执行检查）";
     return `<li class="chk-rule"><span class="pill ${cls}">${esc(label)}</span><span class="chk-rule-title">${esc(r.title || r.message || r.id)}${upgraded ? ` <span class="chk-up">已从「${esc(sevLabel(baseSev, false, null))}」升级为「拦截」</span>` : ""}</span>${kindTxt ? `<span class="chk-rule-kind">${esc(kindTxt)}</span>` : ""}</li>`;
   }).join("");
   const cmdN = rules.filter(r => r && r.kind === "command").length;
   const instN = rules.filter(r => r && r.kind === "builtin" && typeof r.id === "string" && r.id.endsWith(".installed")).length;
   const isMethPack = String(pk.author || "").startsWith("methodology:");
   const progN = isMethPack ? Math.min(instN, cmdN) : 0;
-  const subTxt = progN ? ` · 由 ${progN} 个检查程序生成（每个检查程序 = 2 条规则：已接入项目 + 能跑通）` : (cmdN ? ` · 含运行命令 ${cmdN} 条` : "");
+  const subTxt = progN ? ` · 由 ${progN} 个检查程序生成（每个检查程序生成 2 条规则：已接入项目、运行通过）` : (cmdN ? ` · 含运行命令 ${cmdN} 条` : "");
   const head = showName === false ? "" : `<div class="chk-pack-name">规则包《${esc(pk.name)}》（${esc(pid)}）· ${rules.length} 条规则${subTxt}</div>${pk.dir ? `<div class="chk-path">位置：${esc(pk.dir)}</div>` : ""}`;
-  return head + `<ul class="chk-rules">${lis || '<li class="chk-rule"><span class="meta">没有可读的规则清单</span></li>'}</ul>`;
+  return head + `<ul class="chk-rules">${lis || '<li class="chk-rule"><span class="meta">无可读取的规则清单</span></li>'}</ul>`;
 }
 
 async function loadChecks() {
@@ -1448,12 +1448,12 @@ async function loadChecks() {
       const mProg = m.program_count || 0;
       const gateN = m.gate_count || 0, redN = m.redline_count || 0;
       const autoTxt = mPacks.length
-        ? `已加载：规则包 ${mPacks.length} 个（${mPacks.join("、")}）· 实际检查 ${mRules} 条规则${mProg ? `（来自 ${mProg} 个检查程序，每个程序 = 2 条规则：已接入项目 + 能跑通）` : ""}`
-        : "这个方法论没有生成可检查的规则包（不能自动检查）";
-      const textTxt = (gateN || redN) ? `；不自动检查：${gateN} 条门禁${redN ? ` / ${redN} 条红线` : ""}只是文字要求（给人和 AI 对照用）` : "";
+        ? `已加载：规则包 ${mPacks.length} 个（${mPacks.join("、")}）· 实际检查 ${mRules} 条规则${mProg ? `（来自 ${mProg} 个检查程序，每个检查程序生成 2 条规则：已接入项目、运行通过）` : ""}`
+        : "该方法论未生成可检查的规则包，无法自动检查";
+      const textTxt = (gateN || redN) ? `；文字要求：${gateN} 条门禁${redN ? `、${redN} 条红线` : ""}，为对照用文字标准，不自动检查` : "";
       groups.push(`<div class="chk-group">
         <div class="chk-head"><span class="chk-kind method">方法论</span><b class="chk-name">${esc(m.name || m.id)}</b>
-          <span class="chk-meta">绑定 = 用它的规则包 + 把检查程序复制进项目</span>
+          <span class="chk-meta">绑定即使用其规则包，并将检查程序复制进项目</span>
           <button class="mini chip-x chk-detach" data-kind="methodologies" data-id="${esc(mid)}">解绑</button></div>
         <div class="chk-note">${esc(autoTxt)}${esc(textTxt)}</div>
         ${mPacks.map(pid => packRulesHtml(pid, {})).join("")}
@@ -1461,7 +1461,7 @@ async function loadChecks() {
     }
     CHECKS_READY = true;
     if (!groups.length) {
-      tree.innerHTML = `<div class="hint warn" style="margin:0">这个项目还没绑定任何检查内容：点右上「＋ 绑定检查内容」，选一个规则包或方法论，它才会被检查。</div>`;
+      tree.innerHTML = `<div class="hint warn" style="margin:0">该项目尚未绑定检查内容：请点击右上角「＋ 绑定检查内容」，选择规则包或方法论后即可执行检查。</div>`;
       renderProgs();
       return;
     }
@@ -1476,7 +1476,7 @@ async function loadChecks() {
 function renderProgs() {
   const el = document.getElementById("ctl-progs");
   if (!el) return;
-  if (!CHECKS_READY) { el.innerHTML = '<span class="ctl-sub">加载中…</span>'; return; }
+  if (!CHECKS_READY) { el.innerHTML = '<span class="ctl-sub">正在加载</span>'; return; }
   const cmdRules = [], scriptRules = [];
   let builtin = 0;
   const collect = (pid, ov) => {
@@ -1496,8 +1496,8 @@ function renderProgs() {
   (CUR.methodologies || []).forEach(mid => { const m = METHS.find(x => x.id === mid); ((m && m.rulepacks) || []).forEach(pid => collect(pid, {})); });
   const bits = ["内置规则 " + builtin + " 条"];
   if (cmdRules.length) bits.push("运行命令 " + cmdRules.length + " 个：" + cmdRules.map(x => "<code>" + esc(x) + "</code>").join("、"));
-  if (scriptRules.length) bits.push("检查脚本 " + scriptRules.length + " 个：" + scriptRules.map(x => "<code>" + esc(x) + "</code>").join("、"));
-  el.innerHTML = bits.join("<br>") + '<div class="ctl-sub" style="margin-top:4px">每条规则查什么 → 见下面「这个项目在查什么」</div>';
+  if (scriptRules.length) bits.push("运行脚本 " + scriptRules.length + " 个：" + scriptRules.map(x => "<code>" + esc(x) + "</code>").join("、"));
+  el.innerHTML = bits.join("<br>") + '<div class="ctl-sub" style="margin-top:4px">每条规则的检查内容见下方「检查内容与规则」区块</div>';
 }
 
 async function refreshLive() {
@@ -1509,31 +1509,31 @@ async function refreshLive() {
   if (ckPill) ckPill.hidden = !ck;
   const parts = [];
   if (CUR.paused) {
-    parts.push('<span class="pill gray">已暂停监理</span> 暂停期间看板不盯文件、AI 钩子不拦、也不自动补检；点右上「启动监理」恢复');
+    parts.push('<span class="pill gray">已暂停监理</span> 暂停期间看板不监听文件，AI 钩子不拦截，查询状态时不自动补检；可点击右上角「启动监理」恢复');
   } else if (ck) {
-    parts.push(`<span class="pill blue">正在检查…</span> ${esc(triggerLabel((L.checking || {}).trigger))} · 开始于 ${esc(fmtTime((L.checking || {}).since))}`);
+    parts.push(`<span class="pill blue">正在检查</span> ${esc(triggerLabel((L.checking || {}).trigger))} · 开始于 ${esc(fmtTime((L.checking || {}).since))}`);
   } else if (L.watch && L.watch.alive) {
-    parts.push('<span class="pill green">看板盯文件中</span> 改完文件约 ' + Math.max(2, Math.ceil(Number(L.watch.debounce || 0) + 2)) + ' 秒内自动复查');
+    parts.push('<span class="pill green">文件监听中</span> 文件修改后约 ' + Math.max(2, Math.ceil(Number(L.watch.debounce || 0) + 2)) + ' 秒内自动重新检查');
   } else {
-    parts.push('<span class="pill yellow">看板未盯文件</span> 保持 <code>supervision start</code> 运行即可自动盯文件');
+    parts.push('<span class="pill yellow">文件监听未运行</span> 保持 <code>supervision start</code> 运行即可自动监听文件');
   }
   const per = (L.hooks && L.hooks.project) || {};
   const globalOn = Object.values((L.hooks && L.hooks.global) || {}).some(v => v && v.installed);
   const projOn = Object.values(per).some(v => v && v.installed);
-  if (projOn) parts.push('<span class="pill green">Agent 钩子已装</span> AI 每写完一次文件自动检查，拦截回传给 AI 修');
-  else if (globalOn) parts.push('<span class="pill green">Agent 钩子已装（全局）</span> AI 每写完一次文件自动检查');
-  else parts.push('<span class="pill gray">Agent 钩子未装</span> 装上后 AI 写完自动查，拦截没修完不让停');
+  if (projOn) parts.push('<span class="pill green">Agent 钩子已安装</span> AI 每次修改文件后自动检查，拦截问题回传给 AI 修复');
+  else if (globalOn) parts.push('<span class="pill green">Agent 钩子已安装（全局）</span> AI 每次修改文件后自动检查');
+  else parts.push('<span class="pill gray">Agent 钩子未安装</span> 安装后 AI 修改文件即自动检查，拦截项未修复完成不会结束');
   const lineEl = document.getElementById("auto-line");
   if (lineEl) lineEl.innerHTML = parts.join("　");
   const fb = document.getElementById("btn-check-fallback");
-  // 暂停时只留「启动监理」；没暂停且看板在盯文件时也不需要它——避免并排出现两个含义相近的按钮
+  // 暂停时仅保留「启动监理」；未暂停且看板在监听文件时隐藏该按钮，避免并排出现两个含义相近的按钮
   if (fb) fb.hidden = !!CUR.paused || !!(L.watch && L.watch.alive);
   const btn = document.getElementById("btn-hook");
   if (btn) {
-    btn.textContent = projOn ? "撤掉 Agent 钩子" : (globalOn ? "给本项目单独装钩子" : "给 AI 装自动检查钩子");
+    btn.textContent = projOn ? "取消安装 Agent 钩子" : (globalOn ? "为本项目单独安装钩子" : "为 AI 安装自动检查钩子");
     btn.title = projOn
-      ? "只撤掉 AI 侧的自动检查/拦截钩子（删掉本项目里写入的钩子配置）；看板盯文件不受影响——要全停用右上角「暂停监理」"
-      : "给 AI 装自动检查钩子：AI 每写完一次文件自动检查、拦截回传、没修完不让停";
+      ? "仅取消 AI 侧的自动检查与拦截钩子，删除本项目内写入的钩子配置；看板文件监听不受影响；如需全部停用请使用右上角「暂停监理」"
+      : "为 AI 安装自动检查钩子：AI 每次修改文件后自动检查，拦截问题回传，未修复完成不会结束";
   }
   const st = L.stats || {};
   const lc = st.last_check || null;
@@ -1542,17 +1542,17 @@ async function refreshLive() {
     if (lc) {
       const lanesTxt = (lc.lanes || []).map(l => {
         const s2 = l.summary || {};
-        return `${esc(l.lane)}：${esc(shortStatus(l.status))}（拦截 ${s2.block || 0} · 提醒 ${s2.warn || 0} · 待确认 ${s2.review || 0} · 通过 ${s2.pass || 0}）`;
+        return `${esc(l.lane)}：${esc(shortStatus(l.status))}（拦截 ${s2.block || 0} · 提醒 ${s2.warn || 0} · 人工确认 ${s2.review || 0} · 通过 ${s2.pass || 0}）`;
       }).join("<br>");
       lastEl.innerHTML = `<div class="ctl-big">${esc(fmtTime(lc.at))} · ${esc(triggerLabel(lc.trigger))}触发 · 耗时 ${lc.duration_ms || 0} ms</div><div class="ctl-sub">${lanesTxt}</div>`;
     } else {
-      lastEl.innerHTML = '<span class="ctl-sub">还没有检查记录：保持看板运行会自动检查（自动监理没在跑时右上会出现「立即重查」）。</span>';
+      lastEl.innerHTML = '<span class="ctl-sub">暂无检查记录：保持看板运行将自动检查；自动监理未运行时，右上角将显示「重新检查」按钮。</span>';
     }
   }
   const feed = document.getElementById("live-feed");
   if (feed) {
     const acts = L.activity || [];
-    feed.innerHTML = acts.length ? acts.slice(0, 12).map(a => `<div class="live-item"><span class="live-time">${esc(fmtTime(a.ts).slice(5))}</span><span class="live-src ${a.source === "AI 助手" ? "mcp" : ""}">${esc(a.source || "")}</span><span class="live-text">${esc(a.text)}</span></div>`).join("") : '<div class="live-empty">还没有动态。检查、验收、AI 助手通过 MCP 调用时，这里会实时出现记录。</div>';
+    feed.innerHTML = acts.length ? acts.slice(0, 12).map(a => `<div class="live-item"><span class="live-time">${esc(fmtTime(a.ts).slice(5))}</span><span class="live-src ${a.source === "AI 助手" ? "mcp" : ""}">${esc(a.source || "")}</span><span class="live-text">${esc(a.text)}</span></div>`).join("") : '<div class="live-empty">暂无动态：执行检查、发布前验收或 AI 助手通过 MCP 调用时，此处实时更新记录。</div>';
   }
   const at = lc ? lc.at : null;
   if (LIVE_READY && at !== LIVE_LAST_CHECK) {
@@ -1572,9 +1572,9 @@ if (document.getElementById("btn-hook")) document.getElementById("btn-hook").onc
   btn.disabled = true;
   try {
     const r = await api("POST", "/api/v1/agent-hooks", { action: projOn ? "uninstall" : "install", project: PID, scope: "project" });
-    if (!r.ok) { msg.className = "hint bad"; msg.textContent = "操作失败：" + (r.error || "请稍后再试"); return; }
+    if (!r.ok) { msg.className = "hint bad"; msg.textContent = "操作失败，请稍后重试：" + (r.error || "未知错误"); return; }
     msg.className = "hint ok";
-    msg.textContent = projOn ? "已撤掉本项目的 Agent 钩子（其它设置保留；看板盯文件照常，不受影响）。" : "已装好：AI 下次开始会话时生效——每写完一次文件自动检查，拦截问题回传给 AI 修，没修完不让它结束。";
+    msg.textContent = projOn ? "已取消安装本项目的 Agent 钩子，其他设置保留；看板文件监听不受影响。" : "已安装。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。";
   } finally { btn.disabled = false; }
   await refreshLive();
 };
@@ -1585,7 +1585,7 @@ async function load() {
   if (!p) {
     document.getElementById("p-missing").hidden = false;
     document.getElementById("p-body").hidden = true;
-    document.getElementById("p-title").textContent = "找不到项目";
+    document.getElementById("p-title").textContent = "未找到该项目";
     return;
   }
   CUR = p;
@@ -1598,30 +1598,30 @@ async function load() {
   supPill.className = "pill " + (p.paused ? "gray" : "green");
   supPill.textContent = p.paused ? "已暂停监理" : "监理中";
   document.getElementById("p-checking-pill").hidden = !p.checking;
-  document.getElementById("p-time").textContent = (report && report.generated_at) || p.generated_at ? "最近检查 " + fmtTime((report && report.generated_at) || p.generated_at) : "还没检查过：保持看板运行会自动检查，也可点右上角「检查一下」";
+  document.getElementById("p-time").textContent = (report && report.generated_at) || p.generated_at ? "最近检查 " + fmtTime((report && report.generated_at) || p.generated_at) : "尚未检查：保持看板运行将自动检查，也可点击右上角「重新检查」";
   const s = (report && report.summary) || p.summary;
   const vd = verdictLine(p);
   document.getElementById("p-verdict").innerHTML = `<span class="dot ${esc(vd.cls)}"></span><span>${esc(vd.text)}</span>`;
   document.getElementById("p-funnel").innerHTML = funnelStatsHtml(p.stats || {});
   document.getElementById("p-funnel-note").textContent = FUNNEL_NOTE;
   document.getElementById("p-counts").innerHTML = s ? `
-    <span class="stat red" title="最新一次检查里必须修的拦截项"><b>${s.block}</b>条拦截（必须修）</span>
-    <span class="stat yellow" title="最新一次检查里的提醒项（不拦，但建议处理）"><b>${s.warn}</b>条提醒</span>
-    <span class="stat blue" title="最新一次检查里的待确认项（发布前验收要求人工确认时需本人签核）"><b>${s.review}</b>条待确认</span>
-    <span class="stat green" title="最新一次检查里通过的规则数"><b>${s.pass}</b>条规则通过</span>
-    <span class="stat gray" title="最新一次检查里已被限时豁免的项"><b>${s.waived}</b>条已豁免</span>${s.baselined ? `<span class="stat gray" title="在存量基线内的旧问题：不阻断、不计入当前问题"><b>${s.baselined}</b>条基线内（存量）</span>` : ""}${s.error ? `<span class="stat gray" title="检查出错（规则参数 / 程序异常等）：不算拦截，但要看"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
+    <span class="stat red" title="最近一次检查中必须修复的拦截项"><b>${s.block}</b>条拦截（必须修复）</span>
+    <span class="stat yellow" title="最近一次检查中的提醒项：不拦截，但建议处理"><b>${s.warn}</b>条提醒</span>
+    <span class="stat blue" title="最近一次检查中的人工确认项：发布前验收要求人工确认时需本人签核"><b>${s.review}</b>条人工确认</span>
+    <span class="stat green" title="最近一次检查中通过的规则数"><b>${s.pass}</b>条规则通过</span>
+    <span class="stat gray" title="最近一次检查中已被限时豁免的项"><b>${s.waived}</b>条已豁免</span>${s.baselined ? `<span class="stat gray" title="存量基线内的旧问题：不阻断，不计入当前问题"><b>${s.baselined}</b>条基线内（存量）</span>` : ""}${s.error ? `<span class="stat gray" title="检查出错（规则参数、程序异常等）：不计为拦截，仍需查看"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
   const hkWarn = document.getElementById("hook-warn");
   if (hkWarn) {
     const hk = p.hooks || {};
     if (hk.installed || p.paused) hkWarn.innerHTML = "";
-    else hkWarn.innerHTML = `<div class="hint warn" style="margin:0 0 12px">⚠ 还没给这个项目的 AI 装「自动检查钩子」：AI 写 / 改文件时不会自动触发检查，拦截也不会回传给 AI（现在只有看板盯文件）。<button class="mini" id="hook-warn-install" style="margin-left:8px">给 AI 装钩子</button><div class="meta" style="margin:4px 0 0">装好后：AI 每写完一次文件自动检查、拦截回传、没修完不让停（WorkBuddy / Codex 还需在它的 /hooks 面板信任一次）。</div></div>`;
+    else hkWarn.innerHTML = `<div class="hint warn" style="margin:0 0 12px">⚠ 该项目尚未为 AI 安装「自动检查钩子」：AI 写入或修改文件时不会自动触发检查，拦截问题也不会回传给 AI；当前仅看板文件监听生效。<button class="mini" id="hook-warn-install" style="margin-left:8px">安装 Agent 钩子</button><div class="meta" style="margin:4px 0 0">安装后：AI 每次修改文件后自动检查，拦截问题回传，未修复完成不会结束；WorkBuddy / Codex 需在其 /hooks 面板再信任一次。</div></div>`;
     const hb = document.getElementById("hook-warn-install");
     if (hb) hb.onclick = async () => {
-      hb.disabled = true; hb.textContent = "安装中…";
+      hb.disabled = true; hb.textContent = "正在安装";
       const r = await api("POST", "/api/v1/agent-hooks", { action: "install", project: PID, scope: "project" });
       await load(); refreshLive();
       document.getElementById("p-msg").innerHTML = r && r.ok
-        ? '<div class="hint ok">已给这个项目的 AI 装好钩子：以后 AI 写文件自动检查、拦截回传、没修完不让停。</div>'
+        ? '<div class="hint ok">已为该项目安装钩子：AI 修改文件后自动检查，拦截问题回传，未修复完成不会结束。</div>'
         : `<div class="hint bad">安装失败：${esc((r && r.error) || "未知错误")}</div>`;
     };
   }
@@ -1629,64 +1629,64 @@ async function load() {
   const dEl = document.getElementById("p-deliver");
   if (dl.ok) {
     const t = (report && report.generated_at) || p.generated_at;
-    dEl.innerHTML = `<div class="gate-banner ok"><div class="g-title">✓ 现在可以交付</div><div>自动判定：最新代码检查通过、没有未豁免拦截、要求人工确认的都已确认${t ? "（检查于 " + esc(fmtTime(t)) + "）" : ""}。</div></div>`;
+    dEl.innerHTML = `<div class="gate-banner ok"><div class="g-title">✓ 当前可交付</div><div>自动判定：最新代码检查通过、无未豁免拦截项、人工确认项均已签核${t ? "（检查时间 " + esc(fmtTime(t)) + "）" : ""}。</div></div>`;
   } else {
-    dEl.innerHTML = `<div class="gate-banner bad"><div class="g-title">✗ 还不能交付</div><div>自动判定：${esc(deliverReasonsText(dl))}。检查跑完会自动更新，不需要你操作。</div></div>`;
+    dEl.innerHTML = `<div class="gate-banner bad"><div class="g-title">✗ 不可交付</div><div>自动判定：${esc(deliverReasonsText(dl))}。检查完成后将自动更新，无需手动操作。</div></div>`;
   }
-  document.getElementById("p-lanes").innerHTML = (p.lanes || []).length > 1 ? "这个项目有 " + p.lanes.length + " 条检查通道：" + p.lanes.map(l => `<span class="pill ${esc(l.status)}" style="margin-right:4px">${esc(l.lane)} · ${esc(statusLabel(l.status))}</span>`).join(" ") : "";
+  document.getElementById("p-lanes").innerHTML = (p.lanes || []).length > 1 ? "该项目包含 " + p.lanes.length + " 条检查通道：" + p.lanes.map(l => `<span class="pill ${esc(l.status)}" style="margin-right:4px">${esc(l.lane)} · ${esc(statusLabel(l.status))}</span>`).join(" ") : "";
   const findings = (report && report.findings) || p.findings || [];
   const boundAnything = (p.rulepacks || []).length || (p.methodologies || []).length || (p.strategies || []).length;
   if (!boundAnything) {
-    document.getElementById("findings").innerHTML = `<div class="hint warn" style="margin:0">这个项目还没绑定任何检查内容：点下面「＋ 绑定检查内容」，它才会按清单被检查。</div>`;
+    document.getElementById("findings").innerHTML = `<div class="hint warn" style="margin:0">该项目尚未绑定检查内容：点击下方「＋ 绑定检查内容」，选择后即可按清单执行检查。</div>`;
   } else if (!s) {
-    document.getElementById("findings").innerHTML = `<div class="hint info" style="margin:0">还没检查过：保持看板运行会自动检查；也可点右上角「检查一下」。</div>`;
+    document.getElementById("findings").innerHTML = `<div class="hint info" style="margin:0">尚未检查：保持看板运行将自动检查，也可点击右上角「重新检查」。</div>`;
   } else if (!findings.length) {
-    document.getElementById("findings").innerHTML = `<div class="hint ok" style="margin:0">这次检查没有发现问题。${s && s.baselined ? `（另有 ${s.baselined} 条在存量基线内，不阻断）` : ""}</div>`;
+    document.getElementById("findings").innerHTML = `<div class="hint ok" style="margin:0">本次检查未发现问题。${s && s.baselined ? `（另有 ${s.baselined} 条属存量基线，不阻断）` : ""}</div>`;
   } else {
-    const blNote = s && s.baselined ? `<div class="meta" style="margin-top:8px">另有 ${s.baselined} 条在<b>存量基线</b>内（旧问题，不阻断、不计入当前问题；修掉后可用 supervision baseline update 收紧基线）。</div>` : "";
+    const blNote = s && s.baselined ? `<div class="meta" style="margin-top:8px">另有 ${s.baselined} 条问题属<b>存量基线</b>：为旧问题，不阻断、不计入当前问题；修复后可使用 supervision baseline update 收紧基线。</div>` : "";
     document.getElementById("findings").innerHTML = findings.map(findingCard).join("") + blNote;
   }
   document.querySelectorAll(".f-waive").forEach(b => b.onclick = () => openWaive(b.dataset.rule, b.dataset.file));
   document.querySelectorAll(".f-confirm").forEach(b => b.onclick = () => openSign(b.dataset.rule, b.dataset.file));
   document.querySelectorAll(".f-nudge").forEach(b => b.onclick = async () => {
-    b.disabled = true; b.textContent = "督促中…";
+    b.disabled = true; b.textContent = "正在登记";
     const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/nudge`, {
       rule: b.dataset.rule, file: b.dataset.file || null, glob: b.dataset.file || "**/*",
       message: b.dataset.msg || "", fix: b.dataset.fix || "",
     });
     if (!r.ok) {
       b.disabled = false; b.textContent = "督促 AI 修复";
-      document.getElementById("p-msg").innerHTML = `<div class="hint bad">督促失败：${esc(r.error || "")}</div>`;
+      document.getElementById("p-msg").innerHTML = `<div class="hint bad">督促登记失败：${esc(r.error || "")}</div>`;
       return;
     }
-    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已督促 AI 修复「${esc(b.dataset.rule)}」：AI 下次查状态 / 写文件钩子触发时必须先处理这一条（看板无法直接往 AI 对话框弹消息）。</div>`;
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已登记督促「${esc(b.dataset.rule)}」：AI 下次查询状态或写文件钩子触发时必须优先处理该条；看板无法直接向 AI 对话框发送消息。</div>`;
     await load();
   });
   document.querySelectorAll(".f-mute").forEach(b => b.onclick = async () => {
     const ok = await uiConfirm({
-      title: "删除这条提示？",
-      lines: ["以后检查不再显示这条（不修代码、不改规则）。", "可在下方「已删除的检查项」里点「恢复」重新显示。"],
-      okText: "删除",
+      title: "不再显示该条问题",
+      lines: ["后续检查将不再显示这条问题，不修改代码、不改变规则。", "可在下方「已删除的检查项」中点击「恢复显示」重新显示。"],
+      okText: "不再显示",
     });
     if (!ok) return;
     const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/mute`, { rule: b.dataset.rule, glob: b.dataset.file || "**/*" });
     if (!r.ok) { document.getElementById("p-msg").innerHTML = `<div class="hint bad">删除失败：${esc(r.error || "")}</div>`; return; }
-    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已删除这条提示（可在下方「已删除的检查项」恢复）。</div>`;
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已删除该条显示，可在下方「已删除的检查项」中恢复显示。</div>`;
     await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
     await load();
   });
   const pauseBtn = document.getElementById("btn-pause");
   pauseBtn.textContent = p.paused ? "启动监理" : "暂停监理";
-  pauseBtn.title = p.paused ? "恢复这个项目的自动监理（看板盯文件 + AI 钩子 + 状态自动补检）" : "暂停这个项目的自动监理：看板不再盯它、AI 钩子不再拦截、查状态也不自动补检；随时可点「启动监理」恢复";
-  const eff = (w) => w.status === "active" ? (w.days == null ? "生效（长期）" : `生效（还剩 ${w.days} 天）`) : `已过期 ${w.days} 天`;
+  pauseBtn.title = p.paused ? "恢复该项目的自动监理：看板文件监听、AI 钩子、状态查询自动补检" : "暂停该项目的自动监理：看板不再监听文件、AI 钩子不再拦截、查询状态时不自动补检；可随时点击「启动监理」恢复";
+  const eff = (w) => w.status === "active" ? (w.days == null ? "生效中（长期）" : `生效中（剩余 ${w.days} 天）`) : `已过期 ${w.days} 天`;
   const wl = document.getElementById("w-list"), sl = document.getElementById("s-list");
   document.getElementById("w-count").textContent = (p.waivers || []).length;
   document.getElementById("s-count").textContent = (p.signoffs || []).length;
-  wl.innerHTML = (p.waivers || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")} <button class="mini w-unwaive" data-rule="${esc(w.rule)}" data-glob="${esc(w.glob || "**/*")}">恢复检查</button></div>`).join("") || `<div class="meta">暂无「先不管」记录</div>`;
+  wl.innerHTML = (p.waivers || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")} <button class="mini w-unwaive" data-rule="${esc(w.rule)}" data-glob="${esc(w.glob || "**/*")}">恢复检查</button></div>`).join("") || `<div class="meta">暂无豁免记录</div>`;
   wl.querySelectorAll(".w-unwaive").forEach(b => b.onclick = async () => {
     const ok = await uiConfirm({
-      title: "恢复这条检查？",
-      lines: [`会取消这条「先不管」记录：${b.dataset.rule} @ ${b.dataset.glob}，检查立即重新生效。`],
+      title: "恢复该条检查",
+      lines: [`将取消这条豁免记录：${b.dataset.rule} @ ${b.dataset.glob}，检查立即重新生效。`],
       okText: "恢复检查",
     });
     if (!ok) return;
@@ -1698,10 +1698,10 @@ async function load() {
   sl.innerHTML = (p.signoffs || []).map(w => `<div class="waiver-row"><span class="tag ${w.status === "active" ? "active" : "expired"}">${esc(eff(w))}</span><code>${esc(w.rule)}</code> @ ${esc(w.glob || "**/*")} — ${esc(w.reason || "")} · ${esc(w.owner || "-")} · 到期 ${esc(w.expires || "长期")}</div>`).join("") || `<div class="meta">暂无人工确认记录</div>`;
   const ml = document.getElementById("m-list");
   document.getElementById("m-count").textContent = (p.mutes || []).length;
-  ml.innerHTML = (p.mutes || []).map(m => `<div class="waiver-row"><code>${esc(m.rule)}</code> @ ${esc(m.glob || "**/*")} <button class="mini m-restore" data-rule="${esc(m.rule)}" data-glob="${esc(m.glob || "**/*")}">恢复</button></div>`).join("") || `<div class="meta">暂无已删除的检查项</div>`;
+  ml.innerHTML = (p.mutes || []).map(m => `<div class="waiver-row"><code>${esc(m.rule)}</code> @ ${esc(m.glob || "**/*")} <button class="mini m-restore" data-rule="${esc(m.rule)}" data-glob="${esc(m.glob || "**/*")}">恢复显示</button></div>`).join("") || `<div class="meta">暂无已删除的检查项</div>`;
   ml.querySelectorAll(".m-restore").forEach(b => b.onclick = async () => {
     await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/mute_remove`, { rule: b.dataset.rule, glob: b.dataset.glob });
-    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已恢复这条检查。</div>`;
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已恢复显示该条检查。</div>`;
     await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
     await load();
   });
@@ -1718,20 +1718,20 @@ async function loadTrend() {
   try {
     const data = await api("GET", "/api/v1/insights");
     const p = ((data && data.projects) || []).find(x => x.id === PID);
-    if (!p) { bars.innerHTML = `<span class="meta">还没有趋势数据</span>`; tr.textContent = ""; return; }
+    if (!p) { bars.innerHTML = `<span class="meta">暂无趋势数据</span>`; tr.textContent = ""; return; }
     const hist = (p.history || []).slice(-40);
     bars.innerHTML = hist.length ? hist.map(h => {
       const bad = (h.block || 0) + (h.warn || 0) + (h.review || 0) + (h.error || 0);
       const height = Math.max(6, Math.min(50, 8 + bad * 6));
       const cls = h.block ? "red" : bad ? "yellow" : "green";
-      return `<span class="t-bar ${cls}" style="height:${height}px" title="${esc(fmtTime(h.generated_at))} · 拦截 ${h.block || 0} · 提醒 ${h.warn || 0} · 待确认 ${h.review || 0} · 豁免 ${h.waived || 0}"></span>`;
-    }).join("") : `<span class="meta">还没有检查记录</span>`;
+      return `<span class="t-bar ${cls}" style="height:${height}px" title="${esc(fmtTime(h.generated_at))} · 拦截 ${h.block || 0} · 提醒 ${h.warn || 0} · 人工确认 ${h.review || 0} · 豁免 ${h.waived || 0}"></span>`;
+    }).join("") : `<span class="meta">暂无检查记录</span>`;
     const rules = p.top_rules || [];
     tr.innerHTML = rules.length
-      ? "历次报告里最常命中的规则：" + rules.map(r => `<span class="tag-chip" style="margin:2px 4px 0 0">${esc(r.rule_id)} × ${r.count}</span>`).join(" ")
-      : "还没有命中记录";
+      ? "历次报告中最常命中的规则：" + rules.map(r => `<span class="tag-chip" style="margin:2px 4px 0 0">${esc(r.rule_id)} × ${r.count}</span>`).join(" ")
+      : "暂无命中记录";
   } catch (e) {
-    bars.innerHTML = `<span class="meta">趋势加载失败</span>`;
+    bars.innerHTML = `<span class="meta">趋势数据加载失败</span>`;
   }
 }
 
@@ -1757,7 +1757,7 @@ document.getElementById("waive-save").onclick = async () => {
   let expires = "";
   if (term === "custom") {
     expires = document.getElementById("waive-expires").value.trim();
-    if (!expires) { msg.className = "hint warn"; msg.textContent = "选了自定义日期就要填到哪天（YYYY-MM-DD）。"; return; }
+    if (!expires) { msg.className = "hint warn"; msg.textContent = "选择自定义日期后需填写到期日期（YYYY-MM-DD）。"; return; }
   } else if (term !== "forever") {
     const d = new Date(Date.now() + Number(term) * 86400000);
     expires = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -1765,9 +1765,9 @@ document.getElementById("waive-save").onclick = async () => {
   const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/waivers`, {
     rule: WAIVE_CTX.rule, glob: WAIVE_CTX.file || "**/*", reason, expires, owner: document.getElementById("waive-owner").value.trim(),
   });
-  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "没保存成功：" + (r.error || "请检查填写"); return; }
+  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "保存失败：" + (r.error || "请检查所填内容"); return; }
   document.getElementById("waive-modal").hidden = true;
-  document.getElementById("p-msg").innerHTML = `<div class="hint ok">${expires ? `已加入「先不管」：到期 ${esc(expires)} 前不再提示。` : "已加入「先不管」：一直有效（可在下方记录里点「恢复检查」）。"}</div>`;
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">${expires ? `已加入豁免记录：${esc(expires)} 到期前不再提示。` : "已加入豁免记录：长期有效，可在下方记录中点击「恢复检查」取消。"}</div>`;
   await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
   await load();
 };
@@ -1787,9 +1787,9 @@ document.getElementById("sign-save").onclick = async () => {
   const exp = document.getElementById("sign-expires").value.trim();
   if (exp) body.expires = exp;
   const r = await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/signoffs`, body);
-  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "确认没保存成功：" + (r.error || "请填写确认理由"); return; }
+  if (!r.ok) { msg.className = "hint bad"; msg.textContent = "确认记录保存失败：" + (r.error || "请填写确认理由"); return; }
   document.getElementById("sign-modal").hidden = true;
-  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已确认，并重新检查过。</div>`;
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已确认，并已重新检查。</div>`;
   await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
   await load();
 };
@@ -1797,8 +1797,8 @@ document.getElementById("sign-save").onclick = async () => {
 async function unbindChip(kind, id) {
   const names = { rulepacks: "规则包", methodologies: "方法论", strategies: "策略" };
   const ok = await uiConfirm({
-    title: `解绑「${id}」？`,
-    lines: [`只从本项目拿掉这个${names[kind]}；它还在监理库里，可随时再绑。`, "以后检查不再包含它（历史报告保留）。", kind === "methodologies" ? "已经复制到项目里的检查脚本文件不会删。" : "不会动你项目里的任何文件。"],
+    title: `解绑「${id}」`,
+    lines: [`仅从本项目取消绑定该${names[kind]}；其仍保留在监理库中，可随时重新绑定。`, "后续检查不再包含它（历史报告保留）。", kind === "methodologies" ? "已复制到项目内的检查脚本文件不会被删除。" : "不会修改项目内的任何文件。"],
     okText: "解绑",
   });
   if (!ok) return;
@@ -1830,10 +1830,10 @@ async function openBind() {
     const cmdTxt = (p.command_count || 0) > 0 ? " · 含运行命令 " + p.command_count + " 条" : "";
     return { id: p.id, _name: p.name || p.id, _meta: tag + " · " + p.rule_count + " 条规则" + cmdTxt, _desc: p.description };
   });
-  const meths = allMeths.filter(m => m.scope !== "project" || m.project === PID).map(m => ({ id: m.id, _name: m.name || m.id, _meta: (m.scope === "project" ? "项目级 · 仅本项目可用 · " : "") + `方法论 · 自动检查 ${m.program_count} 个检查程序 · 文字要求 ${m.gate_count} 门禁 / ${m.redline_count || 0} 红线` + ((m.rulepacks || []).length ? " · 绑定 = 用它的规则包 + 接入检查程序" : " · 只有清单，不能绑定"), _desc: m.description, _disabled: !(m.rulepacks || []).length }));
-  const body = group("规则包（挑要用的，可多选——全部生效）", "rulepack", packs, curRp) + group("方法论（整套做法：绑定 = 用它的规则包 + 接入检查程序）", "methodology", meths, curM);
-  const hiddenNote = hidden ? `<div class="meta" style="margin:0 0 6px">另有 ${hidden} 个属于其它项目的项目级内容不在此列出（别的项目不能勾选、也不能引用）。</div>` : "";
-  document.getElementById("bind-pick").innerHTML = hiddenNote + (body || `<div class="hint info" style="margin:0">监理库里还没有检查内容——到「监理库」导入规则包 / 方法论，或先回「我的项目」点「一键体验示例」。</div>`);
+  const meths = allMeths.filter(m => m.scope !== "project" || m.project === PID).map(m => ({ id: m.id, _name: m.name || m.id, _meta: (m.scope === "project" ? "项目级 · 仅本项目可用 · " : "") + `方法论 · 自动检查：${m.program_count} 个检查程序 · 文字要求：${m.gate_count} 条门禁、${m.redline_count || 0} 条红线` + ((m.rulepacks || []).length ? " · 绑定即使用其规则包并接入检查程序" : " · 只有清单，不能绑定"), _desc: m.description, _disabled: !(m.rulepacks || []).length }));
+  const body = group("规则包（可多选，全部生效）", "rulepack", packs, curRp) + group("方法论（整套做法：绑定即使用其规则包并接入检查程序）", "methodology", meths, curM);
+  const hiddenNote = hidden ? `<div class="meta" style="margin:0 0 6px">另有 ${hidden} 个属于其他项目的项目级内容，不在此列出（其他项目不能勾选，也不能引用）。</div>` : "";
+  document.getElementById("bind-pick").innerHTML = hiddenNote + (body || `<div class="hint info" style="margin:0">监理库暂无检查内容：请前往「监理库」导入规则包或方法论，或先返回「我的项目」点击「生成示例项目」。</div>`);
   document.querySelectorAll("#bind-pick input").forEach(cb => cb.onchange = () => cb.closest(".pick-card").classList.toggle("on", cb.checked));
   const bm = document.getElementById("bind-msg"); bm.className = "meta"; bm.textContent = "";
   document.getElementById("bind-modal").hidden = false;
@@ -1854,25 +1854,25 @@ document.getElementById("bind-save").onclick = async () => {
   if (rpD.add.length || rpD.remove.length) calls.push(api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/rulepacks`, rpD));
   if (mD.add.length || mD.remove.length) calls.push(api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/methodologies`, mD));
   if (sD.add.length || sD.remove.length) calls.push(api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/strategies`, sD));
-  if (!calls.length) { msg.className = "meta"; msg.textContent = "没有改动"; return; }
+  if (!calls.length) { msg.className = "meta"; msg.textContent = "无改动"; return; }
   const results = await Promise.all(calls);
   const failed = results.find(r => r && r.ok === false);
   if (failed) { msg.className = "hint bad"; msg.textContent = "保存失败：" + (failed.error || JSON.stringify(failed)); return; }
   for (const mid of mD.add) await api("POST", "/api/v1/methodologies/apply", { id: mid, project: PID });
   document.getElementById("bind-modal").hidden = true;
-  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已保存，正在重新检查…</div>`;
+  document.getElementById("p-msg").innerHTML = `<div class="hint ok">已保存，正在重新检查。</div>`;
   await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {});
   await load();
 };
 
 document.getElementById("btn-check-fallback").onclick = async () => {
   const b = document.getElementById("btn-check-fallback");
-  b.disabled = true; b.textContent = "检查中…";
+  b.disabled = true; b.textContent = "正在检查";
   try { await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {}); }
   finally {
-    b.disabled = false; b.textContent = "立即重查";
+    b.disabled = false; b.textContent = "重新检查";
     await load();
-    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已重新检查，进度和「可交付」判定已刷新。</div>`;
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已重新检查，进度与「可交付」判定已刷新。</div>`;
   }
 };
 document.getElementById("btn-pause").onclick = async () => {
@@ -1883,10 +1883,10 @@ document.getElementById("btn-pause").onclick = async () => {
     return;
   }
   const ok = await uiConfirm({
-    title: "暂停监理？",
+    title: "暂停该项目的监理",
     lines: [
-      "暂停后：看板不再盯这个项目、AI 写文件不会被自动检查/拦截、查状态也不会自动补检。",
-      "不会动你项目里的任何文件；想恢复时点「启动监理」即可。",
+      "暂停后：看板不再监听该项目文件，AI 写入文件不会被自动检查与拦截，查询状态时也不自动补检。",
+      "不会修改项目内的任何文件；恢复请点击「启动监理」。",
     ],
     okText: "暂停监理",
     danger: true,
@@ -1897,8 +1897,8 @@ document.getElementById("btn-pause").onclick = async () => {
 };
 document.getElementById("btn-remove").onclick = async () => {
   const ok = await uiConfirm({
-    title: `删除项目登记「${CUR ? CUR.name : PID}」？`,
-    lines: ["会删掉：本平台里这个项目的检查结果、历史报告、豁免与确认记录、监理日志。", "不会动：你项目文件夹里的任何文件。", "想再监理：重新登记同一个文件夹即可，旧记录不会恢复。"],
+    title: `删除项目登记「${CUR ? CUR.name : PID}」`,
+    lines: ["将删除：本平台内该项目的检查结果、历史报告、豁免与确认记录、监理日志。", "不会修改：项目文件夹内的任何文件。", "如需重新监理：再次登记同一文件夹即可，历史记录不会恢复。"],
     okText: "删除登记",
     danger: true,
   });
@@ -1949,33 +1949,33 @@ LIBRARY_HTML = (
   <div class="page-head">
     <div>
       <h1 class="page-title">监理库</h1>
-      <p class="page-sub">这里放「检查什么」：导入一次，可以绑定到任意多个项目。</p>
+      <p class="page-sub">本页面管理检查内容：导入一次，可绑定到任意多个项目。</p>
     </div>
   </div>
 
-  <p class="lib-lead" id="lib-map"><b>层级关系：</b>方法论（来源）→ 规则（最小单元 · 可复用）→ 规则包（唯一绑到项目上的）→ 项目。规则包 / 方法论分两级：<b>通用级</b>（任何项目都能绑）和<b>项目级</b>（只属于某个项目——检查的文件、跑的脚本都在那个项目里，如 my-app 的架构门禁；<b>别的项目不能勾选、也不能引用它的规则</b>）。</p>
+  <p class="lib-lead" id="lib-map"><b>层级关系：</b>方法论（来源）、规则（最小单元，可复用）、规则包（绑定到项目的唯一单位）、项目，逐级构成。规则包与方法论分两个层级：<b>通用级</b>（任何项目均可绑定）与<b>项目级</b>（仅属于某个项目：检查的文件、运行的脚本均在该项目内，例如 my-app 的架构门禁；<b>其他项目不能勾选，也不能引用其规则</b>）。</p>
   <div class="lib-hier">
     <div class="hier-box">
       <div class="h-t">方法论 · 来源</div>
-      <div class="h-d"><b>方法论 = 别人整理的一整套做法</b>：文档（门禁 / 红线）、可选检查程序、可选规则文件。它是导入来源，不是执行层。</div>
+      <div class="h-d"><b>方法论：可导入的检查知识来源</b>，包含文档（门禁、红线）、可选检查程序、可选规则文件。方法论是导入来源，不是执行层。</div>
     </div>
     <div class="hier-arrow">导入<br>→ 产出</div>
     <div class="hier-box">
       <div class="h-t">规则 · 最小单元 · 可复用</div>
-      <div class="h-d"><b>规则</b>是一条条检查项，真正执行检查的就是它（查法：内置检查 / 运行命令 / 运行脚本 / AI 审阅 / 提示词）。同一 id 可被多个规则包引用复用；「运行命令」类规则会在被绑项目里执行一条命令——通常是项目专属的（如 my-app 的 tools/check.py）。</div>
+      <div class="h-d"><b>规则</b>是逐条检查项，实际执行的检查即由规则完成（检查方式：内置检查、运行命令、运行脚本、AI 审阅、提示词）。同一 id 可被多个规则包引用复用；「运行命令」类规则会在被绑定项目内执行一条命令，通常为该项目的专属配置（例如 my-app 的 tools/check.py）。</div>
     </div>
-    <div class="hier-arrow">挑规则<br>→ 打包</div>
+    <div class="hier-arrow">选规则<br>→ 打包</div>
     <div class="hier-box core">
       <div class="h-t">规则包 · 唯一绑定单位</div>
-      <div class="h-d"><b>规则包 = 一组规则的打包</b>（唯一绑到项目上的东西）：可来自不同来源，可调严（升级为拦截 / 要求本人确认）。</div>
+      <div class="h-d"><b>规则包：一组检查规则，绑定到项目的唯一单位</b>：规则可来自不同来源，可调严（升级为拦截或要求本人确认）。</div>
     </div>
     <div class="hier-arrow">绑定<br>→</div>
     <div class="hier-box">
       <div class="h-t">项目</div>
-      <div class="h-d">项目只绑<b>规则包</b>（可绑多个，全部生效；同一条规则命中多个包按最严算、不重复跑）。</div>
+      <div class="h-d">项目仅绑定<b>规则包</b>：可绑定多个，全部生效；同一规则命中多个规则包时按最严格级别计算，不重复执行。</div>
     </div>
   </div>
-  <p class="lib-note"><b>三种玩法：</b>① 导入现成的规则包 → 直接绑项目；② 导入方法论 → 自动产出规则并打成一个规则包（在「规则包」里带「来自方法论」标）→ 绑项目；③ 想把几个来源的规则合起来 / 把提醒升级为拦截 → 在「规则包」里点「＋ 组合规则包」，挑规则打成一包。方法论不直接绑项目——绑的是它产出的规则包（方法论页也可以一键把它的规则包绑到项目 + 接入检查程序）。</p>
+  <p class="lib-note"><b>三种使用方式：</b>① 导入现成规则包，直接绑定项目；② 导入方法论，自动产出规则并打成规则包（在「规则包」页标记「来自方法论」），再绑定项目；③ 需要合并多个来源的规则，或将提醒升级为拦截，在「规则包」页点击「＋ 组合规则包」，挑选规则打成一包。方法论不直接绑定项目，实际绑定的是其生成的规则包；方法论页支持一键将其规则包绑定到项目并接入检查程序。</p>
 
   <div class="tabs">
     <button class="tab-btn on" data-tab="rulepacks">规则包</button>
@@ -1983,17 +1983,17 @@ LIBRARY_HTML = (
   </div>
 
   <div class="tab-panel" id="tab-rulepacks">
-    <div class="tab-explain"><b>规则包 = 一组检查规则（也是唯一绑到项目上的东西）</b>每条规则写明一种查法：文件命名、尺寸大小、禁用词、图片体积……检查时逐条对照，不达标就报给你。
-      <div class="ex">例：《像素美术基础规范》= 素材名必须小写、单张图不超过 512×512、单张不超过 32KB、代码引用的素材必须存在。</div>
-      <div class="meta" style="margin-top:6px"><b>谁来写都行：</b>你、同事、或让 AI 助手把规范写成规则包（manifest + 好坏样例）再导入。想把几个包的规则合起来、或把某条「提醒」升级为「拦截」→ 用右上角<b>「＋ 组合规则包」</b>挑规则打成一包（规则复用，不复制、不用建别的概念）。</div></div>
+    <div class="tab-explain"><b>规则包：一组检查规则，绑定到项目的唯一单位。</b>每条规则写明一种检查方式，例如文件命名、尺寸大小、禁用词、图片体积；检查时逐条对照，不达标即报出问题。
+      <div class="ex">例如：《像素美术基础规范》要求素材名必须小写、单张图不超过 512×512、单张不超过 32KB、代码引用的素材必须存在。</div>
+      <div class="meta" style="margin-top:6px"><b>编写方式：</b>可由人工编写，也可由 AI 助手按规范生成规则包（manifest 与好坏样例）后导入。需要合并多个规则包的规则，或将某条「提醒」升级为「拦截」，使用右上角<b>「＋ 组合规则包」</b>挑选规则打成一包（规则为引用复用，不复制，不引入其他概念）。</div></div>
     <section>
       <h2>导入规则包</h2>
-      <div class="dropzone" id="rp-drop">把规则包 zip 拖到这里，或点击选择文件（可一次多选）
-        <small>规则包由作者导出，或让 AI 助手按规范生成后导入</small>
+      <div class="dropzone" id="rp-drop">将规则包 zip 拖拽至此，或点击选择文件（支持多选）
+        <small>规则包可由作者导出，或由 AI 助手按规范生成后导入</small>
       </div>
       <input type="file" id="rp-files" accept=".zip" multiple hidden>
       <div class="row" style="margin-top:12px">
-        <label class="inline"><input type="checkbox" id="trust-script"> 这个规则包自带检查脚本：我信任作者，允许运行</label>
+        <label class="inline"><input type="checkbox" id="trust-script"> 该规则包自带检查脚本：信任作者并允许运行</label>
       </div>
       <div id="rp-imp-msg"></div>
     </section>
@@ -2003,34 +2003,34 @@ LIBRARY_HTML = (
         <button class="primary" id="rp-compose" style="margin-left:auto">＋ 组合规则包</button>
         <button id="rp-export-all">全部导出（zip）</button>
       </div>
-      <div class="meta" style="margin-top:-6px">「已验证」= 自带好坏样例并试跑通过；「未验证」= 没带样例，里面的「拦截」会按「提醒」处理。全部导出可备份或分享，在别的电脑拖进来就能导入。</div>
+      <div class="meta" style="margin-top:-6px">「已验证」：自带好坏样例并试跑通过；「未验证」：未附带样例，其中的「拦截」按「提醒」处理。全部导出可用于备份或分享，在其他电脑导入即可恢复。</div>
       <div class="scope-tabs" id="rp-scope-tabs" role="tablist" aria-label="规则包层级">
         <button class="scope-tab on" data-scope="generic">通用级<span class="cnt" id="rp-cnt-generic"></span></button>
         <button class="scope-tab" data-scope="project">项目级<span class="cnt" id="rp-cnt-project"></span></button>
       </div>
       <div class="meta scope-note" id="rp-scope-note"></div>
-      <div id="rp-list" class="lib-list"><span class="meta">加载中…</span></div>
+      <div id="rp-list" class="lib-list"><span class="meta">正在加载</span></div>
     </section>
   </div>
 
   <div class="tab-panel" id="tab-methodologies" hidden>
-    <div class="tab-explain"><b>方法论 = 别人整理的一整套做法（导入来源）</b>里面有三类东西：<b>① 文档</b>（门禁 / 红线 / 指南——只是文字要求，<b>不会自动逐条检查</b>）；<b>② 检查程序</b>（可选，scripts/ 下的脚本）；<b>③ 规则文件</b>（可选，rules/*.json / rulepack.json）。导入时：每个<b>检查程序</b>生成 <b>2 条规则</b>（「检查程序已接入项目」+「检查程序能跑通（运行命令）」），规则文件原样成为规则，统一打进它生成的规则包 <code>&lt;id&gt;.gates</code>；门禁/红线只进《检查清单》，不假装能自动判。<b>绑定方法论 = 绑定它生成的规则包 + 把检查程序复制进项目并允许运行</b>。
-      <div class="ex">例：《导出卫生检查套件》= 2 条门禁文字 + 1 个检查程序（scripts/check_export.py）→ 导入后生成 1 个规则包、2 条规则（程序已接入 + 程序能跑通）；2 条门禁文字不会自动检查。只有文字、没有检查程序和规则文件的方法论只保存清单，不能绑定。</div>
-      <div class="meta" style="margin-top:6px"><b>谁来写：</b>团队 / 领域专家 / 你自己总结的整套做法；AI 也能帮你写——把门禁表 + 规则文件 + 检查程序整理成 methodology.json（或 SKILL.md）再导入。<b>只给一个项目用不必写方法论——写规则包就够。</b></div></div>
+    <div class="tab-explain"><b>方法论：可导入的检查知识来源</b>，包含三类内容：<b>① 文档</b>（门禁、红线、指南，为文字要求，<b>不自动逐条检查</b>）；<b>② 检查程序</b>（可选，scripts/ 下的脚本）；<b>③ 规则文件</b>（可选，rules/*.json / rulepack.json）。导入时：每个<b>检查程序</b>生成 <b>2 条规则</b>（「检查程序已接入项目」与「检查程序运行通过（运行命令）」）；规则文件原样成为规则，统一打入其生成的规则包 <code>&lt;id&gt;.gates</code>；门禁与红线仅写入《检查清单》，不作为自动检查项。<b>绑定方法论即绑定其生成的规则包，并将检查程序复制进项目且允许运行</b>。
+      <div class="ex">例如：《导出卫生检查套件》含 2 条门禁文字与 1 个检查程序（scripts/check_export.py），导入后生成 1 个规则包、2 条规则（程序已接入、程序运行通过）；2 条门禁文字不自动检查。仅有文字、没有检查程序和规则文件的方法论只保存清单，不能绑定。</div>
+      <div class="meta" style="margin-top:6px"><b>编写方式：</b>可由团队、领域专家或个人总结整套做法，也可由 AI 协助编写；将门禁表、规则文件、检查程序整理为 methodology.json（或 SKILL.md）后导入。<b>仅单个项目使用时无需编写方法论，直接编写规则包即可。</b></div></div>
     <section>
       <h2>导入方法论</h2>
-      <div class="dropzone" id="m-drop">把方法论 zip 拖到这里，或点击选择（可多选）
-        <small>别人整理的 Skill 文件夹 / methodology.json / Markdown 表格，压成 zip 即可</small>
+      <div class="dropzone" id="m-drop">将方法论 zip 拖拽至此，或点击选择（支持多选）
+        <small>他人整理的 Skill 文件夹、methodology.json 或 Markdown 表格，压缩为 zip 后即可导入</small>
       </div>
       <input type="file" id="m-files" accept=".zip" multiple hidden>
       <div class="row" style="margin-top:12px">
-        <label>或者：本机路径（文件夹 / zip / 文件）<input type="text" id="m-path" style="width:330px" placeholder="examples/methodologies/export-kit"></label>
+        <label>或填写本机路径（文件夹 / zip / 文件）<input type="text" id="m-path" style="width:330px" placeholder="examples/methodologies/export-kit"></label>
         <button class="primary" id="m-import-btn">导入方法论</button>
       </div>
       <div class="row">
-        <label class="inline"><input type="checkbox" id="m-trust"> 信任自带规则包里的检查脚本（会运行作者写的脚本）</label>
-        <label class="inline"><input type="checkbox" id="m-llm"> 顺便生成 AI 审阅规则（可选，需先在设置里配好模型）</label>
-        <label class="inline"><input type="checkbox" id="m-extract"> 让 AI 从文字里提取检查项草稿（可选）</label>
+        <label class="inline"><input type="checkbox" id="m-trust"> 信任其规则包自带的检查脚本（导入后将运行作者编写的脚本）</label>
+        <label class="inline"><input type="checkbox" id="m-llm"> 同时生成 AI 审阅规则（可选，需先在设置页面配置模型）</label>
+        <label class="inline"><input type="checkbox" id="m-extract"> 由 AI 从文字内容提取检查项草稿（可选）</label>
       </div>
       <div id="m-imp-msg"></div>
     </section>
@@ -2041,7 +2041,7 @@ LIBRARY_HTML = (
         <button class="scope-tab" data-scope="project">项目级<span class="cnt" id="m-cnt-project"></span></button>
       </div>
       <div class="meta scope-note" id="m-scope-note"></div>
-      <div id="m-list" class="lib-list"><span class="meta">加载中…</span></div>
+      <div id="m-list" class="lib-list"><span class="meta">正在加载</span></div>
     </section>
   </div>
 
@@ -2061,18 +2061,18 @@ LIBRARY_HTML = (
   </div>
   <div class="modal" id="compose-modal" hidden>
     <div class="modal-box wide">
-      <div class="row" style="align-items:center;margin-bottom:0"><h2 style="margin:0" id="cm-title">组合规则包（挑规则打成一包）</h2><button id="cm-close" style="margin-left:auto">关闭</button></div>
-      <div class="hint info" style="margin:0"><b>规则可以复用：</b>从下面所有规则里挑需要的，打成一个新规则包——被挑的规则还是原来那条（引用复用，不复制）；同一规则可被多个规则包编入。想加严就在这一行把级别改成「拦截」。<b>注意：</b>带「命令」的规则会在被绑项目里跑脚本（常是某项目专属，如 my-app 的 tools/*.py）——只有通用规则（命名 / 禁用词 / 体积…）才适合跨项目复用；<b>勾选了「项目级」规则包的规则，组合包会自动带上那个项目的归属，只能绑那个项目</b>。</div>
-      <div class="row"><label style="flex:1;min-width:220px">规则包名称（必填）<input type="text" id="cm-name" placeholder="比如：上线严格版"></label>
-        <label style="flex:1;min-width:220px">说明（可选）<input type="text" id="cm-desc" placeholder="给正式上线用的更严检查"></label></div>
-      <label class="inline" style="margin:0"><input type="checkbox" id="cm-req"> 发布前验收时，「待确认」项必须由我本人确认过才放行</label>
-      <div id="cm-rules" class="cm-rules"><span class="meta">加载中…</span></div>
+      <div class="row" style="align-items:center;margin-bottom:0"><h2 style="margin:0" id="cm-title">组合规则包（选择规则打成一包）</h2><button id="cm-close" style="margin-left:auto">关闭</button></div>
+      <div class="hint info" style="margin:0"><b>规则复用：</b>从以下规则中选择所需项，打成新规则包；被选中的规则仍为原规则（引用复用，不复制），同一规则可被多个规则包编入。需要加严时，在该行将级别改为「拦截」。<b>注意：</b>含「运行命令」的规则会在被绑定项目内执行脚本，通常为某项目专属（例如 my-app 的 tools/*.py）；仅通用规则（命名、禁用词、体积等）适合跨项目复用；<b>勾选「项目级」规则包的规则后，组合包自动归属该项目，只能绑定该项目</b>。</div>
+      <div class="row"><label style="flex:1;min-width:220px">规则包名称（必填）<input type="text" id="cm-name" placeholder="例如：上线严格版"></label>
+        <label style="flex:1;min-width:220px">说明（可选）<input type="text" id="cm-desc" placeholder="用于正式上线的更严格检查"></label></div>
+      <label class="inline" style="margin:0"><input type="checkbox" id="cm-req"> 发布前验收时，「人工确认」项必须由本人确认后方可放行</label>
+      <div id="cm-rules" class="cm-rules"><span class="meta">正在加载</span></div>
       <div class="row"><button class="primary big" id="cm-save">保存为规则包</button><span id="cm-msg" class="meta"></span></div>
     </div>
   </div>
   <div class="modal" id="bind-proj-modal" hidden>
     <div class="modal-box">
-      <div class="row" style="align-items:center"><h2 style="margin:0" id="bp-title">绑定到哪些项目？</h2><button id="bp-close" style="margin-left:auto">关闭</button></div>
+      <div class="row" style="align-items:center"><h2 style="margin:0" id="bp-title">选择绑定项目</h2><button id="bp-close" style="margin-left:auto">关闭</button></div>
       <div class="meta" id="bp-desc" style="margin:0"></div>
       <div id="bp-list" class="pick-list" style="margin-top:8px"></div>
       <div class="row"><button class="primary big" id="bp-save">保存绑定</button><span id="bp-msg"></span></div>
@@ -2099,7 +2099,7 @@ let M_SCOPE = "generic";
 function boundTo(kind, id) { return PROJECTS.filter(p => (p[kind] || []).includes(id)).map(p => p.id); }
 function boundChips(kind, id, cls) {
   const ps = boundTo(kind, id);
-  if (!ps.length) return `<span class="meta" style="margin:0">还没绑定到项目</span>`;
+  if (!ps.length) return `<span class="meta" style="margin:0">尚未绑定到项目</span>`;
   return ps.map(p => `<span class="tag-chip">${esc(p)}<button class="x ${cls}" data-id="${esc(id)}" data-project="${esc(p)}" title="解绑">✕</button></span>`).join("");
 }
 function hintEl(id, cls, text) { const el = document.getElementById(id); if (el) el.innerHTML = text ? `<div class="hint ${cls}">${text}</div>` : ""; }
@@ -2113,22 +2113,22 @@ async function refreshProjects() {
 let BIND_PROJ = null;
 function openBindProj(kind, id) {
   const msgId = kind === "strategies" ? "st-msg" : "m-imp-msg";
-  if (!PROJECTS.length) { hintEl(msgId, "warn", "还没有登记项目：先去「登记新项目」，再回来绑定。"); return; }
+  if (!PROJECTS.length) { hintEl(msgId, "warn", "尚未登记项目：请先前往「登记新项目」，再返回本页绑定。"); return; }
   const cur = new Set(boundTo(kind, id));
   BIND_PROJ = { kind, id, cur };
   const kindCn = kind === "strategies" ? "策略" : "方法论";
   const mObj = kind === "methodologies" ? (METHS.find(x => x.id === id) || {}) : {};
   const projOnly = mObj.scope === "project" ? (mObj.project || "") : null;
-  document.getElementById("bp-title").textContent = `把${kindCn}《${id}》绑定到哪些项目？（可多选）`;
+  document.getElementById("bp-title").textContent = `将${kindCn}《${id}》绑定到项目（可多选）`;
   document.getElementById("bp-desc").textContent = (kind === "strategies"
-    ? "勾上就给这些项目用；取消勾选并保存就是解绑。绑到项目后它是一条单独的检查通道。"
-    : "勾上就给这些项目用，并自动把它自带的检查程序接入项目（同名文件不覆盖）；取消勾选并保存就是解绑。")
-    + (projOnly ? ` 这是项目级（只属于项目 ${projOnly}）：只能绑到它，别的项目不能勾选。` : "");
+    ? "勾选即为这些项目绑定；取消勾选并保存即解绑。绑定后它作为独立检查通道生效。"
+    : "勾选即为这些项目绑定，并自动将其自带的检查程序接入项目（同名文件不覆盖）；取消勾选并保存即解绑。")
+    + (projOnly ? ` 该内容为项目级，仅属于项目 ${projOnly}：只能绑定该项目，其他项目不可勾选。` : "");
   document.getElementById("bp-list").innerHTML = PROJECTS.map(p => {
     const on = cur.has(p.id);
     const blocked = !!projOnly && p.id !== projOnly && !on;
     return `<label class="pick-card ${on ? "on" : ""}"><input type="checkbox" value="${esc(p.id)}" ${on ? "checked" : ""} ${blocked ? "disabled" : ""}>
-      <span><span class="pk-name">${esc(p.name || p.id)}</span> <span class="pk-meta">${esc(p.id)}${p.path ? " · " + esc(p.path) : ""}${blocked ? " · 其它项目不能绑（项目级）" : ""}</span></span></label>`;
+      <span><span class="pk-name">${esc(p.name || p.id)}</span> <span class="pk-meta">${esc(p.id)}${p.path ? " · " + esc(p.path) : ""}${blocked ? " · 其他项目不可绑定（项目级）" : ""}</span></span></label>`;
   }).join("");
   document.querySelectorAll("#bp-list input").forEach(cb => cb.onchange = () => cb.closest(".pick-card").classList.toggle("on", cb.checked));
   document.getElementById("bp-msg").textContent = "";
@@ -2141,7 +2141,7 @@ document.getElementById("bp-save").onclick = async () => {
   const sel = new Set([...document.querySelectorAll("#bp-list input:checked")].map(x => x.value));
   const add = [...sel].filter(x => !cur.has(x));
   const remove = [...cur].filter(x => !sel.has(x));
-  if (!add.length && !remove.length) { document.getElementById("bp-msg").textContent = "没有改动"; return; }
+  if (!add.length && !remove.length) { document.getElementById("bp-msg").textContent = "无改动"; return; }
   const msgId = kind === "strategies" ? "st-msg" : "m-imp-msg";
   const kindCn = kind === "strategies" ? "策略" : "方法论";
   const fails = [];
@@ -2161,12 +2161,12 @@ document.getElementById("bp-save").onclick = async () => {
   }
   document.getElementById("bind-proj-modal").hidden = true;
   if (fails.length) {
-    hintEl(msgId, "bad", "部分项目没成功：" + esc(fails.join("；")));
+    hintEl(msgId, "bad", "部分项目操作失败：" + esc(fails.join("；")));
   } else {
     const bits = [];
     if (add.length) bits.push("已绑定到 " + add.join("、"));
     if (remove.length) bits.push("已解绑 " + remove.join("、"));
-    hintEl(msgId, "ok", `${kindCn}《${esc(id)}》` + bits.join("；") + (progNotes.length ? "；已接入程序 → " + esc(progNotes.join("；")) : "") + "。");
+    hintEl(msgId, "ok", `${kindCn}《${esc(id)}》` + bits.join("；") + (progNotes.length ? "；已接入程序：" + esc(progNotes.join("；")) : "") + "。");
   }
   await refreshAll();
 };
@@ -2174,14 +2174,14 @@ document.getElementById("bp-save").onclick = async () => {
 // ---------------- 规则包 ----------------
 async function uploadPacks(files) {
   const zips = files.filter(f => f.name.toLowerCase().endsWith(".zip"));
-  if (!zips.length) { hintEl("rp-imp-msg", "warn", "先选择 .zip 规则包文件。"); return; }
+  if (!zips.length) { hintEl("rp-imp-msg", "warn", "请先选择 .zip 格式的规则包文件。"); return; }
   const trust = document.getElementById("trust-script").checked;
   const lines = [];
   let bad = 0;
   for (const f of zips) {
     try {
       const data = await api("POST", "/api/v1/rulepacks/import", { zip_base64: await fileToB64(f), trust_script: trust });
-      if (data.ok) lines.push("已导入《" + (data.pack.name || data.pack.id) + "》： " + data.pack.rule_count + " 条规则" + (data.pack.verified ? "，已验证（样例试跑通过）" : "，未验证（拦截会按提醒处理）"));
+      if (data.ok) lines.push("已导入《" + (data.pack.name || data.pack.id) + "》： " + data.pack.rule_count + " 条规则" + (data.pack.verified ? "，已验证（样例试跑通过）" : "，未验证（拦截按提醒处理）"));
       else { bad++; lines.push("《" + f.name + "》不是有效的规则包 zip：" + (data.error || (data.errors || []).join("；") || "格式不对")); }
     } catch (e) { bad++; lines.push("《" + f.name + "》导入失败：" + e); }
   }
@@ -2205,10 +2205,10 @@ function ruleCard(r) {
   const raw = { id: r.id, kind: r.kind || "builtin", severity: sev, when: r.when || null, check: r.check || null };
   return `<div class="rule-card sev-${esc(cls)}">
     <div class="rc-head"><span class="pill ${cls}">${esc(label)}</span> ${esc(r.title || r.message || r.id)}</div>
-    <div class="rc-line"><b>查什么：</b>${esc(describeCheck(r))}</div>
+    <div class="rc-line"><b>检查内容：</b>${esc(describeCheck(r))}</div>
     <div class="rc-line"><b>适用文件：</b>${esc(describeWhen(r.when))}</div>
     ${r.message && r.message !== r.title ? `<div class="rc-line">${esc(r.message)}</div>` : ""}
-    ${r.fix ? `<div class="rc-fix">怎么改：${esc(r.fix)}</div>` : ""}
+    ${r.fix ? `<div class="rc-fix">修复方法：${esc(r.fix)}</div>` : ""}
     <details class="tech"><summary>技术细节（规则编号 ${esc(r.id)} · 原始参数）</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details>
   </div>`;
 }
@@ -2224,27 +2224,27 @@ async function showPackDetail(id) {
   const authTxt = author === "compose" ? "组合包（规则复用） · " : (author.startsWith("methodology:") ? `来自方法论《${author.slice("methodology:".length)}》 · ` : (author ? "作者 " + author + " · " : ""));
   const scopeProj = p.project || m.project || "";
   const isScoped = (p.scope || m.scope) === "project";
-  const scopeTxt = isScoped ? `项目级 · 只属于 ${scopeProj}` : "通用级";
-  document.getElementById("rp-modal-meta").textContent = `${scopeTxt} · v${p.version} · ${authTxt}${p.verified ? "已验证（样例试跑通过）" : "未验证"} · ${rules.length} 条规则 · 在 ${inUse} 个项目里生效`;
+  const scopeTxt = isScoped ? `项目级 · 仅属于 ${scopeProj}` : "通用级";
+  document.getElementById("rp-modal-meta").textContent = `${scopeTxt} · v${p.version} · ${authTxt}${p.verified ? "已验证（样例试跑通过）" : "未验证"} · ${rules.length} 条规则 · 在 ${inUse} 个项目中生效`;
   const scopeNote = isScoped
-    ? `<div class="hint warn" style="margin:8px 0">这是<b>项目级</b>规则包：只属于项目 <b>${esc(scopeProj)}</b>——其它项目不能绑定它、也不能引用它的规则（用它的规则做组合规则包，组合包同样只归该项目）。</div>` : "";
+    ? `<div class="hint warn" style="margin:8px 0">该规则包为<b>项目级</b>：仅属于项目 <b>${esc(scopeProj)}</b>，其他项目不能绑定它，也不能引用其规则；使用其规则创建的组合规则包同样仅归属该项目。</div>` : "";
   const srcNote = author.startsWith("methodology:")
-    ? `<div class="hint info" style="margin:8px 0">这个规则包是导入方法论时自动生成的：每个<b>检查程序</b>生成 2 条规则（已接入项目 + 能跑通），规则文件原样成为规则；方法论里的门禁 / 红线是文字要求，只进 CHECKLIST，不在这里。</div>` : "";
+    ? `<div class="hint info" style="margin:8px 0">该规则包在导入方法论时自动生成：每个<b>检查程序</b>生成 2 条规则（已接入项目、运行通过），规则文件原样成为规则；方法论中的门禁与红线为文字要求，仅写入 CHECKLIST，不在本包内。</div>` : "";
   const compNote = author === "compose"
-    ? `<div class="hint info" style="margin:8px 0">组合规则包：下面每条规则都来自别的规则包（引用复用，不是抄过来的副本）——标了「来自」的是它所在的原规则包；原规则包更新，这条规则跟着变。</div>` : "";
+    ? `<div class="hint info" style="margin:8px 0">组合规则包：以下每条规则均来自其他规则包（引用复用，非复制副本）；标记「来自」的为其原规则包；原规则包更新后，本包内规则随之使用新内容。</div>` : "";
   const cmdCount = rules.filter(r => r && r.kind === "command").length;
   const pathLine = `<div class="lib-path" style="margin:2px 0 8px">安装位置（全路径）：${esc(p.install_path || "")}</div>`;
   const cmdNote = cmdCount > 0
     ? (author.startsWith("methodology:")
-      ? `<div class="hint info" style="margin:8px 0">这个规则包含 ${cmdCount} 条「运行命令」规则：跑的是<b>方法论自带的检查程序</b>（每个检查程序生成 2 条规则：已接入项目 + 能跑通；绑定方法论时由平台把程序复制进项目 <code>scripts/</code> 并加入命令白名单；退出码 0 算通过）。</div>`
-      : `<div class="hint warn" style="margin:8px 0">这个规则包有 ${cmdCount} 条「运行命令」规则：会在<b>被绑的项目目录</b>里执行命令（如 <code>python3 tools/check_docs.py</code>）——它依赖项目里真有这条命令/脚本，所以通常是<b>项目专属</b>的；绑到别的项目多半跑不通。</div>`) : "";
+      ? `<div class="hint info" style="margin:8px 0">该规则包含 ${cmdCount} 条「运行命令」规则：执行<b>方法论自带的检查程序</b>。每个检查程序生成 2 条规则（已接入项目、运行通过）；绑定方法论时由平台将程序复制进项目 <code>scripts/</code> 并加入命令白名单；退出码 0 为通过。</div>`
+      : `<div class="hint warn" style="margin:8px 0">该规则包含 ${cmdCount} 条「运行命令」规则：将在<b>被绑定项目的目录</b>内执行命令（例如 <code>python3 tools/check_docs.py</code>）。此类规则依赖项目内实际存在对应命令或脚本，通常为<b>项目专属</b>；绑定到其他项目时可能无法执行。</div>`) : "";
   document.getElementById("rp-modal-body").innerHTML = `
-    <p>${esc(m.description || "这个规则包没有写说明。")}</p>
+    <p>${esc(m.description || "该规则包未提供说明。")}</p>
     ${pathLine}
-    <div class="meta" style="margin:0 0 8px">规则包按整包绑定 / 解绑（不拆单条）；要调级别：用「＋ 组合规则包」挑规则时把某条改成「拦截」；要改规则内容：导出 zip 改完再导入，或让 AI 助手用规则包工具改。</div>
+    <div class="meta" style="margin:0 0 8px">规则包按整包绑定或解绑，不拆分单条。调整级别：使用「＋ 组合规则包」选择规则时将某条改为「拦截」。修改规则内容：导出 zip 修改后重新导入，或由 AI 助手通过规则包工具修改。</div>
     ${srcNote}${compNote}${cmdNote}${scopeNote}
-    <div class="hint info" style="margin:8px 0">拦截 = 不合格不能交付 · 提醒 = 只提示 · 待确认 = 要你本人看过确认 · 仅参考 = AI 建议，不拦截</div>
-    ${rules.map(r => ruleCard(r) + ((r && r._src && r._src.pack) ? "" : "")).join("") || `<div class="meta">这个规则包没有可读的规则清单。</div>`}`;
+    <div class="hint info" style="margin:8px 0">拦截：不合格不可交付；提醒：仅提示；人工确认：需本人复核确认；仅参考：AI 建议，不拦截</div>
+    ${rules.map(r => ruleCard(r) + ((r && r._src && r._src.pack) ? "" : "")).join("") || `<div class="meta">该规则包无可读取的规则清单。</div>`}`;
   document.getElementById("rp-modal").hidden = false;
 }
 function renderRulepacks() {
@@ -2254,29 +2254,29 @@ function renderRulepacks() {
     const used = p.used_by || [];
     const via = used.filter(u => u.via !== "direct");
     const viaOnlyProjects = [...new Set(via.map(u => u.project))].filter(x => !direct.includes(x));
-    const countTxt = `已绑定 ${direct.length} 个项目` + (viaOnlyProjects.length ? ` · 经方法论用在 ${viaOnlyProjects.length} 个项目` : "");
-    const viaChips = via.map(u => `<span class="tag-chip" title="方法论绑定时会把它的规则包一并绑到项目">${esc(u.project)} · 经方法论《${esc(u.via_id)}》</span>`).join("");
+    const countTxt = `已绑定 ${direct.length} 个项目` + (viaOnlyProjects.length ? ` · 经方法论用于 ${viaOnlyProjects.length} 个项目` : "");
+    const viaChips = via.map(u => `<span class="tag-chip" title="绑定方法论时，其规则包一并绑定到项目">${esc(u.project)} · 经方法论《${esc(u.via_id)}》</span>`).join("");
     const auth = String(p.author || "");
     const badges = [];
-    if (p.scope === "project") badges.push(`<span class="pill yellow">项目级 · 只属于 ${esc(projNameOf(p))}</span>`);
+    if (p.scope === "project") badges.push(`<span class="pill yellow">项目级 · 仅属于 ${esc(projNameOf(p))}</span>`);
     else badges.push('<span class="pill blue">通用级</span>');
     if (p.composed) badges.push('<span class="pill blue">组合包 · 规则复用</span>');
     if (auth.startsWith("methodology:")) badges.push(`<span class="pill blue">来自方法论《${esc(auth.slice("methodology:".length))}》</span>`);
     if (!p.composed && auth && !auth.startsWith("methodology:")) badges.push(`<span class="pk-meta">作者 ${esc(auth)}</span>`);
     if ((p.command_count || 0) > 0) {
-      if (auth.startsWith("methodology:")) badges.push('<span class="pill gray" title="来自方法论的检查程序：导入时每个检查程序生成 2 条规则（已接入项目 + 能跑通）">来自检查程序 ' + p.command_count + ' 个</span>');
+      if (auth.startsWith("methodology:")) badges.push('<span class="pill gray" title="来自方法论的检查程序：导入时每个检查程序生成 2 条规则（已接入项目、运行通过）">来自检查程序 ' + p.command_count + ' 个</span>');
       else badges.push('<span class="pill yellow">含运行命令 ' + p.command_count + ' 条</span>');
     }
     return `<div class="lib-row">
       <div class="lib-main">
         <div class="lib-name">${esc(p.name || p.id)} <span class="pk-meta">${esc(p.id)} · v${esc(p.version)}</span></div>
-        <div class="lib-desc">${esc(p.description || "（这个规则包没有写说明）")}</div>
+        <div class="lib-desc">${esc(p.description || "（该规则包未提供说明）")}</div>
         <div class="lib-meta"><span>${p.rule_count} 条规则</span><span class="pill ${p.verified ? "green" : "yellow"}">${p.verified ? "已验证" : "未验证"}</span>${badges.join(" ")}<span>${countTxt}</span></div>
         <div class="lib-path">位置：${esc(p.install_path || "")}</div>
         ${(direct.length || via.length) ? `<div class="lib-bound">${direct.length ? boundChips("rulepacks", p.id, "r-detach") : ""}${viaChips}</div>` : ""}
       </div>
       <div class="lib-actions">
-        <button class="rp-detail" data-id="${esc(p.id)}">看规则</button>
+        <button class="rp-detail" data-id="${esc(p.id)}">查看规则</button>
         <button class="rp-export" data-id="${esc(p.id)}">导出 zip</button>
         <button class="rp-rm danger" data-id="${esc(p.id)}">删除</button>
       </div>
@@ -2290,12 +2290,12 @@ function renderRulepacks() {
   document.querySelectorAll("#rp-scope-tabs .scope-tab").forEach(b => b.classList.toggle("on", b.dataset.scope === RP_SCOPE));
   const noteEl = document.getElementById("rp-scope-note");
   if (noteEl) noteEl.textContent = RP_SCOPE === "project"
-    ? "只属于某个项目：别的项目不能勾选、也不能引用它的规则（如 my-app 的架构门禁）。"
-    : "任何项目都能绑定。";
+    ? "仅属于某个项目：其他项目不能勾选，也不能引用其规则（例如 my-app 的架构门禁）。"
+    : "任何项目均可绑定。";
   const cur = RP_SCOPE === "project" ? project : generic;
   const empty = RP_SCOPE === "project"
-    ? `<div class="hint info" style="margin:0">还没有项目级规则包。只属于某个项目的规则包（检查的文件、跑的脚本都在那个项目里，如 my-app 的架构门禁）会出现在这里——别的项目不能勾选、也不能引用它的规则。</div>`
-    : `<div class="hint info" style="margin:0">还没有通用级规则包。把作者给的 zip 拖到上面的框里导入；或先到看板点「一键体验示例」看看示例。</div>`;
+    ? `<div class="hint info" style="margin:0">暂无项目级规则包。仅属于某个项目的规则包（检查的文件、运行的脚本均在该项目内，例如 my-app 的架构门禁）显示于此；其他项目不能勾选，也不能引用其规则。</div>`
+    : `<div class="hint info" style="margin:0">暂无通用级规则包。将作者提供的 zip 拖拽至上方区域导入，或先在看板点击「生成示例项目」查看示例。</div>`;
   document.getElementById("rp-list").innerHTML = cur.map(card).join("") || empty;
   document.querySelectorAll(".rp-detail").forEach(b => b.onclick = () => showPackDetail(b.dataset.id));
   document.querySelectorAll(".rp-export").forEach(b => b.onclick = () => { location.href = "/api/v1/rulepacks/" + encodeURIComponent(b.dataset.id) + "/export"; });
@@ -2303,10 +2303,10 @@ function renderRulepacks() {
     const p = PACKS.find(x => x.id === b.dataset.id) || { id: b.dataset.id };
     const bound = boundTo("rulepacks", p.id);
     const ok = await uiConfirm({
-      title: `删除规则包《${p.name || p.id}》？`,
-      lines: ["彻底没了，不能恢复；要再用只能重新导入 zip（有导出过的备份可导回来）。",
-              bound.length ? `已绑定它的项目：${bound.join("、")}——删除后一并解绑，这些项目不再做这套检查。` : "当前没有项目绑定它。",
-              "不会动你项目文件里的任何东西。"],
+      title: `删除规则包《${p.name || p.id}》`,
+      lines: ["删除后不可恢复；如需再次使用，须重新导入 zip（如有导出备份可重新导入）。",
+              bound.length ? `已绑定该规则包的项目：${bound.join("、")}；删除后一并解绑，这些项目不再执行该套检查。` : "当前没有项目绑定它。",
+              "不会修改项目文件内的任何内容。"],
       okText: "删除", danger: true,
     });
     if (!ok) return;
@@ -2324,21 +2324,21 @@ function renderMethodologies() {
     const bindable = (m.rulepacks || []).length > 0;
     const guidanceOnly = !bindable && !(m.gate_count || 0) && !(m.program_count || 0);
     const scBadge = m.scope === "project"
-      ? `<span class="pill yellow">项目级 · 只属于 ${esc(projNameOf(m))}</span>`
+      ? `<span class="pill yellow">项目级 · 仅属于 ${esc(projNameOf(m))}</span>`
       : `<span class="pill blue">通用级</span>`;
     return `<div class="lib-row">
       <div class="lib-main">
         <div class="lib-name">${esc(m.name || m.id)} <span class="pk-meta">${esc(m.id)} · v${esc(m.version)}</span></div>
-        <div class="lib-desc">${esc(m.description || "（没有说明）")}</div>
+        <div class="lib-desc">${esc(m.description || "（未提供说明）")}</div>
         <div class="lib-meta">${scBadge}${guidanceOnly
-          ? `<span class="pill blue">指导型 · 不是门禁</span><span>给 AI 或你的「怎么做」指南（让 AI 按主题取用）</span>`
-          : `<span>自动检查：${m.program_count} 个检查程序</span><span>文字要求：${m.gate_count} 条门禁 / ${m.redline_count || 0} 条红线</span>${bindable ? `<span>生成规则包 ${esc((m.rulepacks || []).join("、"))}</span>` : `<span class="pill yellow">只有清单，不能绑定</span>`}`}</div>
+          ? `<span class="pill blue">指导型 · 非门禁</span><span>供开发者与 AI 参考的操作指南，AI 按主题取用</span>`
+          : `<span>自动检查：${m.program_count} 个检查程序</span><span>文字要求：${m.gate_count} 条门禁、${m.redline_count || 0} 条红线</span>${bindable ? `<span>生成规则包 ${esc((m.rulepacks || []).join("、"))}</span>` : `<span class="pill yellow">只有清单，不能绑定</span>`}`}</div>
         <div class="lib-bound">${boundChips("methodologies", m.id, "m-detach")}</div>
-        ${(m.rulepack_used_by || []).length ? `<div class="meta" style="margin:4px 0 0">它生成的规则包正在用：${(m.rulepack_used_by || []).map(u => u.via === "strategy" ? `${esc(u.project)}（经策略《${esc(u.via_name || u.via_id)}》）` : (u.via === "methodology" ? `${esc(u.project)}（绑定了这个方法论）` : esc(u.project))).join("、")}</div>` : ""}
+        ${(m.rulepack_used_by || []).length ? `<div class="meta" style="margin:4px 0 0">其生成的规则包正在使用：${(m.rulepack_used_by || []).map(u => u.via === "strategy" ? `${esc(u.project)}（经策略《${esc(u.via_name || u.via_id)}》）` : (u.via === "methodology" ? `${esc(u.project)}（已绑定该方法论）` : esc(u.project))).join("、")}</div>` : ""}
       </div>
       <div class="lib-actions">
-        <button class="m-show" data-id="${esc(m.id)}">看详情</button>
-        <button class="m-bind ${bindable ? "primary" : ""}" data-id="${esc(m.id)}" ${bindable ? "" : "disabled"} title="${bindable ? "可多选项目一次绑好；已绑的会自动勾上" : (guidanceOnly ? "指导型方法论（不是检查门禁）：不用绑定，让 AI 用 supervision_guidance 按主题取用" : "只有清单、没有可检查规则，不能绑定")}">绑定到项目…</button>
+        <button class="m-show" data-id="${esc(m.id)}">查看详情</button>
+        <button class="m-bind ${bindable ? "primary" : ""}" data-id="${esc(m.id)}" ${bindable ? "" : "disabled"} title="${bindable ? "可多选项目一次完成绑定；已绑定的项目自动勾选" : (guidanceOnly ? "指导型方法论（非检查门禁）：无需绑定，AI 通过 supervision_guidance 按主题取用" : "只有清单、没有可检查规则，不能绑定")}">绑定到项目</button>
         <button class="m-rm danger" data-id="${esc(m.id)}">删除</button>
       </div>
     </div>`;
@@ -2351,12 +2351,12 @@ function renderMethodologies() {
   document.querySelectorAll("#m-scope-tabs .scope-tab").forEach(b => b.classList.toggle("on", b.dataset.scope === M_SCOPE));
   const noteEl = document.getElementById("m-scope-note");
   if (noteEl) noteEl.textContent = M_SCOPE === "project"
-    ? "只属于某个项目：别的项目不能绑定它，也不能引用它的规则。"
-    : "任何项目都能绑定。";
+    ? "仅属于某个项目：其他项目不能绑定，也不能引用其规则。"
+    : "任何项目均可绑定。";
   const cur = M_SCOPE === "project" ? project : generic;
   const empty = M_SCOPE === "project"
-    ? `<div class="hint info" style="margin:0">还没有项目级方法论。只属于某个项目的方法论（如 my-app 的架构方法论）会出现在这里——别的项目不能绑定它。</div>`
-    : `<div class="hint info" style="margin:0">还没有通用级方法论。把方法论 zip 拖到上面的框里导入。</div>`;
+    ? `<div class="hint info" style="margin:0">暂无项目级方法论。仅属于某个项目的方法论（例如 my-app 的架构方法论）显示于此；其他项目不能绑定。</div>`
+    : `<div class="hint info" style="margin:0">暂无通用级方法论。将方法论 zip 拖拽至上方区域导入。</div>`;
   document.getElementById("m-list").innerHTML = cur.map(card).join("") || empty;
   document.querySelectorAll(".m-bind").forEach(btn => btn.onclick = () => openBindProj("methodologies", btn.dataset.id));
   document.querySelectorAll(".m-show").forEach(btn => btn.onclick = () => showMethodology(btn.dataset.id));
@@ -2364,10 +2364,10 @@ function renderMethodologies() {
     const m = METHS.find(x => x.id === btn.dataset.id) || { id: btn.dataset.id };
     const bound = boundTo("methodologies", m.id);
     const ok = await uiConfirm({
-      title: `删除方法论《${m.name || m.id}》？`,
-      lines: ["彻底没了，不能恢复；要再用只能重新导入原来的文件。",
-              bound.length ? `已绑定它的项目：${bound.join("、")}——自动解绑，不再按这套方法论检查。` : "当前没有项目绑定它。",
-              "它生成的规则包（" + ((m.rulepacks || []).join("、") || "无") + "）一并删除；已复制到项目里的检查脚本文件保留。"],
+      title: `删除方法论《${m.name || m.id}》`,
+      lines: ["删除后不可恢复；如需再次使用，须重新导入原始文件。",
+              bound.length ? `已绑定该方法论的项目：${bound.join("、")}；删除后自动解绑，不再按该方法论检查。` : "当前没有项目绑定它。",
+              "其生成的规则包（" + ((m.rulepacks || []).join("、") || "无") + "）一并删除；已复制到项目内的检查脚本文件保留。"],
       okText: "删除", danger: true,
     });
     if (!ok) return;
@@ -2384,24 +2384,24 @@ async function showMethodology(id) {
   document.getElementById("m-modal-title").textContent = d.name || id;
   const mScoped = (meta.scope || d.scope) === "project";
   const mProj = meta.project || d.project || "";
-  const mScopeNote = mScoped ? `<div class="hint warn" style="margin:8px 0">这是<b>项目级</b>方法论：只属于项目 <b>${esc(mProj)}</b>——其它项目不能绑定它，也不能引用它的规则。</div>` : "";
+  const mScopeNote = mScoped ? `<div class="hint warn" style="margin:8px 0">该方法论为<b>项目级</b>：仅属于项目 <b>${esc(mProj)}</b>，其他项目不能绑定，也不能引用其规则。</div>` : "";
   const dIsGuidance = !(d.gates || []).length && !(d.programs || []).length;
   const guidanceNote = dIsGuidance
-    ? `<div class="hint info" style="margin:8px 0"><b>指导型方法论</b>（不是检查门禁）：它是「怎么做」的指南——让 AI 用 <code>supervision_guidance</code> 按主题取用（如 query: "RPG"），或 <code>supervision guide --id ${esc(id)}</code> 看全文；不会拦截、不产生问题。共 ${(d.docs || []).length} 篇文档。</div>`
+    ? `<div class="hint info" style="margin:8px 0"><b>指导型方法论</b>（非检查门禁）：提供操作指南。AI 可通过 <code>supervision_guidance</code> 按主题取用（如 query: "RPG"），或运行 <code>supervision guide --id ${esc(id)}</code> 查看全文；不拦截、不产生问题。共 ${(d.docs || []).length} 篇文档。</div>`
     : "";
-  document.getElementById("m-modal-meta").textContent = `${mScoped ? "项目级 · 只属于 " + mProj : "通用级"} · 方法论 · v${meta.version || d.version || ""} · 自动检查：${(d.programs || []).length} 个检查程序 · 文字要求：${(d.gates || []).length} 条门禁 / ${(d.redlines || []).length} 条红线`;
+  document.getElementById("m-modal-meta").textContent = `${mScoped ? "项目级 · 仅属于 " + mProj : "通用级"} · 方法论 · v${meta.version || d.version || ""} · 自动检查：${(d.programs || []).length} 个检查程序 · 文字要求：${(d.gates || []).length} 条门禁、${(d.redlines || []).length} 条红线`;
   const gates = (d.gates || []).map(g => `<div class="rule-card sev-gray"><div class="rc-head"><span class="pill ${String(g.type || "").toLowerCase() === "block" ? "red" : "yellow"}">${esc(g.type || "门禁")}</span> ${esc(g.name || g.id)} <span class="pk-meta">${esc(g.id)}</span></div>
-      ${g.checker ? `<div class="rc-line"><b>怎么查：</b>${esc(g.checker)}</div>` : ""}${g.fix ? `<div class="rc-fix">怎么改：${esc(g.fix)}</div>` : ""}</div>`).join("") || `<div class="meta">这份方法论没有列出文字门禁。</div>`;
+      ${g.checker ? `<div class="rc-line"><b>检查方式：</b>${esc(g.checker)}</div>` : ""}${g.fix ? `<div class="rc-fix">修复方法：${esc(g.fix)}</div>` : ""}</div>`).join("") || `<div class="meta">该方法论未列出文字门禁。</div>`;
   const progs = (d.programs || []).map(p => `<div class="rule-card sev-gray"><div class="rc-head">检查程序 ${esc(p.name)}</div>
-      <div class="rc-line">导入时生成 2 条规则：「检查程序已接入项目」+「检查程序能跑通（运行命令 <code>${esc((p.run || []).join(" "))}</code>）」</div>
-      <div class="rc-line">绑定到项目时会把程序复制到 <code>${esc(p.install_to)}</code>（同名文件不覆盖）并允许运行。</div></div>`).join("") || `<div class="meta">不带检查程序（只有文字门禁 / 红线，不能自动检查）。</div>`;
-  const reds = (d.redlines || []).map(r => `<li><b>${esc(r.id)}</b> ${esc(r.text || "")}${r.why ? " —— " + esc(r.why) : ""}</li>`).join("");
+      <div class="rc-line">导入时生成 2 条规则：「检查程序已接入项目」与「检查程序运行通过（运行命令 <code>${esc((p.run || []).join(" "))}</code>）」</div>
+      <div class="rc-line">绑定到项目时，将程序复制到 <code>${esc(p.install_to)}</code> 并允许运行（同名文件不覆盖）。</div></div>`).join("") || `<div class="meta">未附带检查程序，仅有文字门禁与红线，不能自动检查。</div>`;
+  const reds = (d.redlines || []).map(r => `<li><b>${esc(r.id)}</b> ${esc(r.text || "")}${r.why ? "；" + esc(r.why) : ""}</li>`).join("");
   document.getElementById("m-modal-body").innerHTML = `
-    <p>${esc(d.description || "（没有说明）")}</p>
+    <p>${esc(d.description || "（未提供说明）")}</p>
     ${mScopeNote}
     ${guidanceNote}
     <h3>门禁（文字要求，不自动逐条检查）</h3>
-    <div class="hint info" style="margin:6px 0">门禁 / 红线是方法论作者写的标准清单，给人和 AI 对照用——<b>不会逐条自动检查</b>。真正自动检查的只有两样：下面的<b>检查程序</b>（每个生成 2 条规则：已接入项目 + 能跑通）和规则文件；它们统一打进生成规则包 <code>&lt;id&gt;.gates</code>，绑定方法论时自动生效。</div>
+    <div class="hint info" style="margin:6px 0">门禁与红线为方法论作者编写的标准清单，供开发者与 AI 对照使用，<b>不逐条自动检查</b>。实际自动检查的仅有：<b>检查程序</b>（每个生成 2 条规则：已接入项目、运行通过）与规则文件；两者统一打入生成的规则包 <code>&lt;id&gt;.gates</code>，绑定方法论时自动生效。</div>
     ${gates}
     <h3>检查程序（自动检查）</h3>${progs}
     ${reds ? `<h3>红线（严重违纪）</h3><ul style="margin:4px 0;padding-left:20px;font-size:15px">${reds}</ul>` : ""}
@@ -2411,14 +2411,14 @@ async function showMethodology(id) {
 function renderMethImportResult(data, fallbackName) {
   if (data.ok) {
     const m = data.methodology || {};
-    const extra = (m.rulepacks || []).length ? `生成 ${m.rulepacks.length} 个规则包` : ((m.gate_count || 0) === 0 ? "指导型方法论（给 AI 或你的指南，不用绑定）" : "只有清单、没有可自动检查的规则（不能绑定）");
-    return { cls: "ok", text: `已导入方法论《${esc(m.name || m.id || fallbackName)}》：${esc(extra)}${m.program_count ? `，自带 ${m.program_count} 个检查程序` : ""}。` };
+    const extra = (m.rulepacks || []).length ? `生成 ${m.rulepacks.length} 个规则包` : ((m.gate_count || 0) === 0 ? "指导型方法论（供 AI 参考的指南，无需绑定）" : "只有清单、没有可自动检查的规则（不能绑定）");
+    return { cls: "ok", text: `已导入方法论《${esc(m.name || m.id || fallbackName)}》：${esc(extra)}${m.program_count ? `，附带 ${m.program_count} 个检查程序` : ""}。` };
   }
   return { cls: "bad", text: `导入失败：${esc(data.error || (data.errors || []).join("；") || "文件格式不对")}` };
 }
 async function uploadMeths(files) {
   const zips = files.filter(f => f.name.toLowerCase().endsWith(".zip"));
-  if (!zips.length) { hintEl("m-imp-msg", "warn", "先选择 .zip 方法论文件。"); return; }
+  if (!zips.length) { hintEl("m-imp-msg", "warn", "请先选择 .zip 格式的方法论文件。"); return; }
   const lines = []; let bad = 0;
   for (const f of zips) {
     try {
@@ -2443,7 +2443,7 @@ mDrop.ondrop = (e) => { e.preventDefault(); mDrop.classList.remove("over"); uplo
 mFiles.onchange = () => { uploadMeths([...mFiles.files]); mFiles.value = ""; };
 document.getElementById("m-import-btn").onclick = async () => {
   const path = document.getElementById("m-path").value.trim();
-  if (!path) { hintEl("m-imp-msg", "warn", "先选择 zip 文件，或填方法论所在的文件夹 / zip / 文件路径。"); document.getElementById("m-path").focus(); return; }
+  if (!path) { hintEl("m-imp-msg", "warn", "请先选择 zip 文件，或填写方法论所在的文件夹、zip 或文件路径。"); document.getElementById("m-path").focus(); return; }
   const data = await api("POST", "/api/v1/methodologies/import", {
     path,
     with_llm_review: document.getElementById("m-llm").checked,
@@ -2456,7 +2456,7 @@ document.getElementById("m-import-btn").onclick = async () => {
 };
 document.getElementById("m-modal-close").onclick = () => { document.getElementById("m-modal").hidden = true; };
 
-// ---------------- 组合规则包（挑规则打成一包；规则复用） ----------------
+// ---------------- 组合规则包（选择规则打成一包；规则复用） ----------------
 async function openCompose() {
   const msg = document.getElementById("cm-msg");
   document.getElementById("cm-name").value = "";
@@ -2464,7 +2464,7 @@ async function openCompose() {
   document.getElementById("cm-req").checked = false;
   msg.className = "meta"; msg.textContent = "";
   const box = document.getElementById("cm-rules");
-  box.innerHTML = `<span class="meta">加载中…</span>`;
+  box.innerHTML = `<span class="meta">正在加载</span>`;
   document.getElementById("compose-modal").hidden = false;
   const rpD = await api("GET", "/api/v1/rulepacks");
   const packs = rpD.packs || [];
@@ -2486,15 +2486,15 @@ async function openCompose() {
   box.innerHTML = gIds.map(pid => {
     const g = groups[pid];
     const gp = byId[pid] || {};
-    const gSc = gp.scope === "project" ? ` <span class="pill yellow">项目级 · 只属于 ${esc(gp.project_name || gp.project || "")}</span> <span class="meta">勾选它的规则 → 组合包只归这个项目</span>` : "";
+    const gSc = gp.scope === "project" ? ` <span class="pill yellow">项目级 · 仅属于 ${esc(gp.project_name || gp.project || "")}</span> <span class="meta">勾选其规则后，组合包仅归属该项目</span>` : "";
     return `<div class="cm-group"><div class="cm-pack">规则包《${esc(gp.name || pid)}》（${esc(pid)}）· ${g.length} 条规则${gSc}</div>` + g.map(r => {
       const sev = r.severity || "warn";
       const opts = ["", "block", "warn", "review"].map(v => `<option value="${v}">${v === "" ? "默认级别（" + esc(sevLabel(sev, false, null)) + "）" : "改为「" + esc(sevLabel(v, false, null)) + "」"}</option>`).join("");
       const kind = r.kind || "builtin";
       const kindTxt = kind === "command" ? " · 运行命令" : (kind === "script" ? " · 运行脚本" : (kind === "llm" ? " · AI 审阅" : ""));
-      return `<label class="cm-row"><input type="checkbox" class="cm-pick" value="${esc(r.id)}"><span class="cm-title">${esc(r.title || r.message || r.id)}<span class="cm-src">${esc(r.id)}${esc(kindTxt)}</span></span><select class="cm-sev" title="这条规则在这个规则包里的级别">${opts}</select></label>`;
+      return `<label class="cm-row"><input type="checkbox" class="cm-pick" value="${esc(r.id)}"><span class="cm-title">${esc(r.title || r.message || r.id)}<span class="cm-src">${esc(r.id)}${esc(kindTxt)}</span></span><select class="cm-sev" title="该规则在本规则包中的级别">${opts}</select></label>`;
     }).join("") + `</div>`;
-  }).join("") || `<span class="meta">还没有可用的规则。先到「规则包」导入规则包，或「方法论」导入方法论。</span>`;
+  }).join("") || `<span class="meta">暂无可用规则：请先在「规则包」页导入规则包，或在「方法论」页导入方法论。</span>`;
 }
 document.getElementById("rp-compose").onclick = () => openCompose();
 document.getElementById("cm-close").onclick = () => { document.getElementById("compose-modal").hidden = true; };
@@ -2502,20 +2502,20 @@ document.getElementById("cm-save").onclick = async () => {
   const msg = document.getElementById("cm-msg");
   const name = document.getElementById("cm-name").value.trim();
   const picks = [...document.querySelectorAll("#cm-rules .cm-pick:checked")];
-  if (!name) { msg.className = "hint warn"; msg.textContent = "给规则包起个名字。"; return; }
-  if (!picks.length) { msg.className = "hint warn"; msg.textContent = "至少勾一条规则（可以把几个来源的规则合在一起）。"; return; }
+  if (!name) { msg.className = "hint warn"; msg.textContent = "请填写规则包名称。"; return; }
+  if (!picks.length) { msg.className = "hint warn"; msg.textContent = "请至少勾选一条规则；可合并多个来源的规则。"; return; }
   const items = picks.map(cb => {
     const sev = cb.closest(".cm-row").querySelector(".cm-sev").value;
     return sev ? { ref: cb.value, severity: sev } : { ref: cb.value };
   });
-  msg.className = "meta"; msg.textContent = "保存中…";
+  msg.className = "meta"; msg.textContent = "正在保存";
   const r = await api("POST", "/api/v1/rulepacks/compose", {
     name, description: document.getElementById("cm-desc").value.trim(),
     rules: items, require_review: document.getElementById("cm-req").checked,
   });
   if (!r.ok) { msg.className = "hint bad"; msg.textContent = "保存失败：" + (r.error || (r.errors || []).join("；") || "未知原因"); return; }
   document.getElementById("compose-modal").hidden = true;
-  hintEl("rp-imp-msg", "ok", `已创建组合规则包《${esc(name)}》：${items.length} 条规则。到「项目详情 → 绑定检查内容」就能绑它。`);
+  hintEl("rp-imp-msg", "ok", `已创建组合规则包《${esc(name)}》：${items.length} 条规则。可在「项目详情 → 绑定检查内容」中绑定。`);
   await refreshAll();
 };
 
@@ -2526,9 +2526,9 @@ document.addEventListener("click", async (e) => {
   const kind = btn.classList.contains("r-detach") ? "rulepacks" : (btn.classList.contains("m-detach") ? "methodologies" : "strategies");
   const names = { rulepacks: "规则包", methodologies: "方法论", strategies: "策略" };
   const ok = await uiConfirm({
-    title: `解绑「${btn.dataset.id}」？`,
-    lines: [`只从项目《${btn.dataset.project}》拿掉这个${names[kind]}；它还在监理库里，可随时再绑。`, "以后检查不再包含它（历史报告保留）。",
-            kind === "methodologies" ? "已经复制到项目里的检查脚本文件不会删。" : "不会动你项目里的任何文件。"],
+    title: `解绑「${btn.dataset.id}」`,
+    lines: [`仅从项目《${btn.dataset.project}》取消绑定该${names[kind]}；其仍保留在监理库中，可随时重新绑定。`, "后续检查不再包含它（历史报告保留）。",
+            kind === "methodologies" ? "已复制到项目内的检查脚本文件不会被删除。" : "不会修改项目内的任何文件。"],
     okText: "解绑",
   });
   if (!ok) return;
@@ -2576,29 +2576,29 @@ SETTINGS_HTML = (
   <div class="page-head">
     <div>
       <h1 class="page-title">设置</h1>
-      <p class="page-sub">全是可选的：不配也能用全部功能。</p>
+      <p class="page-sub">全部配置项均为可选：不配置也可使用平台的完整功能。</p>
     </div>
   </div>
 
   <section id="sec-mcp">
     <h2>AI 助手接入（MCP）</h2>
-    <p class="sec-desc"><b>MCP 是啥：</b>让 AI 助手（Qoder / Claude Code 等对话框）能直接调用这个平台的通道——配好之后，你在对话框里说「检查我的项目、修一下、能不能交付」，AI 就会自己去登记、检查、修复，不用你点页面；接通后它还会先看项目，<b>主动建议你建立哪些监理门禁规则（并说清是「通用级」还是「项目级」）</b>。没配也不影响其它功能。</p>
-    <div id="mcp-status-line" class="meta" style="margin-top:0">检查中…</div>
+    <p class="sec-desc"><b>MCP：</b>AI 助手（Qoder / Claude Code 等对话客户端）直接调用本平台的通道。配置后，在对话框中提出「检查项目」「能否交付」等需求，AI 即自行完成登记、检查与修复，无需操作页面；接通后 AI 会先分析项目，<b>主动建议建立哪些监理门禁规则（并说明是「通用级」还是「项目级」）</b>。未配置时其他功能照常使用。</p>
+    <div id="mcp-status-line" class="meta" style="margin-top:0">正在检查</div>
     <div class="ai-box">
       <div class="step" style="margin-bottom:10px">
-        <div class="t">第 1 步 · 让 AI 助手接上本平台（只需一次）</div>
-        <div class="meta" style="margin:0">复制下面的配置，粘进你的 AI 客户端（Qoder / Claude Code / Cursor 等）并重启；或者直接把本仓库根目录交给 AI 工具（自带 supervision Skill）。</div>
+        <div class="t">步骤 1 · 让 AI 助手接入本平台（一次性配置）</div>
+        <div class="meta" style="margin:0">复制下方配置，粘贴到 AI 客户端（Qoder / Claude Code / Cursor 等）并重启；或将本仓库根目录交给 AI 工具（仓库自带 supervision Skill）。</div>
         <div class="row" style="margin:6px 0 0">
           <select id="mcp-client"><option value="generic">通用（Claude Desktop / Cursor / Qoder）</option><option value="vscode">VS Code</option></select>
           <button id="mcp-copy">复制配置</button>
           <span id="mcp-msg"></span>
         </div>
-        <pre id="mcp-text" style="margin:8px 0 0">加载中…</pre>
+        <pre id="mcp-text" style="margin:8px 0 0">正在加载</pre>
       </div>
       <div class="step">
-        <div class="t">第 2 步 · 把这句话发给 AI 助手，它会替你做完</div>
-        <div class="meta" style="margin:0">登记项目 → 主动建议该建立哪些监理门禁规则（每条说清查什么、是「通用级」还是「项目级」，你确认后再绑）→ 跑检查、用大白话告诉你问题和改法 → 做「发布前验收」——不用你点页面或敲命令；「先放过」「人工确认」它也会先问你。每次改完文件它都必须先检查再继续。</div>
-        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记我的项目 <把项目路径贴在这里>；再看项目情况，主动建议我该建立哪些监理门禁规则（通用级规则包 / 方法论，或为这个项目建设项目级规则），每条说清查什么、拦还是提醒、是「通用级」还是「项目级」，我确认后你再绑定；你的写操作会先挂起，等我在看板顶部确认条点「允许」后再重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 给本机所有 AI 编程工具装好自动监理钩子（再告诉我哪些还需要我在 /hooks 面板确认）。之后每次改完文件都要先调用 supervision_check 检查，有拦截就按每条 fix 修到没有拦截再继续；最后做一次「发布前验收」，告诉我现在能不能交付。</textarea>
+        <div class="t">步骤 2 · 将下方文本发送给 AI 助手，由其完成全部配置</div>
+        <div class="meta" style="margin:0">流程说明：登记项目；主动建议应建立的监理门禁规则（每条说明检查内容与级别，区分「通用级」「项目级」，经确认后绑定）；执行检查，并以通俗语言说明问题与修复方法；最后进行「发布前验收」。全程无需点击页面或输入命令；豁免与人工确认均需先征得用户同意。每次修改文件后均须先完成检查再继续。</div>
+        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记项目 <在此粘贴项目路径>；再分析项目情况，主动建议应建立哪些监理门禁规则（通用级规则包 / 方法论，或为该项目建立项目级规则），每条说明检查内容、拦截还是提醒、属于「通用级」还是「项目级」，我确认后你再绑定；你的写操作会先挂起，待我在看板顶部确认条点击「允许」后再重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 为本机所有 AI 编程工具安装自动监理钩子，并告知哪些仍需在 /hooks 面板确认。此后每次修改文件后先调用 supervision_check 检查，存在拦截项时按每条 fix 修复至清零再继续；最后执行一次「发布前验收」，告知当前能否交付。</textarea>
         <div class="row" style="margin-top:8px">
           <button id="ai-copy" class="primary">复制给 AI 助手</button>
           <span id="ai-msg"></span>
@@ -2608,19 +2608,19 @@ SETTINGS_HTML = (
   </section>
 
   <section id="sec-auto">
-    <h2>自动监理（AI 改完自动查，不用你手点）</h2>
-    <div class="hint info">只靠人点「检查一下」没有意义。三条自动通道任开一条就自动跑：<b>① 看板 / 后台常驻</b> 盯文件，改完几秒内自动复查；<b>② Agent 钩子（最强）</b>：AI 每写完一次文件、以及想结束回复时自动运行检查，「拦截」问题直接回传给 AI 修，没修完不让它停——支持 Qoder CN / Claude Code / WorkBuddy·CodeBuddy / Trae / Codex（按本机装了的自动识别）；<b>③ MCP 自动刷新</b>：AI 一查状态就先自动补检一遍。</div>
-    <div id="auto-status-line" class="meta" style="margin-top:0">检查中…</div>
+    <h2>自动监理（AI 修改文件后自动检查）</h2>
+    <div class="hint info">仅靠手动检查无法保证持续监理。以下三条自动通道任一开启即可自动运行：<b>① 看板 / 后台常驻</b>：监听文件，修改后数秒内自动重新检查；<b>② Agent 钩子（最强通道）</b>：AI 每次修改文件后、以及拟结束回复时自动运行检查，拦截问题直接回传给 AI 修复，未修复完成不会结束；支持 Qoder CN / Claude Code / WorkBuddy·CodeBuddy / Trae / Codex（按本机安装情况自动识别）；<b>③ MCP 自动刷新</b>：AI 查询状态时先自动补检一遍。</div>
+    <div id="auto-status-line" class="meta" style="margin-top:0">正在检查</div>
     <div class="row" style="margin-top:8px">
-      <button class="primary" id="auto-install-all">给所有项目装 Agent 钩子</button>
-      <button id="auto-uninstall-all">撤掉钩子</button>
+      <button class="primary" id="auto-install-all">为所有项目安装 Agent 钩子</button>
+      <button id="auto-uninstall-all">取消安装钩子</button>
       <span id="auto-msg"></span>
     </div>
     <div id="auto-targets" class="meta" style="margin-bottom:0"></div>
     <div class="step" style="margin-top:12px">
-      <div class="t">让 AI 自己装（无脑复制这段发给 AI 助手）</div>
-      <div class="meta" style="margin:0">不用你点按钮或敲命令：AI 会自己调 <code>supervision_agent_hooks</code> 把本机所有 Agent 的钩子装齐，并告诉你还差哪一步确认。</div>
-      <textarea id="auto-prompt" rows="5" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 的 supervision_agent_hooks 给本机所有 AI 编程工具装好自动监理钩子：先调用 {"action": "install", "scope": "global", "agent": "all"}（一次装齐 Qoder CN / Claude Code / WorkBuddy / Trae / Codex），再调用 {"action": "status"} 核对；最后用大白话告诉我：每个 Agent 装没装上、哪些还需要我在它的 /hooks 面板点一次信任、Trae 要不要把运行方式切成「本地自动运行」。MCP 还没配的话，直接运行 supervision agent-hooks install --scope global。</textarea>
+      <div class="t">由 AI 自行安装（复制下方文本发送给 AI 助手）</div>
+      <div class="meta" style="margin:0">无需点击按钮或输入命令：AI 会自行调用 <code>supervision_agent_hooks</code> 安装本机所有 Agent 的钩子，并说明剩余确认步骤。</div>
+      <textarea id="auto-prompt" rows="5" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 的 supervision_agent_hooks 为本机所有 AI 编程工具安装自动监理钩子：先调用 {"action": "install", "scope": "global", "agent": "all"}（一次装齐 Qoder CN / Claude Code / WorkBuddy / Trae / Codex），再调用 {"action": "status"} 核对；最后用通俗语言告知：每个 Agent 是否安装成功、哪些仍需我在其 /hooks 面板确认一次信任、Trae 是否需要将运行方式切换为「本地自动运行」。若 MCP 尚未配置，直接运行 supervision agent-hooks install --scope global。</textarea>
       <div class="row" style="margin-top:6px">
         <button id="auto-copy" class="primary">复制安装提示词</button>
         <span id="auto-prompt-msg"></span>
@@ -2630,8 +2630,8 @@ SETTINGS_HTML = (
 
   <section id="sec-daemon">
     <h2>后台常驻与开机自启</h2>
-    <div class="hint info">开启后：登录这台电脑时自动在后台运行监理（<code>http://127.0.0.1:9211</code> 看板 + 盯文件自动检查，不弹浏览器），异常退出自动重启，不用开着终端窗口；只监听本机 127.0.0.1。关闭后不再随开机启动。</div>
-    <div id="daemon-line" class="meta" style="margin-top:0">检查中…</div>
+    <div class="hint info">开启后：登录电脑时自动在后台运行监理（<code>http://127.0.0.1:9211</code> 看板与文件监听自动检查，不弹出浏览器），异常退出后自动重启，无需保持终端窗口；仅监听本机 127.0.0.1。关闭后不再随开机启动。</div>
+    <div id="daemon-line" class="meta" style="margin-top:0">正在检查</div>
     <div class="row" style="margin-top:8px">
       <button class="primary" id="daemon-toggle">开启开机自启（后台常驻）</button>
       <span id="daemon-msg"></span>
@@ -2640,29 +2640,29 @@ SETTINGS_HTML = (
   </section>
 
   <section id="sec-env">
-    <h2>运行环境（检查程序要用到的工具）</h2>
-    <div class="meta" style="margin-top:0">内置检查（命名/大小/禁用词/图片尺寸…）不需要任何额外工具；只有「运行命令 / 运行脚本」类规则（包括方法论的检查程序）才需要对应运行环境（node / ruby / python3 / go…）。启动看板时若有缺的会提示，这里可以一键安装。</div>
-    <div id="env-line" class="meta" style="margin-top:6px">检查中…</div>
+    <h2>运行环境（检查程序所需工具）</h2>
+    <div class="meta" style="margin-top:0">内置检查（命名、大小、禁用词、图片尺寸等）无需额外工具；仅「运行命令 / 运行脚本」类规则（含方法论的检查程序）需要对应运行环境（node / ruby / python3 / go 等）。看板启动时如缺失会给出提示，本页可一键安装。</div>
+    <div id="env-line" class="meta" style="margin-top:6px">正在检查</div>
     <div id="env-list" style="margin-top:6px"></div>
     <div class="row" style="margin-top:6px">
       <button id="env-recheck">重新检查</button>
-      <button class="primary" id="env-install-all" hidden>一键安装缺失的</button>
+      <button class="primary" id="env-install-all" hidden>一键安装缺失工具</button>
       <span id="env-msg"></span>
     </div>
   </section>
 
   <section id="sec-llm">
-    <h2>AI 模型（可选）—— 模型设置</h2>
-    <div class="hint info">不开启也能用全部功能。开启后，标了「AI 审阅」的规则会请 AI 给参考意见——只算「仅参考」或「待确认」，<b>永远不会拦截交付</b>。</div>
+    <h2>AI 模型（可选）</h2>
+    <div class="hint info">不启用时全部功能照常使用。启用后，标记「AI 审阅」的规则会请求 AI 给出参考意见，级别为「仅参考」或「人工确认」，<b>永不拦截交付</b>。</div>
     <div class="row">
       <label class="inline"><input type="checkbox" id="llm-enabled"> 启用 AI 模型</label>
-      <label>接口类型<select id="llm-protocol"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select></label>
-      <label>模型名<input type="text" id="llm-model" placeholder="如 gpt-4o-mini / claude-sonnet-4-5" style="width:240px"></label>
+      <label>协议类型<select id="llm-protocol"><option value="openai">OpenAI 兼容</option><option value="anthropic">Anthropic</option></select></label>
+      <label>模型名<input type="text" id="llm-model" placeholder="例如 gpt-4o-mini / claude-sonnet-4-5" style="width:240px"></label>
       <label>服务地址<input type="text" id="llm-base" placeholder="https://api.openai.com/v1" style="width:300px"></label>
     </div>
     <div class="row">
       <label>API Key<input type="password" id="llm-key" placeholder="sk-…" style="width:300px" autocomplete="off"></label>
-      <label>单次检查最多问 AI 几次<input type="number" id="llm-maxcalls" min="1" max="100" value="4" style="width:130px"></label>
+      <label>单次检查最多调用 AI 次数<input type="number" id="llm-maxcalls" min="1" max="100" value="4" style="width:130px"></label>
       <button class="primary" id="llm-save">保存模型设置</button>
       <span id="llm-msg"></span>
     </div>
@@ -2670,20 +2670,20 @@ SETTINGS_HTML = (
 
   <section id="sec-gate">
     <h2>发布前验收规则</h2>
-    <div class="meta" style="margin-top:0">对所有项目生效（对应配置项 <code>require_review</code>）。策略里也有一个同款开关，只对绑定了该策略的检查生效。</div>
+    <div class="meta" style="margin-top:0">对所有项目生效（对应配置项 <code>require_review</code>）。策略中另有同含义开关，仅对绑定该策略的检查生效。</div>
     <div class="row">
-      <label class="inline"><input type="checkbox" id="gate-req"> 发布前验收时，「待确认」项必须由我本人确认过才放行</label>
+      <label class="inline"><input type="checkbox" id="gate-req"> 发布前验收时，「人工确认」项必须由本人确认后方可放行</label>
     </div>
     <div class="row">
-      <button class="primary" id="gate-save">保存把关规则</button>
+      <button class="primary" id="gate-save">保存验收规则</button>
       <span id="gate-msg"></span>
     </div>
   </section>
 
   <section id="sec-paths">
     <h2>数据位置</h2>
-    <div class="meta" id="paths-line" style="margin:0">…</div>
-    <div class="meta" style="margin-bottom:0"><a href="/insights">跨项目统计 →</a></div>
+    <div class="meta" id="paths-line" style="margin:0">—</div>
+    <div class="meta" style="margin-bottom:0"><a href="/insights">查看跨项目统计</a></div>
   </section>
 </main>
 <script>
@@ -2700,13 +2700,13 @@ async function loadMcpConfig() {
 document.getElementById("mcp-client").onchange = () => loadMcpConfig();
 document.getElementById("mcp-copy").onclick = async () => {
   const m = document.getElementById("mcp-msg");
-  try { await navigator.clipboard.writeText(mcpConfigText); m.className = "hint ok"; m.textContent = "已复制，粘进 AI 客户端的配置后重启它"; }
-  catch (e) { m.className = "hint warn"; m.textContent = "请手动选中上面的配置复制"; }
+  try { await navigator.clipboard.writeText(mcpConfigText); m.className = "hint ok"; m.textContent = "已复制，粘贴到 AI 客户端配置后请重启该客户端"; }
+  catch (e) { m.className = "hint warn"; m.textContent = "复制失败，请手动选中上方配置复制"; }
 };
 document.getElementById("ai-copy").onclick = async () => {
   const ta = document.getElementById("ai-prompt");
   const m = document.getElementById("ai-msg");
-  try { await navigator.clipboard.writeText(ta.value); m.className = "hint ok"; m.textContent = "已复制，去粘贴给 AI 助手吧"; }
+  try { await navigator.clipboard.writeText(ta.value); m.className = "hint ok"; m.textContent = "已复制，请粘贴给 AI 助手"; }
   catch (e) { ta.select(); try { document.execCommand("copy"); m.className = "hint ok"; m.textContent = "已复制"; } catch (e2) { m.className = "hint warn"; m.textContent = "请手动全选复制"; } }
 };
 
@@ -2724,10 +2724,10 @@ async function loadSettings() {
   document.getElementById("gate-req").checked = rr === true || (Array.isArray(rr) && rr.length > 0);
   const m = s.mcp || {};
   const line = document.getElementById("mcp-status-line");
-  if (m.connected) { line.innerHTML = '<span class="pill green">已连接</span> AI 客户端最近有活动（' + esc(m.last_seen || "") + " · " + esc(m.last_method || "") + "）"; }
-  else if (m.last_seen) { line.innerHTML = '<span class="pill gray">已配置 · 最近没调用</span> 上次活动：' + esc(m.last_seen) + "（" + esc(m.last_method || "") + "）——AI 只在对话框里调用平台工具时才有活动；超过 5 分钟没调用就这样显示，下次调用会自动接通，不用管"; }
-  else { line.innerHTML = '<span class="pill gray">未配置</span> 按下面两步配置即可'; }
-  document.getElementById("paths-line").innerHTML = "平台数据：<code>" + esc(s.home || "") + "</code> · 设置文件：<code>" + esc(s.config_path || "") + "</code>（只保存在你自己的电脑上）";
+  if (m.connected) { line.innerHTML = '<span class="pill green">已接通</span> AI 客户端近期有活动（' + esc(m.last_seen || "") + " · " + esc(m.last_method || "") + "）"; }
+  else if (m.last_seen) { line.innerHTML = '<span class="pill gray">已配置，近期无调用</span> 上次活动：' + esc(m.last_seen) + "（" + esc(m.last_method || "") + "）。AI 仅在对话框中调用平台工具；超过 5 分钟无调用即显示本状态，下次调用自动接通，无需处理"; }
+  else { line.innerHTML = '<span class="pill gray">未配置</span> 按下方两步配置即可'; }
+  document.getElementById("paths-line").innerHTML = "平台数据：<code>" + esc(s.home || "") + "</code>；设置文件：<code>" + esc(s.config_path || "") + "</code>。数据仅保存在本机。";
 }
 document.getElementById("llm-save").onclick = async () => {
   const msg = document.getElementById("llm-msg");
@@ -2749,7 +2749,7 @@ document.getElementById("gate-save").onclick = async () => {
   const on = document.getElementById("gate-req").checked;
   const data = await api("POST", "/api/v1/settings", { gate: { require_review: on } });
   msg.className = "hint " + (data.ok ? "ok" : "bad");
-  msg.textContent = data.ok ? (on ? "已保存：发布前验收将要求你本人确认「待确认」项" : "已保存：不再要求") : ("保存失败：" + (data.error || ""));
+  msg.textContent = data.ok ? (on ? "已保存：发布前验收将要求本人签核「人工确认」项" : "已保存：不再要求本人签核") : ("保存失败：" + (data.error || ""));
 };
 
 async function loadAutoSettings() {
@@ -2762,15 +2762,15 @@ async function loadAutoSettings() {
   const labels = hk.labels || {};
   const parts = [];
   if (w.alive) {
-    parts.push('<span class="pill green">看板盯文件中</span> 每 ' + esc(String(w.interval ?? "?")) + " 秒看一次文件，改完约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动复查");
+    parts.push('<span class="pill green">文件监听运行中</span> 每 ' + esc(String(w.interval ?? "?")) + " 秒扫描一次文件，文件修改后约 " + Math.max(2, Math.ceil(Number(w.debounce || 0) + 2)) + " 秒内自动重新检查");
   } else {
-    parts.push('<span class="pill yellow">看板未盯文件</span> 用 <code>supervision start</code> 启动看板，或在下方「后台常驻与开机自启」一键开启');
+    parts.push('<span class="pill yellow">文件监听未运行</span> 运行 <code>supervision start</code> 启动看板，或在下方「后台常驻与开机自启」一键开启');
   }
   const g = hk.global || {};
   const gl = Object.keys(g).filter(k => (g[k] || {}).installed).map(k => labels[k] || k);
-  parts.push(gl.length ? '<span class="pill green">Agent 钩子（全局）：' + esc(gl.join("、")) + "</span>" : '<span class="pill gray">Agent 钩子（全局）：未装</span>');
+  parts.push(gl.length ? '<span class="pill green">Agent 钩子（全局）：' + esc(gl.join("、")) + "</span>" : '<span class="pill gray">Agent 钩子（全局）：未安装</span>');
   const detected = hk.detected || [];
-  parts.push("本机识别的 Agent：" + (detected.length ? esc(detected.map(x => labels[x] || x).join("、")) : "未发现（默认按 Qoder CN 装）"));
+  parts.push("本机识别的 Agent：" + (detected.length ? esc(detected.map(x => labels[x] || x).join("、")) : "未检测到，默认按 Qoder CN 安装"));
   line.innerHTML = parts.join("　");
   const targets = (hk.targets || []).filter(t => t.scope === "project");
   let targetTxt = "";
@@ -2781,10 +2781,10 @@ async function loadAutoSettings() {
       (t.installed ? e.on : e.off).push(labels[t.agent] || t.agent);
     });
     targetTxt = "各项目钩子：" + Object.entries(byProj).map(([pid, v]) =>
-      `<code>${esc(pid)}</code>：` + (v.on.length ? "已装 " + esc(v.on.join("、")) + (v.off.length ? `；未装 ${esc(v.off.join("、"))}` : "") : "未装")
+      `<code>${esc(pid)}</code>：` + (v.on.length ? "已安装 " + esc(v.on.join("、")) + (v.off.length ? `；未安装 ${esc(v.off.join("、"))}` : "") : "未安装")
     ).join("　");
   } else {
-    targetTxt = "还没有登记项目。钩子装在项目本地（.qoder / .claude / .codebuddy / .trae / .codex 的配置），不动项目其它文件。";
+    targetTxt = "暂无已登记项目。钩子写入项目本地配置（.qoder / .claude / .codebuddy / .trae / .codex），不修改项目其他文件。";
   }
   targetsEl.innerHTML = targetTxt;
 }
@@ -2795,8 +2795,8 @@ async function autoHookAction(action) {
   const n = (r.targets || []).filter(t => action === "install" ? t.installed : !t.installed).length;
   msg.className = "hint ok";
   msg.textContent = action === "install"
-    ? `已装好 ${n} 个配置：AI 下次开始会话时生效——每写完一次文件自动检查，拦截问题回传给 AI 修，没修完不让它结束。`
-    : `已撤掉 ${n} 个配置（项目其它设置保留）。`;
+    ? `已安装 ${n} 个配置。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。`
+    : `已取消安装 ${n} 个配置，项目其他设置保留。`;
   await loadAutoSettings();
 }
 function renderEnv(d) {
@@ -2805,22 +2805,22 @@ function renderEnv(d) {
   const reqs = d.requirements || [];
   const missing = d.missing || [];
   if (!reqs.length) {
-    line.innerHTML = '<span class="pill green">齐全</span> 目前没有需要额外运行环境的规则（内置检查不需要）';
+    line.innerHTML = '<span class="pill green">齐全</span> 当前无需额外运行环境的规则；内置检查无依赖';
     list.innerHTML = "";
     document.getElementById("env-install-all").hidden = true;
     return;
   }
   line.innerHTML = missing.length
-    ? `<span class="pill yellow">缺 ${missing.length} 样</span> 用到它们的规则会跑不起来——点下面「一键安装」（或复制命令手动装），装好点「重新检查」`
-    : '<span class="pill green">齐全</span> 所有规则需要运行环境都装好了';
+    ? `<span class="pill yellow">缺少 ${missing.length} 项</span> 依赖这些工具的检查程序无法执行：点击下方「一键安装缺失工具」，或复制命令手动安装，完成后点击「重新检查」`
+    : '<span class="pill green">齐全</span> 规则所需的全部运行环境均已安装';
   list.innerHTML = reqs.map(r => {
     const who = (r.needed_by || []).map(n => `${n.kind}《${n.id}》`).join("、");
     const detail = (r.needed_by || []).map(n => n.detail).join(" · ");
     let act;
-    if (r.found) act = `<span class="pill green">✓ 已装</span>`;
+    if (r.found) act = `<span class="pill green">✓ 已安装</span>`;
     else if ((r.install || {}).can_auto) act = `<button class="env-install primary" data-tool="${esc(r.tool)}">一键安装 ${esc(r.tool)}</button><div class="meta" style="margin:2px 0 0">${esc((r.install || {}).command || "")}</div>`;
-    else act = `<span class="pill red">缺</span> 手动安装：<code>${esc((r.install || {}).command || "")}</code><div class="meta" style="margin:2px 0 0">${esc((r.install || {}).hint || "")}</div>`;
-    return `<div class="lib-row" style="padding:8px 12px"><div class="lib-main"><b>${esc(r.tool)}</b> <span class="pk-meta">${r.found ? esc(r.path || "") : "未找到"}</span><div class="meta" style="margin:2px 0 0">需要它的检查：${esc(who)}${detail ? " · " + esc(detail) : ""}</div></div><div class="lib-actions">${act}</div></div>`;
+    else act = `<span class="pill red">缺失</span> 手动安装：<code>${esc((r.install || {}).command || "")}</code><div class="meta" style="margin:2px 0 0">${esc((r.install || {}).hint || "")}</div>`;
+    return `<div class="lib-row" style="padding:8px 12px"><div class="lib-main"><b>${esc(r.tool)}</b> <span class="pk-meta">${r.found ? esc(r.path || "") : "未找到"}</span><div class="meta" style="margin:2px 0 0">依赖该工具的检查：${esc(who)}${detail ? " · " + esc(detail) : ""}</div></div><div class="lib-actions">${act}</div></div>`;
   }).join("");
   document.getElementById("env-install-all").hidden = !missing.some(m => (m.install || {}).can_auto);
   document.querySelectorAll("#env-list .env-install").forEach(b => b.onclick = () => installEnv(b.dataset.tool));
@@ -2828,13 +2828,13 @@ function renderEnv(d) {
 async function installEnv(tool) {
   const msg = document.getElementById("env-msg");
   msg.className = "hint info";
-  msg.textContent = `正在安装 ${tool}…（可能要一两分钟）`;
+  msg.textContent = `正在安装 ${tool}，通常需要 1-2 分钟。`;
   const r = await api("POST", "/api/v1/env/install", tool ? { tool } : {});
   const results = (r && r.results) || [];
   const bad = results.filter(x => !x.ok);
-  if (!results.length) { msg.className = "hint ok"; msg.textContent = "运行环境已经齐了，不需要安装"; }
-  else if (!bad.length) { msg.className = "hint ok"; msg.textContent = "已安装：" + results.map(x => x.tool).join("、") + "（若仍显示缺：重启看板，或把安装目录加入 PATH）"; }
-  else { msg.className = "hint bad"; msg.textContent = "没能自动安装：" + bad.map(x => `${x.tool}（${x.error || ""}，可手动执行 ${x.command}`).join("；") + "）"; }
+  if (!results.length) { msg.className = "hint ok"; msg.textContent = "运行环境已齐全，无需安装"; }
+  else if (!bad.length) { msg.className = "hint ok"; msg.textContent = "已安装：" + results.map(x => x.tool).join("、") + "。如仍显示缺失：重启看板，或将安装目录加入 PATH"; }
+  else { msg.className = "hint bad"; msg.textContent = "自动安装失败：" + bad.map(x => `${x.tool}（${x.error || ""}，可手动执行 ${x.command}`).join("；") + "）"; }
   const d = await api("GET", "/api/v1/env");
   if (d && d.ok) renderEnv(d);
 }
@@ -2849,8 +2849,8 @@ document.getElementById("auto-uninstall-all").onclick = () => autoHookAction("un
 document.getElementById("auto-copy").onclick = async () => {
   const ta = document.getElementById("auto-prompt");
   const m = document.getElementById("auto-prompt-msg");
-  try { await navigator.clipboard.writeText(ta.value); m.className = "hint ok"; m.textContent = "已复制，去粘贴给 AI 助手"; }
-  catch (e) { ta.select(); try { document.execCommand("copy"); m.className = "hint ok"; m.textContent = "已复制"; } catch (e2) { m.className = "hint warn"; m.textContent = "请手动全选复制"; } }
+  try { await navigator.clipboard.writeText(ta.value); m.className = "hint ok"; m.textContent = "已复制，请粘贴给 AI 助手"; }
+  catch (e) { ta.select(); try { document.execCommand("copy"); m.className = "hint ok"; m.textContent = "已复制"; } catch (e2) { m.className = "hint warn"; m.textContent = "复制失败，请手动全选复制"; } }
 };
 
 let DAEMON_STATE = null;
@@ -2868,16 +2868,16 @@ async function loadDaemonSettings() {
   btn.hidden = false;
   if (d.installed) {
     line.innerHTML = d.healthy
-      ? '<span class="pill green">已开启</span> 开机自动启动 · 后台运行中（' + esc(d.url || "") + '）'
-      : '<span class="pill yellow">已开启</span> 开机自动启动 · 当前未响应（可能正在启动，或刚被关闭）';
+      ? '<span class="pill green">已开启</span> 开机自动启动，后台运行中（' + esc(d.url || "") + '）'
+      : '<span class="pill yellow">已开启</span> 开机自动启动，当前未响应；可能正在启动或刚被关闭';
     btn.textContent = "关闭开机自启 / 后台常驻";
     btn.className = "";
-    note.textContent = "随时可以在这里关闭；关闭会停止后台服务，但不会删除项目、规则包、报告或日志。";
+    note.textContent = "可随时在本页关闭。关闭将停止后台服务，但不会删除项目、规则包、报告或日志。";
   } else {
-    line.innerHTML = '<span class="pill gray">未开启</span> 现在只是手动打开的看板；开启后登录电脑会自动在后台运行。';
+    line.innerHTML = '<span class="pill gray">未开启</span> 当前仅为手动打开的看板；开启后，登录电脑时自动在后台运行监理。';
     btn.textContent = "开启开机自启（后台常驻）";
     btn.className = "primary";
-    note.textContent = "开启前会先请你确认授权（写入当前用户的开机启动项，不需要管理员权限）。";
+    note.textContent = "开启前会请求确认授权：为当前用户写入开机启动项，无需管理员权限。";
   }
 }
 document.getElementById("daemon-toggle").onclick = async () => {
@@ -2885,16 +2885,16 @@ document.getElementById("daemon-toggle").onclick = async () => {
   const d = DAEMON_STATE || {};
   if (d.installed) {
     const ok = await uiConfirm({
-      title: "关闭开机自启 / 后台常驻？",
+      title: "关闭开机自启与后台常驻",
       lines: [
-        "会停止并移除后台服务：看板 http://127.0.0.1:9211 将不可用，之后开机也不再自动启动。",
-        "不会删除任何项目、规则包、报告或日志；需要时用 ./start.sh 或 supervision start 重新打开。",
+        "将停止后台服务并删除其开机启动项：看板 http://127.0.0.1:9211 将不可用，之后开机不再自动启动。",
+        "不会删除任何项目、规则包、报告或日志；需要时可用 ./start.sh 或 supervision start 重新打开。",
       ],
       okText: "关闭并停止",
       danger: true,
     });
     if (!ok) return;
-    msg.className = "hint info"; msg.textContent = "正在关闭后台服务…";
+    msg.className = "hint info"; msg.textContent = "正在关闭后台服务";
     await api("POST", "/api/v1/daemon", { action: "uninstall" }).catch(() => null);
     await new Promise(r => setTimeout(r, 800));
     const chk = await api("GET", "/api/v1/daemon").catch(() => null);
@@ -2907,16 +2907,16 @@ document.getElementById("daemon-toggle").onclick = async () => {
     return;
   }
   const ok = await uiConfirm({
-    title: "开启开机自启 / 后台常驻？",
+    title: "开启开机自启与后台常驻",
     lines: [
-      "会在当前用户目录写入开机启动项（macOS LaunchAgent / Linux systemd --user，不需要管理员权限）：登录电脑后自动在后台运行监理。",
-      "后台运行 = localhost:9211 看板 + 盯文件自动检查，不弹浏览器；只监听本机 127.0.0.1，不对公网开放。",
-      "随时可以回到这里关闭（或运行 supervision daemon uninstall）。",
+      "将为当前用户目录写入开机启动项（macOS LaunchAgent / Linux systemd --user，无需管理员权限）：登录电脑后自动在后台运行监理。",
+      "后台常驻即 localhost:9211 看板与文件监听自动检查，不弹出浏览器；仅监听本机 127.0.0.1，不对外网开放。",
+      "可随时返回本页关闭，或运行 supervision daemon uninstall。",
     ],
     okText: "授权并开启",
   });
   if (!ok) return;
-  msg.className = "hint info"; msg.textContent = "正在开启…";
+  msg.className = "hint info"; msg.textContent = "正在开启";
   const r = await api("POST", "/api/v1/daemon", { action: "install", consent: true }).catch(() => null);
   if (r && r.ok) { msg.className = "hint ok"; msg.textContent = "已开启：开机自动启动、后台常驻运行中。"; }
   else { msg.className = "hint bad"; msg.textContent = "开启失败：" + ((r && (r.error || r.load_error)) || "请稍后再试"); }
@@ -2942,7 +2942,7 @@ INSIGHTS_HTML = (
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%233b5bdb'/%3E%3Cpath d='M7 12.5l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<title>Project Supervision — 跨项目统计</title>
+<title>Project Supervision — 洞察</title>
 <style>"""
     + STYLE
     + """</style>
@@ -2952,8 +2952,8 @@ INSIGHTS_HTML = (
     + _header("insights")
     + """
 <main>
-  <div class="page-head"><div><a class="meta" href="/settings">← 返回设置</a><h1 class="page-title">跨项目统计</h1><p class="page-sub">所有项目的检查历史、高频问题、到期提醒与 AI 用量。</p></div></div>
-  <div id="ins" class="empty">加载中…</div>
+  <div class="page-head"><div><a class="meta" href="/settings">← 返回设置</a><h1 class="page-title">洞察</h1><p class="page-sub">跨项目统计：所有项目的检查历史、高频问题、到期提醒与 AI 用量。</p></div></div>
+  <div id="ins" class="empty">正在加载</div>
 </main>
 <script>
 """
@@ -2971,9 +2971,9 @@ async function loadInsights() {
   const data = await api("GET", "/api/v1/insights");
   const el = document.getElementById("ins");
   const projects = data.projects || [];
-  if (!projects.length) { el.className = "empty"; el.textContent = "尚无登记项目：到看板登记一个项目"; return; }
+  if (!projects.length) { el.className = "empty"; el.textContent = "暂无已登记项目：请到看板登记项目"; return; }
   el.className = "";
-  let html = `<section><h2>项目总览（历史条：红 = 有拦截 / 黄 = 仅提醒·待确认 / 绿 = 通过）</h2>`;
+  let html = `<section><h2>项目总览（历史条：红表示拦截；黄表示提醒或人工确认；绿表示通过）</h2>`;
   html += projects.map(p => `
     <div class="card">
       <div class="card-head" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="lib-name">${esc(p.name)}</span><span class="pk-meta">${esc(p.id)}</span>${statusChip(p.status)}
@@ -2982,7 +2982,7 @@ async function loadInsights() {
       <div class="meta">${esc(p.path || "")}</div>
       <div style="margin:6px 0">${historyStrip(p.history)}</div>
       ${(p.top_rules || []).length ? `<div class="meta">高频问题：${p.top_rules.map(r => `<code>${esc(r.rule_id)}</code> × ${r.count}`).join(" · ")}</div>` : ""}
-      <div class="meta">先放过（豁免） ${p.waivers.length} 条 · 人工确认 ${p.signoffs.length} 条 · 历史报告 ${p.history.length} 份</div>
+      <div class="meta">豁免记录 ${p.waivers.length} 条 · 人工确认记录 ${p.signoffs.length} 条 · 历史报告 ${p.history.length} 份</div>
     </div>`).join("");
   html += `</section>`;
 
@@ -2990,12 +2990,12 @@ async function loadInsights() {
   const ws = data.expiring_waivers || [], ss = data.expiring_signoffs || [];
   html += ws.length
     ? `<table class="simple"><thead><tr><th>项目</th><th>规则</th><th>文件范围</th><th>到期</th><th>状态</th><th>原因</th></tr></thead><tbody>` +
-      ws.map(r => `<tr><td>${esc(r.project)}</td><td><code>${esc(r.rule)}</code></td><td><code>${esc(r.glob)}</code></td><td>${esc(r.expires || "长期")}</td><td>${r.status === "expired" ? `已过期 ${r.days} 天` : `还剩 ${r.days} 天`}</td><td>${esc(r.reason || "")}</td></tr>`).join("") +
+      ws.map(r => `<tr><td>${esc(r.project)}</td><td><code>${esc(r.rule)}</code></td><td><code>${esc(r.glob)}</code></td><td>${esc(r.expires || "长期")}</td><td>${r.status === "expired" ? `已过期 ${r.days} 天` : `剩余 ${r.days} 天`}</td><td>${esc(r.reason || "")}</td></tr>`).join("") +
       `</tbody></table>`
-    : `<div class="meta">无即将到期的「先放过」记录</div>`;
+    : `<div class="meta">无即将到期的豁免记录</div>`;
   html += ss.length
     ? `<table class="simple"><thead><tr><th>项目</th><th>规则</th><th>文件范围</th><th>到期</th><th>状态</th><th>负责人</th></tr></thead><tbody>` +
-      ss.map(r => `<tr><td>${esc(r.project)}</td><td><code>${esc(r.rule)}</code></td><td><code>${esc(r.glob)}</code></td><td>${esc(r.expires || "长期")}</td><td>${r.status === "expired" ? `已过期 ${r.days} 天` : `还剩 ${r.days} 天`}</td><td>${esc(r.owner || "-")}</td></tr>`).join("") +
+      ss.map(r => `<tr><td>${esc(r.project)}</td><td><code>${esc(r.rule)}</code></td><td><code>${esc(r.glob)}</code></td><td>${esc(r.expires || "长期")}</td><td>${r.status === "expired" ? `已过期 ${r.days} 天` : `剩余 ${r.days} 天`}</td><td>${esc(r.owner || "-")}</td></tr>`).join("") +
       `</tbody></table>`
     : `<div class="meta">无即将到期的人工确认记录</div>`;
   html += `</section>`;
@@ -3005,7 +3005,7 @@ async function loadInsights() {
     ? `<table class="simple"><thead><tr><th>规则</th><th>命中次数（各项目近 60 份报告汇总）</th></tr></thead><tbody>` +
       data.top_rules.map(r => `<tr><td><code>${esc(r.rule_id)}</code></td><td>${r.count}</td></tr>`).join("") +
       `</tbody></table>`
-    : `<div class="meta">暂无命中规则</div>`;
+    : `<div class="meta">暂无命中记录</div>`;
   html += `<div class="meta">AI 用量合计：调用 ${data.llm_usage.calls} · 输入 ${data.llm_usage.prompt_tokens} tokens · 输出 ${data.llm_usage.completion_tokens} tokens · 生成于 ${esc(data.generated_at)}</div></section>`;
   el.innerHTML = html;
   decorateSections();

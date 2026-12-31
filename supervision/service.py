@@ -64,8 +64,8 @@ def _assert_packs_usable(home, project_id, pack_ids):
         sc = rp.installed_pack_scope(home, meta)
         if sc["scope"] == "project" and sc["project"] != project_id:
             raise ConfigError(
-                f"规则包《{meta.get('name') or pid}》是项目级（只属于项目 {sc['project'] or '未指定'}），"
-                f"不能被项目 {project_id} 绑定或引用"
+                f"规则包《{meta.get('name') or pid}》为项目级，仅属于项目 {sc['project'] or '未指定'}，"
+                f"项目 {project_id} 无法绑定或引用该规则包"
             )
 
 
@@ -75,7 +75,7 @@ def add_project(home, path_str, project_id=None, name=None, rulepacks=None):
     if not path.exists():
         raise ConfigError(f"路径不存在：{path}")
     if not path.is_dir():
-        raise ConfigError(f"不是目录：{path}")
+        raise ConfigError(f"路径不是目录：{path}")
     resolved = str(path.resolve())
     registry = load_registry(home)
     projects = registry["projects"]
@@ -84,7 +84,7 @@ def add_project(home, path_str, project_id=None, name=None, rulepacks=None):
         created = False
         if project_id and project_id != existing["id"]:
             raise ConfigError(
-                f"该目录已登记为 id={existing['id']}（幂等）；如需重命名请先 remove 再 add"
+                f"该目录已登记为 id={existing['id']}，重复登记不改变现有配置。如需更换 id，请先删除该登记再重新登记。"
             )
         if name:
             existing["name"] = name
@@ -100,9 +100,9 @@ def add_project(home, path_str, project_id=None, name=None, rulepacks=None):
             and all(c.isalnum() or c in "._-" for c in pid.lower())
             and pid == pid.lower()
         ):
-            raise ConfigError(f"项目 id 非法：{pid!r}（小写字母/数字/._-，以字母或数字开头）")
+            raise ConfigError(f"项目 id 不符合规则：{pid!r}。id 由小写字母、数字、._- 组成，且以字母或数字开头。")
         if any(e.get("id") == pid for e in projects):
-            raise ConfigError(f"项目 id 已被占用：{pid}；用其它 id 指定")
+            raise ConfigError(f"项目 id 已存在：{pid}。请使用其它 id。")
         entry = {
             "id": pid,
             "name": name or path.name,
@@ -181,7 +181,7 @@ def attach_methodology(home, key, methodology_id):
     msc = meth.methodology_scope(home, methodology_id)
     if msc["scope"] == "project" and msc["project"] != entry["id"]:
         raise ConfigError(
-            f"方法论《{methodology_id}》是项目级（只属于项目 {msc['project'] or '未指定'}），不能绑到其它项目"
+            f"方法论《{methodology_id}》为项目级，仅属于项目 {msc['project'] or '未指定'}，无法绑定到其它项目"
         )
     ids = list(entry.get("methodologies") or [])
     if methodology_id not in ids:
@@ -222,7 +222,7 @@ def attach_rulepack(home, key, pack_id):
     """Mount a rulepack on the project's default lane (registry entry `rulepacks`)."""
     meta = next((p for p in rp.list_installed(home) if p.get("id") == pack_id), None)
     if meta is None:
-        raise ConfigError(f"规则包未安装：{pack_id}（先导入规则包）")
+        raise ConfigError(f"规则包未安装：{pack_id}。需先导入该规则包。")
     registry = load_registry(home)
     entry = find_project_entry(registry, key)
     if entry is None:
@@ -410,7 +410,7 @@ def perform_checks(home, entry, rulepacks_override=None, lane_filter=None, write
         _s = _rep.get("summary") or {}
         _st_cn = {"red": "有拦截", "yellow": "有提醒", "green": "通过"}.get(_rep.get("status"), _rep.get("status"))
         _verb = "自动检查" if trigger in ("hook", "status") else "检查"
-        # 自动检查（钩子 / 状态补检 / AI 调用）只在结果有变化或异常时记日志；手动「检查一下」每次记
+        # 自动检查（钩子 / 状态补检 / AI 调用）仅在结果变化或异常时记录日志；手动检查每次记录
         if trigger != "manual" and not check_log_changed(home, entry["id"], o.lane, _rep):
             continue
         journal_append(
@@ -509,7 +509,7 @@ def perform_check(home, entry, rulepacks_override=None, write_snapshot=True, pre
     )
     spec = lanes[0]
     if not spec.rulepacks:
-        raise ConfigError("项目未挂载任何规则包")
+        raise ConfigError("项目未绑定任何规则包")
     with project_lock(home, entry["id"]):
         if stat_cache is None:
             stat_cache = load_filecache(home, entry["id"])
@@ -565,7 +565,7 @@ def update_baseline(home, key, force=False):
     old = load_baseline(home, pid)
     findings = _latest_lane_findings(home, entry)
     if not findings and not old:
-        raise ConfigError("还没有检查结果：先运行一次检查（supervision check 或 看板「检查一下」）再更新基线")
+        raise ConfigError("无检查结果，无法更新基线。请先执行一次检查（supervision check，或等待自动检查完成）。")
     proposed = baseline_from_findings(findings)
     old_map = {(e["rule_id"], e["file"]): e["count"] for e in old}
     growth = []
@@ -575,8 +575,8 @@ def update_baseline(home, key, force=False):
             growth.append(f"{e['rule_id']} @ {e['file'] or '(项目级)'}：{old_map.get(k, 0)} → {e['count']}")
     if old and growth and not force:
         raise ConfigError(
-            f"基线只减不增：新基线比现在多出/扩大了 {len(growth)} 项（{'；'.join(growth[:5])}）。"
-            "先把这些新问题修掉；确实要接受它们，用 force（CLI: --force）并写明理由。"
+            f"基线只减不增：新基线新增或扩大了 {len(growth)} 项（{'；'.join(growth[:5])}）。"
+            "应先修复上述新增问题；如确认接受这些新增项，需传入 force（CLI：--force）并写明理由。"
         )
     save_baseline(home, pid, proposed)
     new_count = sum(e["count"] for e in proposed)
@@ -610,7 +610,7 @@ def clear_baseline(home, key):
 
 
 def relocate_project(home, key, new_path):
-    """项目目录搬走后重新定位登记（只改登记里的 path，不动任何项目文件）。返回 (entry, changed)。"""
+    """重新定位项目登记路径：仅修改登记项的 path，不写入项目文件。返回 (entry, changed)。"""
     registry = load_registry(home)
     entry = find_project_entry(registry, key)
     if entry is None:
@@ -623,7 +623,7 @@ def relocate_project(home, key, new_path):
         return entry, False
     for e in registry["projects"]:
         if e.get("id") != entry["id"] and e.get("path") == resolved:
-            raise ConfigError(f"该目录已登记为另一个项目：{e['id']}（先 remove 那个，或换个目录）")
+            raise ConfigError(f"该目录已登记为其它项目：{e['id']}。请先删除该登记，或选择其它目录。")
     old = entry.get("path")
     entry["path"] = resolved
     save_registry(registry, home)
@@ -631,14 +631,14 @@ def relocate_project(home, key, new_path):
     return entry, True
 
 
-# ---------------------------------------------------------------- 一页监理简报（可选、按需生成；不自动喂给 Agent）
+# ---------------------------------------------------------------- 监理简报（按需生成，不自动注入 Agent 上下文）
 
 
 def build_brief(home, key, full=False):
-    """一页监理简报：状态 / 在查什么 / 当前问题与怎么改 / 上次验收。
+    """生成单页监理简报：状态、检查内容、当前问题与修复建议、最近发布前验收。
 
-    只在显式调用（CLI `brief`、MCP `supervision_brief`、MCP resource）时生成——
-    不会自动注入到 Agent 的上下文；默认截断到 12 条问题（full=True 全部列出）。
+    该简报仅在显式调用时生成（CLI `brief`、MCP `supervision_brief`、MCP resource），
+    不会自动注入 Agent 上下文；默认列出 12 条问题，full=True 时列出全部。
     """
     from .state import discover_lanes, list_reports, load_stats, read_json_lenient
 
@@ -664,12 +664,12 @@ def build_brief(home, key, full=False):
         extra = f" · 基线内 {sm.get('baselined', 0)}" if sm.get("baselined") else ""
         lane_parts.append(
             f"{lane}：{data.get('status')}（拦截 {sm.get('block', 0)} · 提醒 {sm.get('warn', 0)}"
-            f" · 待确认 {sm.get('review', 0)} · 通过 {sm.get('pass', 0)} · 已豁免 {sm.get('waived', 0)}{extra}）"
+            f" · 待人工确认 {sm.get('review', 0)} · 通过 {sm.get('pass', 0)} · 已豁免 {sm.get('waived', 0)}{extra}）"
         )
         findings_all.extend(data.get("findings") or [])
 
     state_txt = "已暂停监理" if entry.get("paused") else "监理中"
-    lines.append(f"- 状态：{state_txt}" + (f"；{'；'.join(lane_parts)}" if lane_parts else "；还没检查过"))
+    lines.append(f"- 状态：{state_txt}" + (f"；{'；'.join(lane_parts)}" if lane_parts else "；尚未执行检查"))
 
     bound_packs = list(entry.get("rulepacks") or [])
     bound_meths = list(entry.get("methodologies") or [])
@@ -688,12 +688,12 @@ def build_brief(home, key, full=False):
         probe.append("规则包 " + "、".join(bound_packs))
     if bound_meths:
         probe.append("方法论 " + "、".join(bound_meths))
-    lines.append("- 在查：" + ("；".join(probe) if probe else "（还没绑定规则包或方法论）"))
+    lines.append("- 检查内容：" + ("；".join(probe) if probe else "（未绑定规则包或方法论）"))
 
     st = load_stats(home, pid)
     lg = st.get("last_gate") if isinstance(st.get("last_gate"), dict) else None
     if lg:
-        lines.append(f"- 上次验收：{'通过' if lg.get('ok') else '未通过'}（{lg.get('at')}）")
+        lines.append(f"- 最近发布前验收：{'通过' if lg.get('ok') else '未通过'}（{lg.get('at')}）")
 
     prompts = []
     try:
@@ -719,17 +719,17 @@ def build_brief(home, key, full=False):
     except Exception:  # noqa: BLE001 — 提示词缺了不影响简报
         pass
     if prompts:
-        lines.append(f"- 提示词/指引（规则包里写的，共 {len(prompts)} 条，按需看）：")
+        lines.append(f"- 提示词与指引（来自规则包，共 {len(prompts)} 条）：")
         for item in prompts[: (len(prompts) if full else 6)]:
             head = f"  - [{item['rule_id']}]" + (f" {item['title']}" if item["title"] else "")
             lines.append(head)
             lines.append("    " + item["prompt"].replace("\n", "\n    "))
         if len(prompts) > 6 and not full:
-            lines.append(f"  - …还有 {len(prompts) - 6} 条（full / --full 看全）")
+            lines.append(f"  - 另有 {len(prompts) - 6} 条，可使用 full 参数（CLI：--full）查看全部")
 
     if findings_all:
         limit = len(findings_all) if full else 12
-        lines.append(f"- 当前问题（{len(findings_all)} 条；先修拦截）：")
+        lines.append(f"- 当前问题（{len(findings_all)} 条，优先处理拦截项）：")
         for f in findings_all[:limit]:
             loc = ""
             if f.get("file"):
@@ -737,10 +737,10 @@ def build_brief(home, key, full=False):
             fix = f" → {f.get('fix')}" if f.get("fix") else ""
             lines.append(f"  - [{f.get('severity')}] {f.get('rule_id')}{loc}：{f.get('message') or ''}{fix}")
         if len(findings_all) > limit:
-            lines.append(f"  - …还有 {len(findings_all) - limit} 条（勾上 full / --full 看全）")
+            lines.append(f"  - 另有 {len(findings_all) - limit} 条，可使用 full 参数（CLI：--full）查看全部")
     else:
-        lines.append("- 当前问题：无" + ("" if lane_parts else "（还没检查过）"))
+        lines.append("- 当前问题：无" + ("" if lane_parts else "（尚未执行检查）"))
 
-    lines.append("- 规矩：改完文件自动检查；拦截（block）未清零前不得声称可交付；发布前用 supervision gate 做发布前验收，review 项须本人签核。")
+    lines.append("- 约束：文件修改后自动检查；未豁免的拦截项清零前不得声明可交付；发布前执行 supervision gate 验收，人工确认项须本人签核。")
     text = "\n".join(lines)
     return {"project": pid, "name": entry.get("name") or pid, "paused": bool(entry.get("paused")), "text": text}

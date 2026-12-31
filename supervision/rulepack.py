@@ -62,13 +62,13 @@ def _scope_errors(data):
     scope = data.get("scope")
     project = data.get("project")
     if scope is not None and scope not in SCOPES:
-        errors.append('scope: 只能是 "generic"（通用级）或 "project"（项目级）')
+        errors.append('scope: 仅支持 "generic"（通用级）或 "project"（项目级）')
     if project is not None and (not isinstance(project, str) or not project.strip()):
         errors.append("project: 必须是非空的归属项目 id")
     if scope == "project" and not (isinstance(project, str) and project.strip()):
-        errors.append("project: 项目级（scope=project）必须填归属项目 id（如 my-app）")
+        errors.append("project: 项目级规则包（scope=project）需填写归属项目 id，例如 my-app")
     if scope == "generic" and isinstance(project, str) and project.strip():
-        errors.append("project: 通用级（scope=generic）不能填归属项目")
+        errors.append("project: 通用级规则包（scope=generic）不应填写归属项目 id")
     return errors
 
 
@@ -78,18 +78,18 @@ def scope_override(scope, project):
     Returns {"scope": "generic"|"project", "project": id-or-None} or None.
     """
     if project is not None and not isinstance(project, str):
-        raise PackError(["project: 必须是字符串（项目 id）"])
+        raise PackError(["project: 必须是字符串类型的项目 id"])
     proj = project.strip() if isinstance(project, str) and project.strip() else None
     if scope is None and proj is None:
         return None
     if scope is None:
         scope = "project"
     if scope not in SCOPES:
-        raise PackError(['scope: 只能是 "generic"（通用级）或 "project"（项目级）'])
+        raise PackError(['scope: 仅支持 "generic"（通用级）或 "project"（项目级）'])
     if scope == "project" and not proj:
-        raise PackError(["project: 项目级（scope=project）必须同时给 project（归属项目 id，如 my-app）"])
+        raise PackError(["project: scope=project 时必须同时提供归属项目 id"])
     if scope == "generic" and proj:
-        raise PackError(["project: 通用级（scope=generic）不能带 project"])
+        raise PackError(["project: 通用级规则包（scope=generic）不应提供归属项目 id"])
     return {"scope": scope, "project": proj}
 
 
@@ -118,7 +118,7 @@ def validate_rulepack(pack_dir):
     pack_dir = Path(pack_dir)
     manifest_path = pack_dir / "rulepack.json"
     if not manifest_path.is_file():
-        return None, None, ["rulepack.json: 缺少规则包清单文件（规则包根目录必须有 rulepack.json）"]
+        return None, None, ["rulepack.json: 缺少规则包清单文件，规则包根目录必须包含 rulepack.json"]
     try:
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError) as e:
@@ -135,7 +135,7 @@ def validate_rulepack(pack_dir):
     for i, rule in enumerate(data["rules"]):
         rid = rule["id"]
         if rid in seen:
-            errors.append(f"rules[{i}].id: 规则 id 重复：{rid!r}（首次出现在 rules[{seen[rid]}]）")
+            errors.append(f"rules[{i}].id: 规则 id 重复：{rid!r}，首次出现于 rules[{seen[rid]}]")
         else:
             seen[rid] = i
 
@@ -200,14 +200,14 @@ def run_fixtures(data, fixtures):
     problems = []
     good, bad = buckets["good"], buckets["bad"]
     if good["block_fails"]:
-        problems.append(f"fixtures/good 命中 {good['block_fails']} 条 block 级 fail（期望 0）")
+        problems.append(f"fixtures/good 命中 {good['block_fails']} 条拦截级失败项，期望为 0")
     if good["errors"]:
         first = next(f for f in good["findings"] if f["status"] == "error")
         problems.append(
-            f"fixtures/good 出现 {good['errors']} 条 error（如 {first['rule_id']}：{first['message']}）"
+            f"fixtures/good 出现 {good['errors']} 条检查出错，示例 {first['rule_id']}：{first['message']}"
         )
     if bad["fails"] < 1:
-        problems.append("fixtures/bad 未命中任何 fail（期望 ≥1 条，证明规则真的会拦）")
+        problems.append("fixtures/bad 未命中任何失败项，期望至少 1 条，用于验证规则确实会拦截")
 
     return {
         "ok": not problems,
@@ -252,7 +252,7 @@ def hash_dir(path):
     files.sort(key=lambda x: x[0])
     h = hashlib.sha256()
     for rel, p in files:
-        digest = sha256_file(p)  # 流式读取，大文件不会整块进内存
+        digest = sha256_file(p)  # 流式读取，大文件不整体载入内存
         h.update(rel.encode("utf-8"))
         h.update(b"\0")
         h.update(digest.encode("ascii"))
@@ -272,7 +272,7 @@ def sha256_file(path):
 
 
 MAX_ZIP_ENTRIES = 50000
-MAX_ZIP_TOTAL_BYTES = 512 * 1024 * 1024  # 解压后总大小上限（防 zip 炸弹；正常方法论远小于此）
+MAX_ZIP_TOTAL_BYTES = 512 * 1024 * 1024  # 解压后总体积上限 512 MB，用于防止 zip 炸弹
 
 
 def safe_extract_zip(zip_path, dest, max_entries=None, max_total_bytes=None):
@@ -288,13 +288,13 @@ def safe_extract_zip(zip_path, dest, max_entries=None, max_total_bytes=None):
                 continue
             parts = PurePosixPath(name).parts
             if name.startswith("/") or ".." in parts or (parts and ":" in parts[0]):
-                raise PackError([f"zip 条目路径非法（拒绝路径穿越）：{info.filename}"])
+                raise PackError([f"zip 条目路径非法，已拒绝路径穿越：{info.filename}"])
             entries += 1
             if entries > max_entries:
-                raise PackError([f"zip 条目过多（超过 {max_entries} 个）：拒绝解压"])
+                raise PackError([f"zip 条目过多，超过上限 {max_entries} 个，已拒绝解压"])
             declared = int(getattr(info, "file_size", 0) or 0)
             if declared > 0 and total + declared > max_total_bytes:
-                raise PackError([f"zip 解压后总大小超过上限（{max_total_bytes} 字节）：拒绝解压"])
+                raise PackError([f"zip 解压后总体积超过上限 {max_total_bytes} 字节，已拒绝解压"])
             target = dest / "/".join(parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info) as srcf, open(target, "wb") as out:
@@ -304,7 +304,7 @@ def safe_extract_zip(zip_path, dest, max_entries=None, max_total_bytes=None):
                         break
                     total += len(chunk)
                     if total > max_total_bytes:
-                        raise PackError([f"zip 解压后总大小超过上限（{max_total_bytes} 字节）：拒绝解压"])
+                        raise PackError([f"zip 解压后总体积超过上限 {max_total_bytes} 字节，已拒绝解压"])
                     out.write(chunk)
 
 
@@ -353,7 +353,7 @@ def test_rulepack(src):
             return {
                 "ok": False,
                 "status": "no_fixtures",
-                "errors": ["未提供 fixtures/good 与 fixtures/bad：无法试跑（导入后为 unverified）"],
+                "errors": ["未提供 fixtures/good 与 fixtures/bad，无法试跑，导入后状态为 unverified"],
                 "fixtures": None,
             }
         report = run_fixtures(data, fixtures)
@@ -380,12 +380,12 @@ def import_rulepack(src, home, trust_script=False, scope=None, project=None):
                 raise PackError(["fixtures 试跑失败，拒绝导入："] + fixture_report["problems"])
             verified = True
             unverified_reason = None
-            warnings.append("fixtures 试跑通过，规则包已验证（verified）")
+            warnings.append("fixtures 试跑通过，规则包已标记为 verified")
         else:
             verified = False
             unverified_reason = "未提供 fixtures/good 与 fixtures/bad"
             warnings.append(
-                "未提供 fixtures：规则包标记为 unverified，block 规则将自动降级为 warn"
+                "未提供 fixtures，规则包标记为 unverified，拦截级规则将自动降级为提醒"
             )
 
         pack_id, version = data["id"], data["version"]
@@ -415,13 +415,13 @@ def import_rulepack(src, home, trust_script=False, scope=None, project=None):
         if non_builtin:
             kinds = sorted({r["kind"] for r in non_builtin})
             warnings.append(
-                f"规则包声明了 {len(non_builtin)} 条非 builtin 规则（{'/'.join(kinds)}）："
-                "command 需项目 commands.allow 白名单，script 需信任（--trust-script 或 trust.scripts），"
-                "llm 需全局 [llm] 配置且默认关闭"
+                f"规则包声明了 {len(non_builtin)} 条非 builtin 规则：{'/'.join(kinds)}。"
+                "command 规则需项目 commands.allow 白名单；script 规则需授予信任，"
+                "可用 --trust-script 或项目配置 trust.scripts；llm 规则需全局 [llm] 配置，默认关闭。"
             )
         trusted_scripts = bool(trust_script) and bool(script_rules)
         if script_rules and not trust_script:
-            warnings.append("含 script 规则但未传 --trust-script：脚本不被信任，不会执行")
+            warnings.append("包含 script 规则但未传入 --trust-script，脚本不受信任，不会执行。")
 
         root = packs_dir(home)
         root.mkdir(parents=True, exist_ok=True)
@@ -434,7 +434,7 @@ def import_rulepack(src, home, trust_script=False, scope=None, project=None):
             _write_scope_into_manifest(dest / "rulepack.json", override)
             warnings.append(
                 "层级已设为"
-                + (f"项目级（只属于项目 {override['project']}）" if override["scope"] == "project" else "通用级")
+                + (f"项目级，仅归属项目 {override['project']}" if override["scope"] == "project" else "通用级")
             )
         pack_hash = hash_dir(dest)
 
@@ -471,7 +471,7 @@ def export_rulepack(pack_id, home, out=None):
         raise PackError([f"规则包未安装：{pack_id}"])
     src = packs_dir(home) / meta["dir"]
     if not src.is_dir():
-        raise PackError([f"规则包安装目录缺失：{src}（请重新 import）"])
+        raise PackError([f"规则包安装目录缺失：{src}，请重新 import。"])
     out_path = Path(out).expanduser() if out else Path.cwd() / f"{pack_id}-{meta['version']}.zip"
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -524,7 +524,10 @@ def remove_pack(home, pack_id):
     users = referencing_packs(home, pack_id)
     if users:
         raise PackError(
-            [f"规则包 {pack_id} 的规则正被组合规则包复用：{'、'.join(users)}——先删 / 改那些组合包，再删它"]
+            [
+                f"规则包 {pack_id} 的规则正被以下组合规则包复用：{'、'.join(users)}。"
+                "请先删除或修改这些组合规则包，再删除本规则包。"
+            ]
         )
     index = load_index(home)
     meta = index["packs"].pop(pack_id, None)
@@ -555,13 +558,13 @@ def resolve_project_packs(pack_ids, home, project_id=None):
         meta = index["packs"].get(pid)
         if not meta:
             raise ConfigError(
-                f"规则包 {pid} 未安装：先运行 supervision rulepack import <目录|zip>"
+                f"规则包 {pid} 未安装，需先运行 supervision rulepack import <目录|zip>。"
             )
         d = packs_dir(home) / meta.get("dir", f"{pid}@{meta.get('version')}")
         manifest = d / "rulepack.json"
         if not manifest.exists():
             raise ConfigError(
-                f"规则包 {pid} 安装目录损坏（缺 rulepack.json）：{d}；请重新 import"
+                f"规则包 {pid} 安装目录不完整，缺少 rulepack.json：{d}，请重新 import。"
             )
         try:
             data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -570,14 +573,14 @@ def resolve_project_packs(pack_ids, home, project_id=None):
         sc = installed_pack_scope(home, meta)
         if sc["scope"] == "project" and sc["project"] != project_id:
             raise ConfigError(
-                f"规则包《{data.get('name') or pid}》是项目级（只属于项目 {sc['project'] or '未指定'}），"
-                f"不能被项目 {project_id or '（未指定）'} 绑定或引用"
+                f"规则包《{data.get('name') or pid}》是项目级，仅归属项目 {sc['project'] or '未指定'}，"
+                f"项目 {project_id or '未指定'} 不能绑定或引用它"
             )
         if any(isinstance(r, dict) and "ref" in r for r in (data.get("rules") or [])):
             rules, missing = expand_manifest_rules(home, data, index)
             if missing:
                 raise ConfigError(
-                    f"规则包 {pid} 引用的规则找不到：{'、'.join(missing)}（来源规则包可能已被删除）"
+                    f"规则包 {pid} 引用的规则找不到：{'、'.join(missing)}，来源规则包可能已删除"
                 )
             for r in rules:
                 src_pack = (r.get("_src") or {}).get("pack") if isinstance(r, dict) else None
@@ -586,8 +589,8 @@ def resolve_project_packs(pack_ids, home, project_id=None):
                 ssc = installed_pack_scope(home, index["packs"][src_pack])
                 if ssc["scope"] == "project" and ssc["project"] != project_id:
                     raise ConfigError(
-                        f"规则包《{data.get('name') or pid}》引用了项目级规则包 {src_pack}"
-                        f"（只属于项目 {ssc['project'] or '未指定'}），不能被项目 {project_id or '（未指定）'} 使用"
+                        f"规则包《{data.get('name') or pid}》引用了项目级规则包 {src_pack}，"
+                        f"该包仅归属项目 {ssc['project'] or '未指定'}，项目 {project_id or '未指定'} 不能使用"
                     )
             data = {**data, "rules": rules}
         packs.append(
@@ -600,7 +603,7 @@ def resolve_project_packs(pack_ids, home, project_id=None):
                 dir=str(d),
             )
         )
-    # 同一条规则出现在多个规则包里（复用 / 组合）：按最严级别保留一条，不重复跑
+    # 同一规则出现在多个规则包中（复用或组合）时，按最严重级别保留一条，不重复执行
     best = {}
     for pi, pack in enumerate(packs):
         for r in pack.data.get("rules", []):
@@ -720,32 +723,32 @@ def compose_rulepack(home, name, description="", rules=None, require_review=None
     """Create an installed 组合规则包 — a pack whose rules reuse rules of other installed packs."""
     name = (name or "").strip()
     if not name:
-        raise PackError(["给规则包起个名字"])
+        raise PackError(["请填写规则包名称"])
     items = [it for it in (rules or []) if isinstance(it, dict)]
     if not items:
-        raise PackError(["至少选一条规则"])
+        raise PackError(["至少选择 1 条规则"])
     refs = [str(it.get("ref") or "").strip() for it in items]
     if any(not r for r in refs):
         raise PackError(["rules[].ref 不能为空"])
     if len(set(refs)) != len(refs):
-        raise PackError(["同一条规则不能选两次"])
+        raise PackError(["同一规则不能重复选择"])
     idx = rule_index(home)
     missing = [r for r in refs if r not in idx]
     if missing:
-        raise PackError([f"找不到规则：{'、'.join(missing)}（来源规则包没装？）"])
-    # 引用了项目级规则 → 组合包继承该项目的项目级身份（只能绑那个项目）；不能跨项目混引
+        raise PackError([f"找不到规则：{'、'.join(missing)}，来源规则包可能未安装"])
+    # 引用项目级规则时，组合规则包继承该项目的项目级身份，仅可绑定该项目；不允许跨项目混合引用。
     sc_projects = []
     for r in refs:
         ssc = installed_pack_scope(home, idx[r]["pack"])
         if ssc["scope"] != "project":
             continue
         if not ssc["project"]:
-            raise PackError([f"规则 {r} 来自项目级规则包，但该包没写归属项目 id（project）"])
+            raise PackError([f"规则 {r} 来自项目级规则包，该包未填写归属项目 id"])
         if ssc["project"] not in sc_projects:
             sc_projects.append(ssc["project"])
     if len(sc_projects) > 1:
         raise PackError(
-            [f"不能同时引用多个项目的项目级规则（{'、'.join(sc_projects)}）：项目级规则只能在同一项目内组合"]
+            [f"不能同时引用多个项目的项目级规则：{'、'.join(sc_projects)}，项目级规则仅可在同一项目内组合"]
         )
     rule_entries = []
     for it in items:
@@ -778,7 +781,7 @@ def compose_rulepack(home, name, description="", rules=None, require_review=None
         "version": version,
         "targets": ["any"],
         "author": COMPOSE_AUTHOR,
-        "description": description or "组合规则包：从已有规则里挑出来打成一包（引用复用，不复制定义）。",
+        "description": description or "组合规则包：引用已有规则组合而成，引用复用不复制定义。",
         "rules": rule_entries,
     }
     if sc_projects:

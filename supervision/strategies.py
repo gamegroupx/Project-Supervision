@@ -70,19 +70,19 @@ def validate_strategy(spec):
     overrides = spec.get("severity_overrides")
     if overrides is not None:
         if not isinstance(overrides, dict):
-            errors.append("severity_overrides: 必须是 {rule_id: block|warn|review} 对象")
+            errors.append("severity_overrides: 需为 {rule_id: block|warn|review} 对象")
         else:
             for rid, sev in overrides.items():
                 if sev not in SEVERITIES:
-                    errors.append(f"severity_overrides.{rid}: 必须是 block/warn/review 之一，实际为 {sev!r}")
+                    errors.append(f"severity_overrides.{rid}: 需为 block、warn 或 review，当前为 {sev!r}")
     gate = spec.get("gate")
     if gate is not None:
         if not isinstance(gate, dict):
-            errors.append("gate: 必须是对象")
+            errors.append("gate: 需为对象")
         else:
             rr = gate.get("require_review")
             if rr is not None and not isinstance(rr, (bool, list)):
-                errors.append("gate.require_review: 必须是布尔值或阶段列表（如 [\"release\",\"export\"]）")
+                errors.append("gate.require_review: 需为布尔值或阶段列表（例如 [\"release\",\"export\"]）")
     return errors
 
 
@@ -91,7 +91,7 @@ def load_strategy(home, strategy_id):
     data = read_json_lenient(path)
     if not isinstance(data, dict):
         raise ConfigError(
-            f"策略不存在或已损坏：{strategy_id}（supervision strategy set {strategy_id} ... 创建）"
+            f"策略不存在或配置损坏：{strategy_id}。可通过 supervision strategy set {strategy_id} 创建。"
         )
     data.setdefault("schema", "strategy/v0")
     data.setdefault("id", strategy_id)
@@ -122,14 +122,14 @@ def save_strategy(home, spec):
             continue
         if strategy_signature(other) == sig:
             raise ConfigError(
-                f"已经有一个一模一样的策略《{other.get('name') or other.get('id')}》（{other.get('id')}）——"
-                "同样的规则包、同样的升级、同样的确认要求，再建一个没有意义。直接用它，或者改点东西再存。"
+                f"已存在配置相同的策略《{other.get('name') or other.get('id')}》（{other.get('id')}）："
+                "规则包、级别调整与签核要求均一致，无需重复创建。可复用该策略，或调整配置后保存。"
             )
     if is_new and len(packs) == 1 and not ovk and not rr:
         raise ConfigError(
-            f"这个策略只包含 1 个规则包《{packs[0]}》，又没有做任何调严——它和直接绑规则包一模一样，不需要建策略。"
-            f"要检查它，直接在项目里绑规则包就行；要建策略，请至少做一件事：把一条「提醒」升级为「拦截」、"
-            "开启「待确认必须我本人确认」、或再把第二个规则包一起打包。"
+            f"该策略仅包含 1 个规则包《{packs[0]}》且未调整任何级别，与直接绑定规则包等价，无需创建策略。"
+            "检查该项目可直接绑定规则包；如需创建策略，至少完成一项调整："
+            "将提醒升级为拦截、要求人工确认项由本人签核，或合并第二个规则包。"
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     write_json_atomic(path, spec)
@@ -203,7 +203,7 @@ def resolve_lanes(home, entry, config, rulepacks_override=None, lane_filter=None
         gate_review = _rulepack_gate_review(home, default_packs)
         default_spec = {"lane": "default", "rulepacks": default_packs, "kind": "default"}
         if gate_review:
-            # 规则包自带「发布前验收时必须本人确认」开关（原策略 gate，现在折进规则包）
+            # 规则包内置「发布前验收需本人签核」开关（原策略 gate 配置已并入规则包）
             default_spec["strategy"] = {"gate": {"require_review": gate_review}}
         lanes.append(LaneSpec(**default_spec))
     for sid in strategy_ids:
@@ -226,16 +226,17 @@ def resolve_lanes(home, entry, config, rulepacks_override=None, lane_filter=None
             msc = meth.methodology_scope(home, mid)
             if msc["scope"] == "project" and msc["project"] != entry["id"]:
                 raise ConfigError(
-                    f"方法论《{tb.get('name') or mid}》是项目级（只属于项目 {msc['project'] or '未指定'}），"
-                    f"不能用于项目 {entry['id']}"
+                    f"方法论《{tb.get('name') or mid}》为项目级，仅属于项目 {msc['project'] or '未指定'}，"
+                    f"无法用于项目 {entry['id']}"
                 )
             if any(ln.lane == mid for ln in lanes):
                 raise ConfigError(
-                    f"通道 id 冲突：{mid} 同时作为策略与方法论模板绑定到项目 {entry['id']}，请改名其一"
+                    f"通道 id 冲突：{mid} 同时作为策略与方法论模板绑定到项目 {entry['id']}。请修改其中一个的 id。"
                 )
             if not tb["rulepacks"]:
                 raise ConfigError(
-                    f"方法论模板 {mid} 没有可执行规则包（仅审计清单）：导入时传 --with-llm-review 或附带规则文件"
+                    f"方法论模板 {mid} 未生成可执行规则包（仅含审计清单）。"
+                    "导入时可传 --with-llm-review，或附带规则文件"
                     "（rules/*.json / rulepack.json / *.rulepack.json）"
                 )
             lanes.append(
@@ -254,12 +255,13 @@ def resolve_lanes(home, entry, config, rulepacks_override=None, lane_filter=None
         if not lanes:
             known = [ln.lane for ln in resolve_lanes(home, entry, config, rulepacks_override)]
             raise ConfigError(
-                f"项目 {entry['id']} 没有监理通道 {lane_filter!r}（现有：{', '.join(known) or '无'}）"
+                f"项目 {entry['id']} 不存在通道 {lane_filter!r}。现有通道：{', '.join(known) or '无'}"
             )
     if not lanes:
         raise ConfigError(
-            "项目未挂载任何规则包或方法论模板：用 supervision add --rulepacks / project.json rulepacks，"
-            "或 supervision methodology use <模板id> --project P（规则包 / 方法论 配置即加载）"
+            "项目未绑定任何规则包或方法论模板。可通过 supervision add --rulepacks 或 project.json 的 "
+            "rulepacks 字段绑定规则包，或使用 supervision methodology use <模板 id> --project P "
+            "接入方法论（配置即加载）"
         )
     return lanes
 
@@ -355,7 +357,7 @@ def migrate_strategies_to_rulepacks(home):
         gate_rv = gate.get("require_review")
         has_tweak = bool(ov) or bool(gate_rv)
         if not items or not all(it["ref"] in rule_idx for it in items):
-            migrated.append({"id": sid, "ok": False, "error": "原规则包里的规则找不到，跳过"})
+            migrated.append({"id": sid, "ok": False, "error": "未找到原规则包中的规则，已跳过"})
             continue
         if not has_tweak:
             # 没有调严、也没要求本人确认：原策略 = 它引用的规则包本身——直接绑原规则包，不再包一层组合包

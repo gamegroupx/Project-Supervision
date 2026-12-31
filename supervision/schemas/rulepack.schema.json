@@ -22,7 +22,7 @@
     "description": { "type": "string" },
     "scope": {
       "enum": ["generic", "project"],
-      "description": "通用级 generic（任何项目可绑）或 项目级 project（只属于 project 指定的项目；其它项目不能绑定或引用）"
+      "description": "通用级 generic（任何项目可绑）或 项目级 project（仅归属于 project 指定的项目；其它项目无法绑定或引用）"
     },
     "project": {
       "type": "string",
@@ -57,7 +57,7 @@
         "kind": {
           "type": "string",
           "minLength": 1,
-          "description": "builtin | command | script | llm | prompt（提示词规则：不是检查，按需交给 Agent 的指引，check.prompt 写正文）；未知 kind 在检查时报 error finding（不崩）"
+          "description": "builtin | command | script | llm | prompt（提示词规则：不是检查，按需交给 Agent 的指引，check.prompt 写正文）；未知 kind 在检查时记录 error 级 finding，不中断执行"
         },
         "when": { "$ref": "#/$defs/when" },
         "check": {

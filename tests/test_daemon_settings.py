@@ -48,9 +48,9 @@ def test_settings_has_daemon_toggle_tokens():
         "关闭开机自启 / 后台常驻",
         "授权并开启",
         "/api/v1/daemon",
-        "登录这台电脑时自动在后台运行监理",
+        "登录电脑时自动在后台运行监理",
         "当前系统不支持",
-        "开机自动启动 · 后台运行中",
+        "开机自动启动，后台运行中",
     ):
         assert token in SETTINGS_HTML, token
 

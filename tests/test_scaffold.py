@@ -49,7 +49,7 @@ def test_render_truth_table_three_states_and_idempotent(tmp_path):
     for marker in ("✅ 已实现", "⏳ 未实现", "❌ 已废弃"):
         assert marker in out1
     assert "| 1 |" in out1 and "P0-1 规则包加载" in out1
-    assert "✅ 已实现（测试：待补）" in out1  # 已勾选任务行
+    assert "✅ 已实现（测试待补充）" in out1  # 已勾选任务行
     assert "⏳ 未实现（计划批次 待定）" in out1
 
 
@@ -64,7 +64,7 @@ def test_scaffold_cli_default_and_custom_out(run_cli, tmp_path):
     default_out = game / "docs" / "generated" / "TRUTH-TABLE.md"
     assert default_out.is_file()
     text = default_out.read_text(encoding="utf-8")
-    assert "# 真值表 — PRD" in text and "P0-2 检查引擎" in text
+    assert "# 需求真值表 — PRD" in text and "P0-2 检查引擎" in text
 
     first = text
     assert run_cli("scaffold", "truth-table", str(prd))[0] == 0

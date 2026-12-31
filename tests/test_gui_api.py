@@ -315,7 +315,7 @@ def test_reports_history_and_config_editor_api(env):
     # 页面元素存在（项目详情页：历史报告下拉 + 项目配置编辑器 + 监理日志）
     code, html = _http(port, "GET", "/project/hist-game")
     assert code == 200
-    for token in ("历史报告", "mdToHtml", "toggleReport", "监理日志", "可交付", "自动判定", "先放过", "loadChecks", "refreshLive"):
+    for token in ("历史报告", "mdToHtml", "toggleReport", "监理日志", "可交付", "自动判定", "豁免记录", "loadChecks", "refreshLive"):
         assert token in html, token
 
 
@@ -357,7 +357,7 @@ def test_signoffs_rulepack_uninstall_and_gui_tokens(env):
 
     # 页面元素：签核表单 / 门禁阶段在项目详情页；规则包卸载 / 策略挂载在监理库
     code, html = _http(port, "GET", "/project/ui-game")
-    for token in ("p-deliver", "btn-bind", "f-waive", "f-confirm", "人工确认", "先放过"):
+    for token in ("p-deliver", "btn-bind", "f-waive", "f-confirm", "人工确认", "豁免记录"):
         assert token in html, token
     for gone in ('id="btn-gate"', 'id="btn-check"'):
         assert gone not in html, gone

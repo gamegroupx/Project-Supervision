@@ -251,7 +251,7 @@ def test_rule_path_escape_becomes_error_finding(run_cli, tmp_path):
     # bad fixtures 需要至少一条 fail；escape 规则报 error 而非 fail → 试跑失败被拒
     code, out, err = run_cli("rulepack", "test", str(pack))
     assert code == 1
-    assert "未命中任何 fail" in out
+    assert "未命中任何失败项" in out
 
     # 去掉 fixtures 目录后导入为 unverified（block 降级为 warn，但仍是 error 状态）
     import shutil

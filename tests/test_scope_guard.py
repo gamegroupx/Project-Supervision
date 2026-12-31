@@ -300,7 +300,7 @@ def test_http_lists_expose_scope_and_reject_foreign_binding(home, tmp_path, writ
 def test_library_ui_distinguishes_generic_and_project_scopes():
     from supervision.pages import LIBRARY_HTML, PROJECT_HTML, REGISTER_HTML
 
-    for token in ("通用级", "项目级", "任何项目都能绑定", "只属于某个项目", "不能勾选", "也不能引用它的规则"):
+    for token in ("通用级", "项目级", "任何项目均可绑定", "仅属于某个项目", "不能勾选", "也不能引用其规则"):
         assert token in LIBRARY_HTML, token
     # 通用级 / 项目级 用 tab 切换（不是平铺）
     for token in (
@@ -309,7 +309,7 @@ def test_library_ui_distinguishes_generic_and_project_scopes():
         'id="rp-scope-note"', 'id="m-scope-note"',
     ):
         assert token in LIBRARY_HTML, token
-    for token in ("仅本项目可用", "属于其它项目的项目级内容不在此列出", "别的项目不能勾选"):
+    for token in ("仅本项目可用", "属于其他项目的项目级内容，不在此列出", "其他项目不能勾选"):
         assert token in PROJECT_HTML, token
     assert "项目级" in REGISTER_HTML
 

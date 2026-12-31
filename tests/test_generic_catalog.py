@@ -117,11 +117,11 @@ def test_agent_onboarding_proactive_gate_and_scope_wording():
     assert "更新已有的规则包 / 方法论" in skill and "semver" in skill and "不要先" in skill
 
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "给 AI Agent 的阅读指南" in readme
-    assert "接通后：Agent 主动提议建立监理门禁规则" in readme
-    assert "自己立规矩" in readme
+    assert "AI Agent 阅读指引（优先阅读）" in readme
+    assert "接入后：Agent 主动提议建立监理门禁规则" in readme
+    assert "自定义规则：规则类型、内置原子与项目级规则包" in readme
     assert "docs/rules-catalog.md" in readme
-    assert "更新已有的规则包 / 方法论" in readme and "升 version" in readme
+    assert "更新已有的规则包 / 方法论" in readme and "升级 version" in readme
 
     ta = SETTINGS_HTML.split('id="ai-prompt"', 1)[1].split("</textarea>", 1)[0]
     assert "主动建议" in ta and "通用级" in ta and "项目级" in ta

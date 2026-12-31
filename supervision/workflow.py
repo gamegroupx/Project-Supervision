@@ -227,7 +227,7 @@ def quickstart(project_path, rulepacks=None, examples=False, run_check_flag=True
             except ConfigError as e:
                 steps.append({"step": "check", "status": "skipped", "reason": str(e)})
         else:
-            steps.append({"step": "check", "status": "skipped", "reason": "未挂载规则包（可加 --rulepacks 或 --examples）"})
+            steps.append({"step": "check", "status": "skipped", "reason": "未绑定规则包，可添加 --rulepacks 或 --examples 参数"})
 
     pid = entry["id"]
     return {
