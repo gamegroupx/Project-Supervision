@@ -166,6 +166,10 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator(".finding-card").first).to_be_visible(timeout=6000)
             page.click("#btn-check")
             expect(page.locator("#p-counts")).to_contain_text("条拦截", timeout=8000)
+            # 点「检查一下」只涨「检查次数」，并在提示里说清不会改「发布前验收」
+            expect(page.locator("#p-msg")).to_contain_text("已重新检查", timeout=8000)
+            expect(page.locator("#p-msg")).to_contain_text("发布前验收", timeout=4000)
+            expect(page.locator("#p-funnel")).to_contain_text("点「做一次验收」才 +1", timeout=4000)
             # 监理日志分页：第 1 页有日志 + 分页器
             expect(page.locator("#journal")).to_contain_text("检查", timeout=5000)
             expect(page.locator("#j-pager")).to_be_visible()

@@ -61,6 +61,7 @@ def test_newbie_pages_have_guided_entries():
         assert token in REGISTER_HTML, token
     for token in ('id="progress-sec"', 'id="p-verdict"', 'id="p-funnel"', 'id="p-funnel-note"', "监理进度",
                   "和首页卡片同一组数字", "次发布前验收", "指标说明", "日常自动检查不算",
+                  "去做一次验收 ↓", "点「做一次验收」才 +1", "一个是查问题，一个是交出去前的总验收",
                   'id="journal"', 'id="j-pager"', 'id="btn-pause"', 'id="btn-bind"', 'id="btn-gate"', "监理日志",
                   "发布前验收", "做一次验收", "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
                   'id="live-feed"', 'id="ctl-last"', 'id="ctl-progs"', 'id="checks-sec"', "这个项目在查什么",

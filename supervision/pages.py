@@ -439,7 +439,7 @@ function fmtTime(iso) {
 }
 function statusLabel(st) { return ({green: "通过", yellow: "有提醒", red: "有拦截", unknown: "未检查"})[st] || st; }
 
-const FUNNEL_NOTE = "指标说明：检查次数 = 累计检查了多少次（自动检查 + 手动「检查一下」）；发现问题 = 历次检查里出现过的不重复问题数（按 规则 + 文件）；已解决 = 出现过、现在不再出现的问题数；发布前验收 = 你点过多少次「做一次验收」（交付前的总验收，日常自动检查不算），括号/小字里是通过的次数。";
+const FUNNEL_NOTE = "指标说明：检查次数 = 累计检查了多少次（自动检查 + 手动「检查一下」）；发现问题 = 历次检查里出现过的不重复问题数（按 规则 + 文件）；已解决 = 出现过、现在不再出现的问题数；发布前验收 = 你点过多少次「做一次验收」（交付前的总验收，日常自动检查不算），小字里是通过的次数。注意：点「检查一下」只会让「检查次数」+1；要让「发布前验收」+1，得点「做一次验收」——一个是查问题，一个是交出去前的总验收。";
 function verdictLine(p) {
   if (!p.summary) return { cls: "unknown", text: "还没检查过：点「检查一下」开始第一次检查" };
   const s = p.summary;
@@ -457,7 +457,7 @@ function funnelStatsHtml(st) {
   return `<span class="stat"><b>${st.checks || 0}</b>检查次数</span>
     <span class="stat"><b>${st.issues_found || 0}</b>发现问题</span>
     <span class="stat green"><b>${st.issues_resolved || 0}</b>已解决</span>
-    <span class="stat blue"><b>${st.gate_runs || 0}</b>次发布前验收 <small>通过 ${st.gate_passed || 0} 次</small></span>`;
+    <span class="stat blue"><b>${st.gate_runs || 0}</b>次发布前验收 <small>通过 ${st.gate_passed || 0} 次 · 点「做一次验收」才 +1</small></span>`;
 }
 
 // 写操作审批（面板确认）：AI 通过 MCP 发起的写操作会先挂起，这里每 2.5 秒拉一次待确认列表，任何页面都会弹出确认条。
@@ -1097,7 +1097,7 @@ PROJECT_HTML = (
     </div>
     <div class="head-actions">
       <button id="btn-pause" title="总开关：暂停后看板不再盯这个项目、AI 钩子不再拦截、查状态也不自动补检；手动「检查一下」仍可用">暂停监理</button>
-      <button class="primary big btn-check" id="btn-check">检查一下</button>
+      <button class="primary big btn-check" id="btn-check" title="重新检查并刷新问题清单 / 检查次数；不会改变「发布前验收」">检查一下</button>
       <button class="danger" id="btn-remove">删除登记</button>
     </div>
   </div>
@@ -1109,6 +1109,7 @@ PROJECT_HTML = (
       <div class="row" style="align-items:center;margin-bottom:4px">
         <h2 style="margin:0">监理进度</h2>
         <span class="meta" style="margin:0">和首页卡片同一组数字（累计）</span>
+        <a class="btn-link" href="#gate-sec" style="margin-left:auto;align-self:center">去做一次验收 ↓</a>
       </div>
       <div class="sec-desc">最新结论 + 累计指标，和首页卡片一致；下面的「当前问题」是最近一次检查的快照。</div>
       <div id="p-verdict" class="proj-latest" style="margin-top:6px"></div>
@@ -1792,9 +1793,16 @@ document.getElementById("bind-save").onclick = async () => {
 
 document.getElementById("btn-check").onclick = async () => {
   const b = document.getElementById("btn-check");
+  const before = (CUR && CUR.stats && CUR.stats.checks) || 0;
   b.disabled = true; b.textContent = "检查中…";
   try { await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {}); }
-  finally { b.disabled = false; b.textContent = "检查一下"; await load(); }
+  finally {
+    b.disabled = false; b.textContent = "检查一下";
+    await load();
+    const after = (CUR && CUR.stats && CUR.stats.checks) || 0;
+    const g = (CUR && CUR.stats && CUR.stats.gate_runs) || 0;
+    document.getElementById("p-msg").innerHTML = `<div class="hint info">已重新检查：「检查次数」${before} → ${after}（+${Math.max(0, after - before)}）。注意：「发布前验收」还是 ${g} 次——它只会因为你点下方「<b>做一次验收</b>」而 +1，日常检查不改它。</div>`;
+  }
 };
 document.getElementById("btn-pause").onclick = async () => {
   if (!CUR) return;
