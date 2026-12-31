@@ -52,23 +52,27 @@ def server(home):
 def test_newbie_pages_have_guided_entries():
     for token in ('id="new-project-btn"', 'id="list"', 'id="demo-btn"', "一键体验示例", "第一次使用", "我的项目",
                   'id="agent-strip"', 'id="agent-strip-items"', 'id="agent-modal"', 'id="agent-modal-close"', "详情 →",
-                  'id="agent-panel"', "Agent 连接", 'id="agent-rows"', "检查次数", "发现问题", "已解决", "次发布前验收",
-                  "指标说明", "日常自动检查不算", 'class="funnel-note"',
+                  'id="agent-panel"', "Agent 连接", 'id="agent-rows"', "检查次数", "发现问题", "已解决",
+                  "指标说明", "每次改完文件自动查", 'class="funnel-note"', "可交付", "deliver-tag",
                   "监理中", 'id="live-ind"', 'id="env-banner"', "AI 助手对话（MCP）", "① 自动监理钩子", "② AI 助手对话（MCP）",
                   "已配置 · 最近没调用", "未配置"):
         assert token in INDEX_HTML, token
     for token in ('id="pick-btn"', 'id="fs-modal"', 'id="fs-list"', 'id="pick-list"', 'id="add-path"', "选择文件夹", 'id="add-hooks"', "自动检查钩子"):
         assert token in REGISTER_HTML, token
-    for token in ('id="progress-sec"', 'id="p-verdict"', 'id="p-funnel"', 'id="p-funnel-note"', "监理进度",
-                  "和首页卡片同一组数字", "次发布前验收", "指标说明", "日常自动检查不算",
-                  "去做一次验收 ↓", "点「做一次验收」才 +1", "一个是查问题，一个是交出去前的总验收",
-                  'id="journal"', 'id="j-pager"', 'id="btn-pause"', 'id="btn-bind"', 'id="btn-gate"', "监理日志",
-                  "发布前验收", "做一次验收", "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
+    for token in ('id="progress-sec"', 'id="p-verdict"', 'id="p-deliver"', 'id="p-funnel"', 'id="p-funnel-note"',
+                  "监理进度", "和首页卡片同一组数字", "全自动更新", "指标说明", "每次改完文件自动查",
+                  "现在可以交付", "还不能交付", "自动判定", 'id="btn-check-fallback"', "立即重查",
+                  'id="journal"', 'id="j-pager"', 'id="btn-pause"', 'id="btn-bind"', "监理日志",
+                  "先放过", 'id="live-sec"', 'id="auto-line"', 'id="btn-hook"', 'id="auto-diff"',
                   'id="live-feed"', 'id="ctl-last"', 'id="ctl-progs"', 'id="checks-sec"', "这个项目在查什么",
                   'id="p-sup-pill"', "监理中", "已暂停监理", "条拦截", "条规则通过",
-                  "chk-path", "在项目里跑命令", "在项目目录里运行检查程序", 'id="gate-last"', "上次验收",
+                  "chk-path", "在项目里跑命令", "在项目目录里运行检查程序",
                   "项目级 · 仅本项目可用", "属于其它项目的项目级内容不在此列出"):
         assert token in PROJECT_HTML, token
+    # 手动「检查一下 / 做一次验收」按钮已撤掉（全自动）
+    for gone in ('id="btn-check"', 'id="btn-gate"', 'id="gate-sec"', 'id="gate-last"'):
+        assert gone not in PROJECT_HTML, gone
+    assert 'class="btn-check"' not in INDEX_HTML and 'class="btn-pause"' not in INDEX_HTML
     for token in (
         'id="rp-drop"', 'id="rp-files"', 'id="rp-export-all"', 'id="rp-modal"', 'id="rp-compose"', 'id="compose-modal"',
         'id="cm-name"', 'id="cm-rules"', 'id="cm-save"', 'id="cm-req"',

@@ -62,7 +62,7 @@ from .config import (
     write_json_atomic,
     write_text_atomic,
 )
-from .gate import run_gate, run_gate_lanes
+from .gate import deliverability, run_gate, run_gate_lanes
 from .pages import (
     INDEX_HTML,
     INSIGHTS_HTML,
@@ -194,6 +194,14 @@ def rulepack_usage(home):
     return usage
 
 
+def _deliverable_row(home, entry):
+    """自动「可交付 / 还不能交付」判定（只读、不记日志/计数）。"""
+    try:
+        return deliverability(home, entry)
+    except Exception as e:  # noqa: BLE001 — dashboard must never break
+        return {"ok": False, "reasons": [{"code": "internal", "message": f"自动判定失败：{type(e).__name__}"}], "lanes": {}}
+
+
 def project_rows(home):
     registry = load_registry(home)
     rows = []
@@ -260,6 +268,7 @@ def project_rows(home):
                 "signoffs": signoffs,
                 "lanes": lanes,
                 "stats": stats_summary(home, pid),
+                "deliverable": _deliverable_row(home, entry),
                 "checking": bool(checking_info(home, pid).get("checking")),
             }
         )

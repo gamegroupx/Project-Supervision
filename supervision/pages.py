@@ -170,6 +170,10 @@ section > label { margin-bottom:10px; }
 .fitem small { font-size:12.5px; color:var(--muted); margin-left:4px; font-weight:500; }
 .stat small { font-size:12px; color:var(--muted); font-weight:500; }
 .funnel-note { font-size:12.5px; color:var(--muted); line-height:1.55; margin-top:6px; }
+.deliver-tag { display:inline-flex; align-items:center; padding:1px 9px; border-radius:999px; font-size:12.5px; font-weight:600; margin-left:6px; white-space:nowrap; }
+.deliver-tag.ok { background:var(--green-bg); color:var(--green); }
+.deliver-tag.bad { background:var(--amber-bg); color:var(--amber); }
+#p-deliver .gate-banner { margin:12px 0 0; }
 
 /* ---------- 项目详情：监理控制台（实时） ---------- */
 .ctl-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0 0 12px; }
@@ -439,9 +443,9 @@ function fmtTime(iso) {
 }
 function statusLabel(st) { return ({green: "通过", yellow: "有提醒", red: "有拦截", unknown: "未检查"})[st] || st; }
 
-const FUNNEL_NOTE = "指标说明：检查次数 = 累计检查了多少次（自动检查 + 手动「检查一下」）；发现问题 = 历次检查里出现过的不重复问题数（按 规则 + 文件）；已解决 = 出现过、现在不再出现的问题数；发布前验收 = 你点过多少次「做一次验收」（交付前的总验收，日常自动检查不算），小字里是通过的次数。注意：点「检查一下」只会让「检查次数」+1；要让「发布前验收」+1，得点「做一次验收」——一个是查问题，一个是交出去前的总验收。";
+const FUNNEL_NOTE = "指标说明：检查次数 = 累计检查了多少次（每次改完文件自动查；自动监理没在跑时可在详情页用备用按钮重查）；发现问题 = 历次检查里出现过的不重复问题数（按 规则 + 文件）；已解决 = 出现过、现在不再出现的问题数。「可交付」是自动结论：最新代码检查通过、没有未豁免拦截、要求人工确认的都已确认时自动显示，不需要你点任何按钮。";
 function verdictLine(p) {
-  if (!p.summary) return { cls: "unknown", text: "还没检查过：点「检查一下」开始第一次检查" };
+  if (!p.summary) return { cls: "unknown", text: "还没检查过：保持看板运行会自动检查" };
   const s = p.summary;
   const parts = [];
   if (s.block) parts.push(s.block + " 条规则拦截（必须修）");
@@ -456,8 +460,25 @@ function funnelStatsHtml(st) {
   st = st || {};
   return `<span class="stat"><b>${st.checks || 0}</b>检查次数</span>
     <span class="stat"><b>${st.issues_found || 0}</b>发现问题</span>
-    <span class="stat green"><b>${st.issues_resolved || 0}</b>已解决</span>
-    <span class="stat blue"><b>${st.gate_runs || 0}</b>次发布前验收 <small>通过 ${st.gate_passed || 0} 次 · 点「做一次验收」才 +1</small></span>`;
+    <span class="stat green"><b>${st.issues_resolved || 0}</b>已解决</span>`;
+}
+const DELIVER_REASON_TEXT = {
+  no_report: "还没检查过",
+  report_stale: "刚改过文件，正在自动复查",
+  stale_stamp: "上次通过后文件又改过，正在自动复查",
+  block_findings: "还有拦截项没修",
+  unsigned_review: "还有待确认项等你确认",
+  no_rules: "还没绑定任何检查内容",
+  missing_dir: "项目目录不存在",
+  config_error: "项目配置读取失败",
+};
+function deliverReasonsText(d) {
+  const out = [];
+  for (const r of ((d && d.reasons) || [])) {
+    const t = DELIVER_REASON_TEXT[r.code] || r.message || r.code;
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out.join("；") || "还不能交付";
 }
 
 // 写操作审批（面板确认）：AI 通过 MCP 发起的写操作会先挂起，这里每 2.5 秒拉一次待确认列表，任何页面都会弹出确认条。
@@ -694,7 +715,7 @@ INDEX_HTML = (
   <div id="guide"></div>
 
   <div id="list" class="proj-list"></div>
-  <div class="meta">点项目卡片进入详情：看当前问题、做发布前验收、看控制台和日志。<br>
+  <div class="meta">点项目卡片进入详情：看自动「可交付」结论、当前问题、控制台和日志。<br>
   不想自己点？<a href="/settings#sec-mcp">到「设置」复制 MCP 配置和一句话</a>，让 AI 助手替你登记、检查、修复。</div>
 </main>
 
@@ -726,7 +747,7 @@ function renderGuide(projects) {
     <div class="steps">
       <div class="step"><div class="t">1 · 登记项目</div><div class="d">选一个本地项目文件夹，检查内容之后也能绑。</div></div>
       <div class="step"><div class="t">2 · 自动检查（不用你手点）</div><div class="d">AI 每改完一次文件自动查；拦截的问题直接回传给 AI 修，修不完不让它停。</div></div>
-      <div class="step"><div class="t">3 · 发布前验收</div><div class="d">把成果交出去之前点「做一次验收」，通过才放行。</div></div>
+      <div class="step"><div class="t">3 · 可交付自动判定</div><div class="d">检查通过、没有未解决拦截、需要你确认的都确认后，页面自动显示「✓ 可交付」，不用你点。</div></div>
     </div>
     <div class="guide-actions" style="justify-content:center;margin-top:16px">
       <a class="btn primary big" href="/register">＋ 登记第一个项目</a>
@@ -814,6 +835,10 @@ async function load() {
     if ((p.methodologies || []).length) mounts.push("方法论 " + p.methodologies.map(esc).join("、"));
     const bound = mounts.length ? "在用检查：" + mounts.join(" · ") : "还没绑定任何检查内容（点进去可以绑）";
     const st = p.stats || {};
+    const dl = p.deliverable || {};
+    const dTag = dl.ok
+      ? '<span class="deliver-tag ok" title="自动判定：最新代码检查通过、没有未豁免拦截、要求人工确认的都已确认">✓ 可交付</span>'
+      : `<span class="deliver-tag bad" title="自动判定：${esc(deliverReasonsText(dl))}">✗ 还不能交付</span>`;
     const supPill = p.paused ? '<span class="pill gray">已暂停监理</span>' : '<span class="pill green">监理中</span>';
     return `<div class="proj-card" data-card="${esc(p.id)}" role="link" tabindex="0">
       <div class="proj-top">
@@ -823,19 +848,16 @@ async function load() {
         <span class="proj-time" style="margin-left:auto">${p.generated_at ? "最近检查 " + esc(fmtTime(p.generated_at)) : "还没检查"}</span>
       </div>
       <div class="proj-path">${esc(p.path)}</div>
-      <div class="proj-latest"><span class="dot ${esc(v.cls)}"></span><span>${esc(v.text)}</span></div>
+      <div class="proj-latest"><span class="dot ${esc(v.cls)}"></span><span>${esc(v.text)}</span>${dTag}</div>
       <div class="proj-funnel">
-        <span class="fitem" title="累计检查了多少次：自动检查 + 手动「检查一下」"><b>${st.checks || 0}</b>检查次数</span>
+        <span class="fitem" title="累计检查了多少次：每次改完文件自动检查（自动监理没在跑时可在详情页备用重查）"><b>${st.checks || 0}</b>检查次数</span>
         <span class="fitem" title="历次检查里出现过的不重复问题（按 规则 + 文件 去重）"><b>${st.issues_found || 0}</b>发现问题</span>
         <span class="fitem good" title="出现过、现在已经不再出现的问题"><b>${st.issues_resolved || 0}</b>已解决</span>
-        <span class="fitem" title="点过多少次「做一次验收」（交付前的总验收，日常自动检查不算），其中通过多少次"><b>${st.gate_runs || 0}</b>次发布前验收<small>通过 ${st.gate_passed || 0} 次</small></span>
       </div>
       <div class="funnel-note">${FUNNEL_NOTE}</div>
       <div class="proj-bottom">
         <span class="proj-bound">${bound}</span>
         <div class="proj-actions">
-          <button class="btn-check" data-id="${esc(p.id)}">检查一下</button>
-          <button class="btn-pause" data-id="${esc(p.id)}" data-paused="${p.paused ? "1" : "0"}">${p.paused ? "启动监理" : "暂停监理"}</button>
           <a class="btn primary" href="/project/${encodeURIComponent(p.id)}">进入 →</a>
         </div>
       </div>
@@ -844,18 +866,6 @@ async function load() {
   list.querySelectorAll(".proj-card").forEach(card => {
     card.onclick = (e) => { if (e.target.closest("button,a")) return; location.href = "/project/" + encodeURIComponent(card.dataset.card); };
     card.onkeydown = (e) => { if (e.key === "Enter") location.href = "/project/" + encodeURIComponent(card.dataset.card); };
-  });
-  list.querySelectorAll(".btn-check").forEach(b => b.onclick = async (e) => {
-    e.stopPropagation();
-    b.disabled = true; b.textContent = "检查中…";
-    try { await api("POST", `/api/v1/projects/${encodeURIComponent(b.dataset.id)}/check`, {}); }
-    finally { await load(); }
-  });
-  list.querySelectorAll(".btn-pause").forEach(b => b.onclick = async (e) => {
-    e.stopPropagation();
-    const paused = b.dataset.paused === "1";
-    await api("POST", `/api/v1/projects/${encodeURIComponent(b.dataset.id)}/${paused ? "resume" : "pause"}`, {});
-    await load();
   });
 }
 initHeader().then(h => {
@@ -1096,8 +1106,8 @@ PROJECT_HTML = (
       <div class="meta" id="p-path"></div>
     </div>
     <div class="head-actions">
-      <button id="btn-pause" title="总开关：暂停后看板不再盯这个项目、AI 钩子不再拦截、查状态也不自动补检；手动「检查一下」仍可用">暂停监理</button>
-      <button class="primary big btn-check" id="btn-check" title="重新检查并刷新问题清单 / 检查次数；不会改变「发布前验收」">检查一下</button>
+      <button id="btn-pause" title="总开关：暂停后看板不再盯这个项目、AI 钩子不再拦截、查状态也不自动补检">暂停监理</button>
+      <button id="btn-check-fallback" hidden title="只在自动监理没在运行时出现的备用按钮（平时检查全自动，不需要你点）">立即重查</button>
       <button class="danger" id="btn-remove">删除登记</button>
     </div>
   </div>
@@ -1108,11 +1118,11 @@ PROJECT_HTML = (
     <section id="progress-sec">
       <div class="row" style="align-items:center;margin-bottom:4px">
         <h2 style="margin:0">监理进度</h2>
-        <span class="meta" style="margin:0">和首页卡片同一组数字（累计）</span>
-        <a class="btn-link" href="#gate-sec" style="margin-left:auto;align-self:center">去做一次验收 ↓</a>
+        <span class="meta" style="margin:0">和首页卡片同一组数字（累计）· 全自动更新</span>
       </div>
-      <div class="sec-desc">最新结论 + 累计指标，和首页卡片一致；下面的「当前问题」是最近一次检查的快照。</div>
+      <div class="sec-desc">最新结论 + 自动的「可交付」判定 + 累计指标，和首页卡片一致；下面的「当前问题」是最近一次检查的快照。全部自动更新，不需要你点任何按钮。</div>
       <div id="p-verdict" class="proj-latest" style="margin-top:6px"></div>
+      <div id="p-deliver"></div>
       <div id="p-funnel" class="stat-row"></div>
       <div class="funnel-note" id="p-funnel-note"></div>
     </section>
@@ -1126,18 +1136,6 @@ PROJECT_HTML = (
       <div id="p-counts" class="stat-row"></div>
       <div id="p-lanes" class="meta"></div>
       <div id="findings"></div>
-    </section>
-
-    <section id="gate-sec">
-      <h2>发布前验收</h2>
-      <p class="sec-desc">把成果交出去之前（上线、发布、发给别人 / 客户），点一下做次总验收：只回答一件事——<b>现在能不能交付</b>。它会确认最新代码检查过、没有未处理的「拦截」项；开了人工确认要求的，还会确认所有「待确认」项都由你本人确认过。只给结论，不改任何文件。每点一次「做一次验收」都会记一次数（显示在顶部「监理进度」的「发布前验收」里）；日常自动检查不计入。</p>
-      <div class="row">
-        <button class="primary big" id="btn-gate">做一次验收</button>
-        <span class="meta" style="margin:0">「检查一下」= 把项目跑一遍看有什么问题；「发布前验收」= 交出去前确认能不能交付。</span>
-      </div>
-      <div id="gate-last" class="meta" style="margin:0"></div>
-      <div id="gate-result"></div>
-      <details class="tech" id="gate-raw" hidden><summary>技术细节（给 AI / 技术支持看）</summary><pre id="gate-raw-pre"></pre></details>
     </section>
 
     <section id="trend-sec">
@@ -1492,6 +1490,8 @@ async function refreshLive() {
   else parts.push('<span class="pill gray">Agent 钩子未装</span> 装上后 AI 写完自动查，拦截没修完不让停');
   const lineEl = document.getElementById("auto-line");
   if (lineEl) lineEl.innerHTML = parts.join("　");
+  const fb = document.getElementById("btn-check-fallback");
+  if (fb) fb.hidden = !!(L.watch && L.watch.alive) && !CUR.paused;
   const btn = document.getElementById("btn-hook");
   if (btn) {
     btn.textContent = projOn ? "撤掉 Agent 钩子" : (globalOn ? "给本项目单独装钩子" : "给 AI 装自动检查钩子");
@@ -1510,7 +1510,7 @@ async function refreshLive() {
       }).join("<br>");
       lastEl.innerHTML = `<div class="ctl-big">${esc(fmtTime(lc.at))} · ${esc(triggerLabel(lc.trigger))}触发 · 耗时 ${lc.duration_ms || 0} ms</div><div class="ctl-sub">${lanesTxt}</div>`;
     } else {
-      lastEl.innerHTML = '<span class="ctl-sub">还没有检查记录。点右上「检查一下」，或等看板自动检查。</span>';
+      lastEl.innerHTML = '<span class="ctl-sub">还没有检查记录：保持看板运行会自动检查（自动监理没在跑时右上会出现「立即重查」）。</span>';
     }
   }
   const feed = document.getElementById("live-feed");
@@ -1573,12 +1573,14 @@ async function load() {
     <span class="stat blue" title="最新一次检查里的待确认项（发布前验收要求人工确认时需本人签核）"><b>${s.review}</b>条待确认</span>
     <span class="stat green" title="最新一次检查里通过的规则数"><b>${s.pass}</b>条规则通过</span>
     <span class="stat gray" title="最新一次检查里已被限时豁免的项"><b>${s.waived}</b>条已豁免</span>${s.baselined ? `<span class="stat gray" title="在存量基线内的旧问题：不阻断、不计入当前问题"><b>${s.baselined}</b>条基线内（存量）</span>` : ""}${s.error ? `<span class="stat gray" title="检查出错（规则参数 / 程序异常等）：不算拦截，但要看"><b>${s.error}</b>条检查出错</span>` : ""}` : "";
-  const lg = (p.stats && p.stats.last_gate) || null;
-  const gst = p.stats || {};
-  const gateCount = `累计点过 ${gst.gate_runs || 0} 次「做一次验收」，通过 ${gst.gate_passed || 0} 次——就是上面「监理进度」里的「发布前验收」；日常自动检查不算。`;
-  document.getElementById("gate-last").innerHTML = (lg
-    ? `上次验收：<span class="pill ${lg.ok ? "green" : "red"}">${lg.ok ? "通过" : "未通过"}</span> · ${esc(fmtTime(lg.at))}`
-    : "还没做过验收——把成果交出去前点一次「做一次验收」。") + `<div class="meta" style="margin-top:4px">${esc(gateCount)}</div>`;
+  const dl = p.deliverable || {};
+  const dEl = document.getElementById("p-deliver");
+  if (dl.ok) {
+    const t = (report && report.generated_at) || p.generated_at;
+    dEl.innerHTML = `<div class="gate-banner ok"><div class="g-title">✓ 现在可以交付</div><div>自动判定：最新代码检查通过、没有未豁免拦截、要求人工确认的都已确认${t ? "（检查于 " + esc(fmtTime(t)) + "）" : ""}。</div></div>`;
+  } else {
+    dEl.innerHTML = `<div class="gate-banner bad"><div class="g-title">✗ 还不能交付</div><div>自动判定：${esc(deliverReasonsText(dl))}。检查跑完会自动更新，不需要你操作。</div></div>`;
+  }
   document.getElementById("p-lanes").innerHTML = (p.lanes || []).length > 1 ? "这个项目有 " + p.lanes.length + " 条检查通道：" + p.lanes.map(l => `<span class="pill ${esc(l.status)}" style="margin-right:4px">${esc(l.lane)} · ${esc(statusLabel(l.status))}</span>`).join(" ") : "";
   const findings = (report && report.findings) || p.findings || [];
   const boundAnything = (p.rulepacks || []).length || (p.methodologies || []).length || (p.strategies || []).length;
@@ -1680,46 +1682,6 @@ document.getElementById("sign-save").onclick = async () => {
   await load();
 };
 
-function friendlyReasons(payload) {
-  const map = {
-    no_report: "还没检查过：保持看板运行会自动检查，或点右上角「检查一下」。",
-    report_stale: "刚检查完文件又改过：自动检查马上会跑，也可点右上角「检查一下」。",
-    stale_stamp: "上次通过之后文件又改过：自动检查马上会跑，也可点右上角「检查一下」。",
-    block_findings: "还有「拦截」项没解决：在「当前问题」里逐条改掉，或对确认可接受的做「先不管（限时豁免）」。",
-    unsigned_review: "还有「待确认」项等你本人确认：在问题列表点「我来确认」。",
-  };
-  const out = [];
-  const add = (prefix, rs) => (rs || []).forEach(r => {
-    const t = (map[r.code] || r.code);
-    const line = prefix ? `[${prefix}] ` + t : t;
-    if (!out.includes(line)) out.push(line);
-  });
-  if (payload.multi_lane) {
-    for (const [lane, sub] of Object.entries(payload.lanes || {})) add(lane, (sub || {}).reasons);
-  } else {
-    add("", payload.reasons);
-  }
-  return out.length ? out : ["未通过"];
-}
-document.getElementById("btn-gate").onclick = async () => {
-  const btn = document.getElementById("btn-gate");
-  btn.disabled = true; btn.textContent = "验收中…";
-  const data = await api("GET", `/api/v1/projects/${encodeURIComponent(PID)}/gate?stage=release`);
-  btn.disabled = false; btn.textContent = "做一次验收";
-  const box = document.getElementById("gate-result");
-  const ok = data.ok === true;
-  if (ok) {
-    box.innerHTML = `<div class="gate-banner ok"><div class="g-title">✓ 可以交付</div><div>最新代码检查过，没有未处理的「拦截」项。${esc(fmtTime(new Date().toISOString()))}</div></div>`;
-  } else {
-    const reasons = friendlyReasons(data).map(r => `<li>${esc(r)}</li>`).join("");
-    box.innerHTML = `<div class="gate-banner bad"><div class="g-title">✗ 还不能交付</div><div>先把下面几件事解决：</div><ul>${reasons}</ul></div>`;
-  }
-  const raw = document.getElementById("gate-raw");
-  document.getElementById("gate-raw-pre").textContent = JSON.stringify(data, null, 2);
-  raw.hidden = false;
-  load();  // 刷新「上次验收」等统计
-};
-
 async function unbindChip(kind, id) {
   const names = { rulepacks: "规则包", methodologies: "方法论", strategies: "策略" };
   const ok = await uiConfirm({
@@ -1791,17 +1753,14 @@ document.getElementById("bind-save").onclick = async () => {
   await load();
 };
 
-document.getElementById("btn-check").onclick = async () => {
-  const b = document.getElementById("btn-check");
-  const before = (CUR && CUR.stats && CUR.stats.checks) || 0;
+document.getElementById("btn-check-fallback").onclick = async () => {
+  const b = document.getElementById("btn-check-fallback");
   b.disabled = true; b.textContent = "检查中…";
   try { await api("POST", `/api/v1/projects/${encodeURIComponent(PID)}/check`, {}); }
   finally {
-    b.disabled = false; b.textContent = "检查一下";
+    b.disabled = false; b.textContent = "立即重查";
     await load();
-    const after = (CUR && CUR.stats && CUR.stats.checks) || 0;
-    const g = (CUR && CUR.stats && CUR.stats.gate_runs) || 0;
-    document.getElementById("p-msg").innerHTML = `<div class="hint info">已重新检查：「检查次数」${before} → ${after}（+${Math.max(0, after - before)}）。注意：「发布前验收」还是 ${g} 次——它只会因为你点下方「<b>做一次验收</b>」而 +1，日常检查不改它。</div>`;
+    document.getElementById("p-msg").innerHTML = `<div class="hint ok">已重新检查，进度和「可交付」判定已刷新。</div>`;
   }
 };
 document.getElementById("btn-pause").onclick = async () => {

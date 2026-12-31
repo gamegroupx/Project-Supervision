@@ -243,3 +243,30 @@ def test_waived_findings_do_not_block_gate(run_cli, home, tmp_path):
     report = json.loads(out)
     assert code == 0 and report["summary"]["waived"] == 1 and report["summary"]["block"] == 0
     assert _gate_json(run_cli, game)[0] == 0
+
+
+def test_deliverability_auto_verdict_is_readonly(run_cli, home, tmp_path):
+    """页面自动「可交付」判定：只读（不写日志/不涨 gate 计数）、文件改后自动变「还不能交付」。"""
+    from supervision.config import load_registry
+    from supervision.gate import deliverability
+
+    game = _setup(run_cli, tmp_path)
+    entry = next(e for e in load_registry(home)["projects"] if e["id"] == "game")
+
+    d0 = deliverability(home, entry)
+    assert d0["ok"] is False and any(r["code"] == "no_report" for r in d0["reasons"])
+
+    assert run_cli("check", "--project", str(game))[0] == 0
+    d1 = deliverability(home, entry)
+    assert d1["ok"] is True and d1["reasons"] == []
+
+    st = json.loads((home / "projects" / "game" / "stats.json").read_text(encoding="utf-8"))
+    assert not st.get("gate_runs")
+    jp = home / "projects" / "game" / "journal.jsonl"
+    assert not any(json.loads(ln).get("kind") == "gate" for ln in jp.read_text(encoding="utf-8").splitlines() if ln.strip())
+
+    (game / "src" / "app.ts").write_text("console.log(1);\n", encoding="utf-8")
+    d2 = deliverability(home, entry)
+    assert d2["ok"] is False
+    codes = {r["code"] for r in d2["reasons"]}
+    assert "report_stale" in codes or "stale_stamp" in codes

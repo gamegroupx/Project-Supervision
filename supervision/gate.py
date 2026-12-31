@@ -314,3 +314,47 @@ def render_gate_text(payload):
             lines.append(f"    - [{b['rule_id']}] {loc}：{b.get('message')}")
     lines.append("  处理：修复后重跑 supervision check，再到 gate 复验")
     return "\n".join(lines)
+
+def deliverability(home, entry, config=None):
+    """Read-only automatic "can deliver now?" verdict (stage=release) across lanes.
+
+    No journal / stats writes and no user click — the dashboard shows 可交付 / 还不能交付
+    automatically from the latest check + freshness + review signoff requirements.
+    """
+    from pathlib import Path
+
+    from . import strategies as strat
+    from .config import load_project_config
+
+    root = Path(entry["path"])
+    if not root.is_dir():
+        return {"ok": False, "reasons": [{"code": "missing_dir", "message": "项目目录不存在"}], "lanes": {}}
+    try:
+        cfg = config if config is not None else load_project_config(root)
+        lanes = strat.resolve_lanes(home, entry, cfg)
+    except Exception as e:  # noqa: BLE001 — a broken project config shouldn't break the dashboard
+        return {"ok": False, "reasons": [{"code": "config_error", "message": f"读取项目配置失败：{e}"}], "lanes": {}}
+    specs = [s for s in (lanes or []) if s.rulepacks]
+    if not specs:
+        return {"ok": False, "reasons": [{"code": "no_rules", "message": "还没绑定任何检查内容"}], "lanes": {}}
+    ok_all = True
+    reasons = []
+    lane_out = {}
+    for spec in specs:
+        res = run_gate(
+            home,
+            entry["id"],
+            root,
+            cfg,
+            stage="release",
+            verify_only=True,
+            lane=None if spec.lane == "default" else spec.lane,
+            strategy=spec.strategy,
+        )
+        payload = res.payload or {}
+        lane_out[spec.lane] = {"ok": bool(res.ok), "reasons": payload.get("reasons") or []}
+        if not res.ok:
+            ok_all = False
+            for r in payload.get("reasons") or []:
+                reasons.append({"lane": spec.lane, "code": r.get("code"), "message": r.get("message")})
+    return {"ok": ok_all, "reasons": reasons, "lanes": lane_out}

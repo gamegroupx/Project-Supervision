@@ -1,6 +1,6 @@
 # Project Supervision（`supervision`）
 
-**本地监理工作台** —— 把「工程 / 监理方法论」变成可执行的门禁：给任意本地项目登记后，用规则包 / 方法论模板声明「审什么、怎么审、什么级别」，AI 每改完一次文件**自动检查**、拦截问题回传给 AI 修，发布前用「发布前验收」（gate）把关——不通过不放行。
+**本地监理工作台** —— 把「工程 / 监理方法论」变成可执行的门禁：给任意本地项目登记后，用规则包 / 方法论模板声明「审什么、怎么审、什么级别」，AI 每改完一次文件**自动检查**、拦截问题回传给 AI 修；页面**自动**给出「✓ 可交付 / ✗ 还不能交付 + 原因」，出口 `gate` 留给 pre-push 钩子 / CI / Agent 交付前调用——不通过不放行。
 
 本地单机运行（Python 3.10+，**仅标准库**，不依赖 git、不要服务器）。三种用法：**localhost 网页看板** · **CLI `supervision`** · **MCP**（给 AI 编程助手直接调用）。
 
@@ -47,7 +47,7 @@ Project Supervision 补的就是这一层：**写时自动查 → 按「怎么�
 
 - **自动监理（不靠人点）**：Agent 钩子（AI 每次写完文件自动检查；有「拦截」→ 退出码 2 把问题 + 怎么改回传给 AI；拦截未清零不让结束回复）· 看板 / 守护进程盯文件（改完几秒内自动复查）· MCP 状态自动补检。支持 Qoder CN / Claude Code / WorkBuddy / CodeBuddy / Trae / Codex，自动识别本机已装的。
 - **三种级别、说人话**：拦截（必须修）/ 提醒 / 待确认（要本人确认）；每条发现都给「怎么改」；临时接受可登记限时豁免；待确认项人工签核。
-- **发布前验收（gate）**：回答「现在能不能交付」——校验最近一次检查是否过期、block 是否清零、要求人工确认的是否签核；CLI 退出码 0/1 可接 pre-push 钩子与 CI。
+- **零手动：检查与「可交付」全自动**：不用点「检查一下 / 做一次验收」——检查由 Agent 钩子 + 看板盯文件 + MCP 状态补检自动触发；页面**自动**给出「✓ 可交付 / ✗ 还不能交付 + 原因」（最新检查覆盖当前代码、block 清零、要求人工确认的已签核）；同一套判定保留为 `supervision gate` 给 pre-push 钩子 / CI / Agent 交付前调用（退出码 0/1）。只有自动监理没运行时详情页才出现备用「立即重查」。人只做决定：面板审批 AI 写操作、人工确认 / 先放过、暂停 / 解绑 / 删除。
 - **指导型方法论（不是门禁，是「怎么做」的指南）**：用户说「我想做一个 RPG 但不会」时，AI 调 `supervision_guidance {query: "RPG"}`（或 `supervision guide RPG`）按主题取指南，照着带用户一步步做——按需取用、不占上下文；自带示例 `rpg-design`（世界观 / 地图 / 角色 / 数值…）。检查/拦截仍由规则包负责——配套的可选**底线规则包 `rpg.design-baseline`** 只把最硬的 5 份设计文档列为提醒（warn，不拦发布）：跑偏会被点名，补齐即转绿。
 - **存量基线（只减不增）**：老项目的历史问题可一键记成基线（`supervision baseline update`）——基线内不再阻断、**新增照常拦截**；基线只允许收紧（扩大要 `--force` 并写理由）。
 - **项目目录搬走 / 改名**：`supervision relocate <id> <新路径>` 一条命令重新定位；`supervision doctor` 会提示孤儿状态目录。
@@ -57,7 +57,7 @@ Project Supervision 补的就是这一层：**写时自动查 → 按「怎么�
 - **写操作面板审批（强制闸门）**：AI 通过 MCP 发起的**所有写操作**（登记/移除项目、绑定、导入/创建/卸载规则包与方法论、装钩子、放行命令、豁免、签核、改基线、重定位、启停…）平台先挂起不执行，返回 `needs_approval + approval_id`；**看板任意页面顶部弹出确认条**（写明 AI 想干什么）——你点「允许」后 AI 带一次性 `approval_id` 重试才执行；拒绝 / 过期（15 分钟）/ 参数不一致都不执行。只读工具（status / check / report / gate / 列表 / brief / guidance）不受影响。无看板时 `supervision approvals list|allow <id>|deny <id>`。
 - **规则即数据**：Rulepack v0（JSON + `schemas/rulepack.schema.json`）；11 个内置原子（`naming` `forbidden_regex` `exists` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `text_contains` `asset_refs`）+ `command`（白名单 + 超时 + 输出截断；还能直接读外部检查工具的标准报告格式 SARIF，不用自己写适配）/ `script`（规则包自带脚本，需信任）/ `llm`（可选，仅建议，默认关）/ `prompt`（**提示词规则**：不是检查，是写给 AI 的指引——规则包要跟 AI 互动才写，不写就没有；需要时随简报交给 Agent）。
 - **方法论导入**：解析 Skill 目录 / `methodology.json` / Markdown 表格（`G-*` 门禁、`R*` 红线）/ `scripts/` 程序 / 规则文件 → 生成规则包 + 审计清单。
-- **小白工作台**（localhost 网页，5 页）：我的项目（Agent 连接 + 漏斗：检查次数 / 发现问题 / 已解决 / 验收次数）· 项目详情（当前问题 / 发布前验收 / 自动监理控制台（实时）· 这个项目在查什么 / 历史报告 / 监理日志）· 登记新项目 · 监理库（规则包 / 方法论 两级 tab）· 设置。中文界面，规则详情用大白话解释每条规则。
+- **小白工作台**（localhost 网页，5 页）：我的项目（顶部 Agent 连接小状态条 + 项目卡片：最新结论 / 可交付 / 检查次数 / 发现问题 / 已解决）· 项目详情（监理进度与自动可交付判定 / 当前问题 / 自动监理控制台（实时）· 这个项目在查什么 / 历史报告 / 监理日志）· 登记新项目 · 监理库（规则包 / 方法论 两级 tab）· 设置。中文界面，规则详情用大白话解释每条规则。
 - **MCP 31 工具**：平台全部功能都能只靠对话完成（登记、绑规则包 / 方法论、检查、验收、豁免、日志、钩子、导入导出…）；MCP 规则写在 `initialize.instructions`。**可选**：`supervision_brief` 一页项目简报（状态 / 在查什么 / 当前问题与怎么改 / 上次验收）＋ MCP resources / prompts——按需拉取，不自动注入上下文。
 - **多项目 · 多通道**：`--lane` 独立通道（default + 每个绑定的方法论）；组合规则包；`insights` 跨项目统计；`daemon install` 常驻服务（macOS launchd / Linux systemd）。
 - **零第三方依赖**：纯 Python 标准库；数据都在 `~/.supervision/`，**不修改被监理项目的源码**（只写它自己的 `.supervision/project.json` 与钩子配置）。
@@ -126,7 +126,7 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 
 1. **登记项目**：看板点「＋ 登记新项目」→ 选文件夹 → 勾选要绑的规则包 / 方法论（可留空）→ 自动生成 `.supervision/project.json`、首次检查并默认装好自动监理钩子；或 `supervision quickstart /path/to/project --examples`。也可以用 MCP / Skill 让 AI 替你登记、绑、查。
 2. **自动检查 → 按「怎么改」修**：AI 每改完一次自动跑（钩子 / 盯文件 / MCP 状态补检）；拦截项未清零，钩子会拦住 AI 不让结束回复。看板 / 项目详情实时显示当前问题、检查次数、已解决数。
-3. **发布前验收**：项目详情点「做一次验收」或 `supervision gate --project <id> --stage pack|release|export --verify-only`（退出码 0 放行 / 1 拒绝）。**检查通过 ≠ 可以交付**。
+3. **全自动结论 + 出口**：页面自动显示「✓ 可交付 / ✗ 还不能交付 + 原因」（不需要点按钮）；要接自动化出口（pre-push 钩子 / CI / Agent 交付前）用 `supervision gate --project <id> --stage pack|release|export --verify-only`（退出码 0 放行 / 1 拒绝）。**检查通过 ≠ 可以交付**。
 
 ## 接入 AI 工具（Skill + MCP）
 
@@ -213,7 +213,7 @@ supervision methodology apply steel-frame --project <你的项目>   # 复制检
 
 ## 界面
 
-| 我的项目 `/`（Agent 连接 + 项目卡片与漏斗） | 项目详情 `/project/<id>`（问题 / 发布前验收 / 控制台 / 在查什么 / 日志） |
+| 我的项目 `/`（顶部 Agent 状态条 + 项目卡片与漏斗） | 项目详情 `/project/<id>`（监理进度与自动可交付 / 当前问题 / 控制台 / 在查什么 / 日志） |
 | --- | --- |
 | ![看板](docs/screenshots/home.png) | ![项目详情](docs/screenshots/project.png) |
 | **登记新项目 `/register`** | **监理库 `/rulepacks`**（规则包 / 方法论 · 通用级 / 项目级） |

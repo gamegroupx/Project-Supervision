@@ -36,7 +36,7 @@ supervision start          # 启动看板 + 监听 + 自动开浏览器（http:/
 - 项目卡片 = 大色块状态（红 有阻断 / 黄 有提醒 / 绿 通过）+ 数字大块；展开 **项目配置** 可直接编辑 `.supervision/project.json`（带校验与字段路径报错）→ 保存；
 - 规则包 / 方法论在 `/rulepacks`、`/methodologies` 页**拖拽或点击批量上传 zip**，也可「导出全部」备份；策略在 `/strategies` 页用标签选规则包创建后挂到项目；
 - **不想点页面**：把首页「复制给 AI 助手」那段话发给已接好 supervision MCP / Skill 的 AI 编码助手，它会替你登记项目、挂规则包、装钩子、跑检查并汇报；豁免/签核需你确认。
-- **自动监理（不用你点「检查一下」）**：网页登记项目 / `supervision quickstart` 默认给 AI 装上「自动检查钩子」——AI 每次写完文件自动检查，有「拦截」立即把问题 + 怎么改回传给 AI 修，拦截没修完不让它结束回复（写入项目本地 `.qoder/settings.local.json` / `.claude/settings.local.json`）。一键装 / 撤：网页「设置 → 自动监理」或项目详情页「给 AI 装自动检查钩子」；CLI：`supervision agent-hooks install [--scope global] [--agent all|qoder|claude|workbuddy|trae|codex]` / `status` / `uninstall`。支持 Qoder CN / Claude Code / WorkBuddy·CodeBuddy / Trae / Codex（按本机装了的自动识别；WorkBuddy 与 Codex 需在 `/hooks` 面板信任一次，Trae 设置 → Hooks 选「本地自动运行」）。看板开着（`supervision start`）或后台常驻（`supervision daemon install`）时，改完文件约 4 秒内也会自动复查；MCP 的 `supervision_status` 会先自动补检有改动的项目。
+- **自动监理（不用你点任何东西）**：网页登记项目 / `supervision quickstart` 默认给 AI 装上「自动检查钩子」——AI 每次写完文件自动检查，有「拦截」立即把问题 + 怎么改回传给 AI 修，拦截没修完不让它结束回复（写入项目本地 `.qoder/settings.local.json` / `.claude/settings.local.json`）。一键装 / 撤：网页「设置 → 自动监理」或项目详情页「给 AI 装自动检查钩子」；CLI：`supervision agent-hooks install [--scope global] [--agent all|qoder|claude|workbuddy|trae|codex]` / `status` / `uninstall`。支持 Qoder CN / Claude Code / WorkBuddy·CodeBuddy / Trae / Codex（按本机装了的自动识别；WorkBuddy 与 Codex 需在 `/hooks` 面板信任一次，Trae 设置 → Hooks 选「本地自动运行」）。看板开着（`supervision start`）或后台常驻（`supervision daemon install`）时，改完文件约 4 秒内也会自动复查；MCP 的 `supervision_status` 会先自动补检有改动的项目。
 
 ### D. 先看效果：一键示例工作区
 

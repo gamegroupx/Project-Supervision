@@ -139,7 +139,7 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             page.click("#add-btn")
             page.wait_for_url("**/project/pixel-quest", timeout=8000)
 
-            # 3) 项目详情：监理状态开关、检查一下、问题卡片
+            # 3) 项目详情：监理状态开关、问题卡片、自动「可交付」判定（没有手动检查/验收按钮）
             expect(page.locator("#p-title")).to_have_text("狗粮游戏", timeout=6000)
             # 顶部状态 = 监理总开关（监理中 / 已暂停监理），不再是含糊的「通过」；钩子登记时默认已装
             assert (game / ".qoder" / "settings.local.json").is_file()
@@ -156,20 +156,23 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             # 指标条用说人话的标签（都是「N 条」），问题卡片可见
             expect(page.locator("#p-counts")).to_contain_text("条拦截", timeout=10000)
             expect(page.locator("#p-counts")).to_contain_text("条规则通过")
-            # 详情页包含首页卡片的进度维度（检查次数 / 发现问题 / 已解决 / 发布前验收）+ 指标说明
+            # 详情页包含首页卡片的进度维度（检查次数 / 发现问题 / 已解决）+ 指标说明 + 自动「可交付」判定
             expect(page.locator("#p-funnel")).to_contain_text("检查次数", timeout=6000)
             expect(page.locator("#p-funnel")).to_contain_text("发现问题")
             expect(page.locator("#p-funnel")).to_contain_text("已解决")
-            expect(page.locator("#p-funnel")).to_contain_text("发布前验收")
+            expect(page.locator("#p-funnel")).not_to_contain_text("发布前验收")
             expect(page.locator("#p-funnel-note")).to_contain_text("指标说明")
-            expect(page.locator("#p-funnel-note")).to_contain_text("日常自动检查不算")
+            expect(page.locator("#p-funnel-note")).to_contain_text("可交付")
             expect(page.locator(".finding-card").first).to_be_visible(timeout=6000)
-            page.click("#btn-check")
-            expect(page.locator("#p-counts")).to_contain_text("条拦截", timeout=8000)
-            # 点「检查一下」只涨「检查次数」，并在提示里说清不会改「发布前验收」
-            expect(page.locator("#p-msg")).to_contain_text("已重新检查", timeout=8000)
-            expect(page.locator("#p-msg")).to_contain_text("发布前验收", timeout=4000)
-            expect(page.locator("#p-funnel")).to_contain_text("点「做一次验收」才 +1", timeout=4000)
+            # 手动「检查一下 / 做一次验收」已撤掉；自动监理在跑时备用「立即重查」不显示
+            expect(page.locator("#btn-check")).to_have_count(0)
+            expect(page.locator("#btn-gate")).to_have_count(0)
+            expect(page.locator("#btn-check-fallback")).to_be_hidden()
+            # 自动判定：有拦截 → 还不能交付（不需要人点）
+            banner = page.locator("#p-deliver .gate-banner")
+            expect(banner).to_be_visible(timeout=8000)
+            expect(banner).to_contain_text("还不能交付")
+            expect(banner).to_contain_text("拦截")
             # 监理日志分页：第 1 页有日志 + 分页器
             expect(page.locator("#journal")).to_contain_text("检查", timeout=5000)
             expect(page.locator("#j-pager")).to_be_visible()
@@ -187,14 +190,7 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             assert "art.naming.snake_case" in report_body.inner_text()
             assert page.locator("#html-link").count() == 0
 
-            # 5) 交付前把关：有拦截项 → 还不能交付（中文原因 + 原始结果折叠）
-            page.click("#btn-gate")
-            banner = page.locator("#gate-result .gate-banner.bad")
-            expect(banner).to_be_visible(timeout=6000)
-            expect(banner).to_contain_text("还不能交付")
-            expect(banner).to_contain_text("拦截")
-            raw = page.locator("#gate-raw-pre").text_content() or ""
-            assert '"ok": false' in raw and "block_findings" in raw and '"stage": "release"' in raw
+            # 5) 交付结论已自动给出（上面 #p-deliver），这里截图留档
             page.screenshot(path=str(shot_dir / "project.png"), full_page=True)
 
             # 6) 从问题卡片「先不管…」→ 豁免弹框 → 保存 → 记录出现
@@ -259,9 +255,13 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(card.locator(".proj-name")).to_have_text("狗粮游戏")
             expect(card).to_contain_text("监理中")
             expect(card.locator(".proj-latest")).to_contain_text("拦截")
+            expect(card.locator(".proj-latest")).to_contain_text("还不能交付")
+            expect(card.locator(".deliver-tag")).to_be_visible(timeout=4000)
             expect(card.locator(".proj-funnel")).to_contain_text("检查次数")
-            expect(card.locator(".proj-funnel")).to_contain_text("发布前验收")
+            expect(card.locator(".proj-funnel")).not_to_contain_text("发布前验收")
             expect(card.locator(".funnel-note")).to_contain_text("指标说明")
+            expect(card.locator(".btn-check")).to_have_count(0)
+            expect(card.locator(".btn-pause")).to_have_count(0)
             page.screenshot(path=str(shot_dir / "home.png"), full_page=True)
 
             # 11) 监理库 · 规则包：列表 → 详情弹框（人话规则卡片）→ 上传 zip → 删除（确认弹框）

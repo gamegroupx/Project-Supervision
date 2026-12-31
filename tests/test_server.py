@@ -146,7 +146,7 @@ def test_status_page_html(env):
     code, html = _http(port, "GET", "/")
     assert code == 200
     assert "Project Supervision" in html
-    assert "检查一下" in html
+    assert "检查次数" in html and "可交付" in html
     assert "/rulepacks" in html
     assert "/api/v1/projects" in html
 
