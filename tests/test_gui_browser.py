@@ -137,7 +137,17 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             page.check("#pick-list input[value='art.pixel-basics']")
             page.check("#pick-list input[value='common.anti-patterns']")
             page.click("#add-btn")
+            # 登记后弹平台选择：默认只勾 Qoder CN，其他检测到的平台不勾
+            expect(page.locator("#hook-pick-modal")).to_be_visible(timeout=8000)
+            assert page.locator("#hook-pick-modal .hp-ag[value='qoder']").is_checked()
+            for other in ("workbuddy", "trae", "codex"):
+                cb = page.locator(f"#hook-pick-modal .hp-ag[value='{other}']")
+                if cb.count():
+                    assert not cb.is_checked()
+            page.click("#hp-ok")
             page.wait_for_url("**/project/pixel-quest", timeout=8000)
+            for rel in (".codebuddy/settings.local.json", ".trae/hooks.json", ".codex/hooks.json"):
+                assert not (game / rel).exists()
 
             # 3) 项目详情：监理状态开关、问题卡片、自动「可交付」判定（没有手动检查/验收按钮）
             expect(page.locator("#p-title")).to_have_text("狗粮游戏", timeout=6000)
@@ -242,14 +252,18 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=5000)
             expect(page.locator("#btn-check-fallback")).to_be_hidden()
 
-            # 9b) 自动监理：卸载并重新安装 Agent 钩子（项目页按钮）
+            # 9b) 自动监理：删除并重新安装 Agent 钩子（项目页按钮 → 平台选择弹框）
             page.click("#btn-hook")
+            expect(page.locator("#hook-pick-modal")).to_be_visible(timeout=5000)
+            page.click("#hp-ok")
             expect(page.locator("#auto-line")).to_contain_text("Agent 钩子未安装", timeout=6000)
-            expect(page.locator("#auto-msg")).to_contain_text("已删除本项目的 Agent 钩子", timeout=5000)
+            expect(page.locator("#auto-msg")).to_contain_text("已删除所选的 Agent 钩子", timeout=5000)
             assert not (game / ".qoder" / "settings.local.json").read_text(encoding="utf-8").count("supervision hook")
             page.click("#btn-hook")
+            expect(page.locator("#hook-pick-modal")).to_be_visible(timeout=5000)
+            page.click("#hp-ok")
             expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已安装", timeout=6000)
-            expect(page.locator("#auto-msg")).to_contain_text("已安装", timeout=5000)
+            expect(page.locator("#auto-msg")).to_contain_text("已安装所选的 Agent 钩子", timeout=5000)
             assert "Stop" in json.loads((game / ".qoder" / "settings.local.json").read_text(encoding="utf-8"))["hooks"]
 
             # 10) 回「我的项目」：顶部 Agent 连接小状态条（点击弹框看详情）+ 项目卡片（监理中 + 最新结论 + 漏斗）
@@ -370,7 +384,9 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             expect(page.locator("#auto-status-line")).to_contain_text("Agent 钩子（全局）", timeout=5000)
             expect(page.locator("#auto-targets")).to_contain_text("pixel-quest", timeout=5000)
             page.click("#auto-install-all")
-            expect(page.locator("#auto-msg")).to_contain_text("已安装", timeout=8000)
+            expect(page.locator("#hook-pick-modal")).to_be_visible(timeout=5000)
+            page.click("#hp-ok")
+            expect(page.locator("#auto-msg")).to_contain_text("已为所选平台安装", timeout=8000)
             # 「无脑复制」安装提示词：给 AI 助手，让 Agent 自己装钩子
             prompt_val = page.input_value("#auto-prompt")
             assert "supervision_agent_hooks" in prompt_val and "global" in prompt_val

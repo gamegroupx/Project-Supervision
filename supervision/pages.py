@@ -675,6 +675,58 @@ function uiConfirm(opts) {
     m.querySelector("#uc-cancel").focus();
   });
 }
+// 钩子平台选择：列出本机检测到的 AI 平台；安装时默认只勾 Qoder CN，其他平台可在此勾选添加。
+// opts: {action:"install"|"uninstall", project:"<id>"|null, okText?}
+function hookAgentPicker(opts) {
+  return new Promise(async (resolve) => {
+    const a = await api("GET", "/api/v1/auto");
+    const hk = (a && a.hooks) || {};
+    const labels = hk.labels || {};
+    const detected = hk.detected || [];
+    const projects = hk.projects || {};
+    const installed = {};
+    for (const pid of Object.keys(projects)) {
+      for (const ag of Object.keys(projects[pid] || {})) {
+        if (projects[pid][ag] && projects[pid][ag].installed) (installed[ag] = installed[ag] || []).push(pid);
+      }
+    }
+    const hasOn = (ag) => { const l = installed[ag] || []; return opts.project ? l.includes(opts.project) : l.length > 0; };
+    const install = opts.action === "install";
+    let agents = (detected.length ? detected : ["qoder"]).slice();
+    if (!install) agents = agents.filter(hasOn);
+    if (!agents.length) { resolve({ agents: [], cancelled: false }); return; }
+    let m = document.getElementById("hook-pick-modal");
+    if (!m) { m = document.createElement("div"); m.id = "hook-pick-modal"; m.className = "modal"; document.body.appendChild(m); }
+    const title = opts.title || (install ? (opts.project ? "为 AI 安装自动检查钩子" : "为所有项目安装 Agent 钩子") : (opts.project ? "删除 Agent 钩子" : "删除已安装的 Agent 钩子"));
+    const hint = opts.hint || (install
+      ? "勾选要写入钩子的平台（本机检测到的 AI 工具）；默认只勾 Qoder CN，其他平台可在此勾选。安装后 AI 每次修改文件都会自动检查。"
+      : "勾选要删除钩子的平台；仅删除写入的钩子配置，不影响平台其他设置。");
+    const rows = agents.map(ag => {
+      const on = hasOn(ag);
+      const checked = install ? (ag === "qoder" || on) : true;
+      return `<label style="display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:var(--surface)">
+        <input type="checkbox" class="hp-ag" value="${esc(ag)}" ${checked ? "checked" : ""}>
+        <span>${esc(labels[ag] || ag)}</span>
+        <span class="meta" style="margin-left:auto">${on ? "已安装" : "未安装"}</span></label>`;
+    }).join("");
+    m.hidden = false;
+    m.innerHTML = `<div class="modal-box confirm" style="width:min(520px,100%)">
+      <h2>${esc(title)}</h2>
+      <div class="meta" style="margin:0">${esc(hint)}</div>
+      <div id="hp-rows">${rows}</div>
+      <div id="hp-msg" class="hint bad" style="display:none;margin:0"></div>
+      <div class="confirm-actions"><button id="hp-cancel" class="big">取消</button><button id="hp-ok" class="big ${install ? "primary" : "danger-solid"}">${esc(opts.okText || (install ? "安装" : "删除"))}</button></div>
+    </div>`;
+    const close = (v) => { m.hidden = true; resolve(v); };
+    m.querySelector("#hp-cancel").onclick = () => close(null);
+    m.onclick = (e) => { if (e.target === m) close(null); };
+    m.querySelector("#hp-ok").onclick = () => {
+      const picked = Array.from(m.querySelectorAll(".hp-ag:checked")).map(x => x.value);
+      if (!picked.length) { const msg = m.querySelector("#hp-msg"); msg.style.display = "block"; msg.textContent = "请至少勾选一个平台"; return; }
+      close({ agents: picked, cancelled: false });
+    };
+  });
+}
 """
 
 
@@ -806,19 +858,27 @@ async function loadAgentPanel() {
     let onCount = 0, total = 0;
     for (const pid of Object.keys(proj)) { total++; if (proj[pid] && proj[pid][ag] && proj[pid][ag].installed) onCount++; }
     const missing = Object.keys(proj).filter(pid => !(proj[pid] && proj[pid][ag] && proj[pid][ag].installed));
+    const partial = onCount > 0 && onCount < total;
     let pill, hint;
     if (gOn) { pill = '<span class="pill green">自动监理钩子：已安装（全局）</span>'; hint = "AI 每次修改文件后自动检查，拦截问题回传给 AI 修复"; }
+    else if (onCount > 0 && !partial) {
+      pill = `<span class="pill green">自动监理钩子：已安装（全部 ${total} 个项目）</span>`;
+      hint = "AI 每次修改文件后自动检查，拦截问题回传给 AI 修复";
+    }
     else if (onCount > 0) {
-      pill = `<span class="pill green">自动监理钩子：已安装（${onCount}/${total} 个项目）</span>`;
+      pill = `<span class="pill yellow">自动监理钩子：部分项目已安装（${onCount}/${total}）</span>`;
       hint = "AI 每次修改文件后自动检查，拦截问题回传给 AI 修复" + (missing.length ? `；未安装的项目：${missing.join("、")}` : "");
     }
-    else { pill = '<span class="pill gray">自动监理钩子：未安装</span>'; hint = "安装后 AI 每次修改文件后自动检查，无需手动操作"; }
+    else { pill = '<span class="pill gray">自动监理钩子：未安装</span>'; hint = "未安装；可在「设置 → 自动监理」或项目详情页勾选要安装的平台（默认 Qoder CN）"; }
     if (!detected.length) hint = "未检测到已安装的 AI 编程工具，默认按 Qoder CN 处理";
     rows.push(`<div class="agent-row"><span class="agent-name">${esc(name)}</span>${pill}<span class="agent-hint">${esc(hint)}</span></div>`);
-    const agState = gOn ? "钩子已安装（全局）" : (onCount > 0 ? `钩子已安装 ${onCount}/${total}` : "钩子未安装");
-    const chipTitle = !gOn && onCount > 0 && missing.length ? `未安装的项目：${missing.join("、")}` : "";
-    chips.push(`<span class="ast-chip ${gOn || onCount > 0 ? "on" : "off"}"${chipTitle ? ` title="${esc(chipTitle)}"` : ""}>${esc(name)} · ${esc(agState)}</span>`);
+    if (gOn || onCount > 0) {
+      const agState = gOn ? "钩子已安装（全局）" : (partial ? `钩子已安装 ${onCount}/${total}` : `钩子已安装（${onCount} 个项目）`);
+      const chipTitle = !gOn && missing.length ? `未安装的项目：${missing.join("、")}` : "";
+      chips.push(`<span class="ast-chip on"${chipTitle ? ` title="${esc(chipTitle)}"` : ""}>${esc(name)} · ${esc(agState)}</span>`);
+    }
   }
+  if (!chips.length) chips.push('<span class="ast-chip off" title="尚未为任何 AI 平台安装自动检查钩子">AI 钩子 · 未安装</span>');
   const m = (h && h.mcp) || {};
   const tool = (m.last_method || "").replace("tools/call:", "");
   if (m.connected) {
@@ -985,7 +1045,7 @@ REGISTER_HTML = (
       <label>显示名（可选）<input type="text" id="add-name" style="width:190px" placeholder="例如：我的游戏"></label>
     </div>
     <label class="inline"><input type="checkbox" id="add-detect" checked> 自动识别素材、文档、源码文件夹；仅在项目内写入一份配置文件 .supervision/project.json</label>
-    <label class="inline"><input type="checkbox" id="add-hooks" checked> 为 AI 安装自动检查钩子（推荐）：AI 每次修改文件后自动检查，拦截问题直接回传给 AI 修复，未修复完成前不会结束；按本机已安装的 AI 工具写入项目本地钩子配置，不修改项目其他文件</label>
+    <label class="inline"><input type="checkbox" id="add-hooks" checked> 为 AI 安装自动检查钩子（推荐）：登记完成后选择要安装的平台（默认 Qoder CN）；AI 每次修改文件后自动检查，拦截问题直接回传给 AI 修复，未修复完成前不会结束；只写入项目本地钩子配置，不修改项目其他文件</label>
   </section>
 
   <section>
@@ -1082,7 +1142,10 @@ document.getElementById("add-btn").onclick = async () => {
   if (!data.ok) { msg.className = "hint bad"; msg.textContent = "登记失败：" + (data.error || JSON.stringify(data.errors || data)); return; }
   const pid = data.project.id;
   if (document.getElementById("add-hooks").checked) {
-    await api("POST", "/api/v1/agent-hooks", { action: "install", project: pid, scope: "project" });
+    const picked = await hookAgentPicker({ action: "install", project: pid, okText: "安装" });
+    if (picked && picked.agents.length) {
+      await api("POST", "/api/v1/agent-hooks", { action: "install", project: pid, scope: "project", agents: picked.agents });
+    }
   }
   const fails = [];
   for (const mid of mids) {
@@ -1590,12 +1653,16 @@ if (document.getElementById("btn-hook")) document.getElementById("btn-hook").onc
   const hk = (a && a.hooks) || {};
   const per = (hk.projects || {})[PID] || {};
   const projOn = Object.values(per).some(v => v && v.installed);
+  const action = projOn ? "uninstall" : "install";
+  const picked = await hookAgentPicker({ action, project: PID });
+  if (!picked) return;
+  if (!picked.agents.length) { msg.className = "hint info"; msg.textContent = "当前没有可删除的 Agent 钩子。"; return; }
   btn.disabled = true;
   try {
-    const r = await api("POST", "/api/v1/agent-hooks", { action: projOn ? "uninstall" : "install", project: PID, scope: "project" });
-    if (!r.ok) { msg.className = "hint bad"; msg.textContent = "操作失败，请稍后重试：" + (r.error || "未知错误"); return; }
+    const r = await api("POST", "/api/v1/agent-hooks", { action, project: PID, scope: "project", agents: picked.agents });
+    if (!r || !r.ok) { msg.className = "hint bad"; msg.textContent = "操作失败，请稍后重试：" + ((r && r.error) || "未知错误"); return; }
     msg.className = "hint ok";
-    msg.textContent = projOn ? "已删除本项目的 Agent 钩子，其他设置保留；看板文件监听不受影响。" : "已安装。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。";
+    msg.textContent = action === "uninstall" ? "已删除所选的 Agent 钩子，其他设置保留；看板文件监听不受影响。" : "已安装所选的 Agent 钩子。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。";
   } finally { btn.disabled = false; }
   await refreshLive();
 };
@@ -1638,11 +1705,13 @@ async function load() {
     else hkWarn.innerHTML = `<div class="hint warn" style="margin:0 0 12px">⚠ 该项目尚未为 AI 安装「自动检查钩子」：AI 写入或修改文件时不会自动触发检查，拦截问题也不会回传给 AI；当前仅看板文件监听生效。<button class="mini" id="hook-warn-install" style="margin-left:8px">安装 Agent 钩子</button><div class="meta" style="margin:4px 0 0">安装后：AI 每次修改文件后自动检查，拦截问题回传，未修复完成不会结束；WorkBuddy / Codex 需在其 /hooks 面板再信任一次。</div></div>`;
     const hb = document.getElementById("hook-warn-install");
     if (hb) hb.onclick = async () => {
+      const picked = await hookAgentPicker({ action: "install", project: PID });
+      if (!picked || !picked.agents.length) return;
       hb.disabled = true; hb.textContent = "正在安装";
-      const r = await api("POST", "/api/v1/agent-hooks", { action: "install", project: PID, scope: "project" });
+      const r = await api("POST", "/api/v1/agent-hooks", { action: "install", project: PID, scope: "project", agents: picked.agents });
       await load(); refreshLive();
       document.getElementById("p-msg").innerHTML = r && r.ok
-        ? '<div class="hint ok">已为该项目安装钩子：AI 修改文件后自动检查，拦截问题回传，未修复完成不会结束。</div>'
+        ? '<div class="hint ok">已为该项目安装所选的 Agent 钩子：AI 修改文件后自动检查，拦截问题回传，未修复完成不会结束。</div>'
         : `<div class="hint bad">安装失败：${esc((r && r.error) || "未知错误")}</div>`;
     };
   }
@@ -2619,7 +2688,7 @@ SETTINGS_HTML = (
       <div class="step">
         <div class="t">步骤 2 · 将下方文本发送给 AI 助手，由其完成全部配置</div>
         <div class="meta" style="margin:0">流程说明：登记项目；主动建议应建立的监理门禁规则（每条说明检查内容与级别，区分「通用级」「项目级」，经确认后绑定）；执行检查，并以通俗语言说明问题与修复方法；最后进行「发布前验收」。全程无需点击页面或输入命令；豁免与人工确认均需先征得用户同意。每次修改文件后均须先完成检查再继续。</div>
-        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记项目 <在此粘贴项目路径>；再分析项目情况，主动建议应建立哪些监理门禁规则（通用级规则包 / 方法论，或为该项目建立项目级规则），每条说明检查内容、拦截还是提醒、属于「通用级」还是「项目级」，我确认后你再绑定；写操作会先挂起，待我在看板顶部确认条点击「允许」后由平台直接执行并记录结果，无需重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 为本机所有 AI 编程工具安装自动监理钩子，并告知哪些仍需在 /hooks 面板确认。此后每次修改文件后先调用 supervision_check 检查，存在拦截项时按每条 fix 修复至清零再继续；最后执行一次「发布前验收」，告知当前能否交付。</textarea>
+        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记项目 <在此粘贴项目路径>；再分析项目情况，主动建议应建立哪些监理门禁规则（通用级规则包 / 方法论，或为该项目建立项目级规则），每条说明检查内容、拦截还是提醒、属于「通用级」还是「项目级」，我确认后你再绑定；写操作会先挂起，待我在看板顶部确认条点击「允许」后由平台直接执行并记录结果，无需重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "qoder"} 为本机的 Qoder CN 安装自动监理钩子，并告知是否仍需在 /hooks 面板确认（其他 AI 平台由我在看板「设置 → 自动监理」中勾选安装）。此后每次修改文件后先调用 supervision_check 检查，存在拦截项时按每条 fix 修复至清零再继续；最后执行一次「发布前验收」，告知当前能否交付。</textarea>
         <div class="row" style="margin-top:8px">
           <button id="ai-copy" class="primary">复制给 AI 助手</button>
           <span id="ai-msg"></span>
@@ -2641,7 +2710,7 @@ SETTINGS_HTML = (
     <div class="step" style="margin-top:12px">
       <div class="t">由 AI 自行安装（复制下方文本发送给 AI 助手）</div>
       <div class="meta" style="margin:0">无需点击按钮或输入命令：AI 会自行调用 <code>supervision_agent_hooks</code> 安装本机所有 Agent 的钩子，并说明剩余确认步骤。</div>
-      <textarea id="auto-prompt" rows="5" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 的 supervision_agent_hooks 为本机所有 AI 编程工具安装自动监理钩子：先调用 {"action": "install", "scope": "global", "agent": "all"}（一次装齐 Qoder CN / Claude Code / WorkBuddy / Trae / Codex），再调用 {"action": "status"} 核对；最后用通俗语言告知：每个 Agent 是否安装成功、哪些仍需我在其 /hooks 面板确认一次信任、Trae 是否需要将运行方式切换为「本地自动运行」。若 MCP 尚未配置，直接运行 supervision agent-hooks install --scope global。</textarea>
+      <textarea id="auto-prompt" rows="5" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 的 supervision_agent_hooks 为本机的 Qoder CN 安装自动监理钩子：先调用 {"action": "install", "scope": "global", "agent": "qoder"}，再调用 {"action": "status"} 核对；最后用通俗语言告知：是否安装成功、是否仍需我在 /hooks 面板确认一次信任。若 MCP 尚未配置，直接运行 supervision agent-hooks install --scope global --agent qoder。其他 AI 平台（WorkBuddy / Trae / Codex 等）由我在看板「设置 → 自动监理」中勾选平台后安装。</textarea>
       <div class="row" style="margin-top:6px">
         <button id="auto-copy" class="primary">复制安装提示词</button>
         <span id="auto-prompt-msg"></span>
@@ -2811,12 +2880,15 @@ async function loadAutoSettings() {
 }
 async function autoHookAction(action) {
   const msg = document.getElementById("auto-msg");
-  const r = await api("POST", "/api/v1/agent-hooks", { action, scope: "project", agent: "all" });
-  if (!r.ok) { msg.className = "hint bad"; msg.textContent = (r.error || "操作失败"); return; }
+  const picked = await hookAgentPicker({ action, project: null });
+  if (!picked) return;
+  if (!picked.agents.length) { msg.className = "hint info"; msg.textContent = action === "uninstall" ? "当前没有已安装的钩子。" : "未检测到可安装的平台。"; return; }
+  const r = await api("POST", "/api/v1/agent-hooks", { action, scope: "project", agents: picked.agents });
+  if (!r || !r.ok) { msg.className = "hint bad"; msg.textContent = ((r && r.error) || "操作失败"); return; }
   const n = (r.targets || []).filter(t => action === "install" ? t.installed : !t.installed).length;
   msg.className = "hint ok";
   msg.textContent = action === "install"
-    ? `已安装 ${n} 个配置。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。`
+    ? `已为所选平台安装 ${n} 个配置。AI 下次会话开始时生效：每次修改文件后自动检查，拦截问题回传给 AI 修复，未修复完成不会结束。`
     : `已删除 ${n} 个钩子配置，项目其他设置保留。`;
   await loadAutoSettings();
 }

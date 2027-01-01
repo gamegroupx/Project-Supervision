@@ -1470,7 +1470,12 @@ class Handler(BaseHTTPRequestHandler):
 
         action = str(body.get("action") or "").strip()
         scope = "global" if body.get("scope") == "global" else "project"
-        agents = body.get("agent") or "all"
+        # agents 列表（看板弹框勾选）；兼容旧的单个 agent 参数（缺省 all = 本机检测到的全部平台）
+        raw_agents = body.get("agents")
+        if isinstance(raw_agents, list):
+            agents = [str(a) for a in raw_agents if isinstance(a, str) and a.strip()] or "all"
+        else:
+            agents = body.get("agent") or "all"
         project = body.get("project") if isinstance(body.get("project"), str) and body.get("project") else None
         home = self.server.home
         if action not in ("install", "uninstall"):
