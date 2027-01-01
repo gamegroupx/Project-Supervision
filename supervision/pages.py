@@ -1029,7 +1029,7 @@ REGISTER_HTML = (
     <div>
       <a class="meta" href="/">← 返回看板</a>
       <h1 class="page-title">登记新项目</h1>
-      <p class="page-sub">选择本地项目文件夹进行登记。登记后自动执行检查，并可为 AI 安装自动检查钩子：AI 每次修改文件后自动被检查。</p>
+      <p class="page-sub">选择本地项目文件夹进行登记。登记后自动执行检查。安装 AI 自动检查钩子属于独立步骤，登记后可在项目详情页或「设置 → 自动监理」中完成。</p>
     </div>
   </div>
 
@@ -1045,7 +1045,6 @@ REGISTER_HTML = (
       <label>显示名（可选）<input type="text" id="add-name" style="width:190px" placeholder="例如：我的游戏"></label>
     </div>
     <label class="inline"><input type="checkbox" id="add-detect" checked> 自动识别素材、文档、源码文件夹；仅在项目内写入一份配置文件 .supervision/project.json</label>
-    <label class="inline"><input type="checkbox" id="add-hooks" checked> 为 AI 安装自动检查钩子（推荐）：登记完成后选择要安装的平台（本机检测到的平台默认全选，可取消勾选）；AI 每次修改文件后自动检查，拦截问题直接回传给 AI 修复，未修复完成前不会结束；只写入项目本地钩子配置，不修改项目其他文件</label>
   </section>
 
   <section>
@@ -1141,12 +1140,6 @@ document.getElementById("add-btn").onclick = async () => {
   });
   if (!data.ok) { msg.className = "hint bad"; msg.textContent = "登记失败：" + (data.error || JSON.stringify(data.errors || data)); return; }
   const pid = data.project.id;
-  if (document.getElementById("add-hooks").checked) {
-    const picked = await hookAgentPicker({ action: "install", project: pid, okText: "安装" });
-    if (picked && picked.agents.length) {
-      await api("POST", "/api/v1/agent-hooks", { action: "install", project: pid, scope: "project", agents: picked.agents });
-    }
-  }
   const fails = [];
   for (const mid of mids) {
     const r = await api("POST", `/api/v1/projects/${encodeURIComponent(pid)}/methodologies`, { add: [mid] });

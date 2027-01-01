@@ -137,8 +137,21 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             page.check("#pick-list input[value='art.pixel-basics']")
             page.check("#pick-list input[value='common.anti-patterns']")
             page.click("#add-btn")
-            # 登记后弹平台选择：本机检测到的平台默认全选；这里取消其他平台只装 Qoder CN
-            expect(page.locator("#hook-pick-modal")).to_be_visible(timeout=8000)
+            page.wait_for_url("**/project/pixel-quest", timeout=8000)
+            # 登记与装钩子分开：登记不会自动装钩子，也不弹平台选择
+            expect(page.locator("#hook-pick-modal")).to_be_hidden()
+            assert not (game / ".qoder" / "settings.local.json").exists()
+
+            # 3) 项目详情：监理状态开关、问题卡片、自动「可交付」判定（没有手动检查/验收按钮）
+            expect(page.locator("#p-title")).to_have_text("狗粮游戏", timeout=6000)
+            # 顶部状态 = 监理总开关（监理中 / 已暂停监理）；登记不自动装钩子 → 黄条提示 + 按钮为安装
+            expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=6000)
+            expect(page.locator("#hook-warn")).to_contain_text("尚未为 AI 安装", timeout=6000)
+            expect(page.locator("#auto-line")).to_contain_text("文件监听中", timeout=10000)
+            expect(page.locator("#btn-hook")).to_contain_text("安装", timeout=5000)
+            # 在项目页单独安装钩子：弹平台选择框，本机检测到的平台默认全选；取消其他平台只装 Qoder CN
+            page.click("#btn-hook")
+            expect(page.locator("#hook-pick-modal")).to_be_visible(timeout=5000)
             assert page.locator("#hook-pick-modal .hp-ag[value='qoder']").is_checked()
             for other in ("workbuddy", "trae", "codex"):
                 cb = page.locator(f"#hook-pick-modal .hp-ag[value='{other}']")
@@ -146,20 +159,13 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
                     assert cb.is_checked()
                     cb.uncheck()
             page.click("#hp-ok")
-            page.wait_for_url("**/project/pixel-quest", timeout=8000)
+            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已安装", timeout=6000)
+            expect(page.locator("#btn-hook")).to_have_text("删除 Agent 钩子", timeout=5000)
+            assert (game / ".qoder" / "settings.local.json").is_file()
             for rel in (".codebuddy/settings.local.json", ".trae/hooks.json", ".codex/hooks.json"):
                 assert not (game / rel).exists()
-
-            # 3) 项目详情：监理状态开关、问题卡片、自动「可交付」判定（没有手动检查/验收按钮）
-            expect(page.locator("#p-title")).to_have_text("狗粮游戏", timeout=6000)
-            # 顶部状态 = 监理总开关（监理中 / 已暂停监理），不再是含糊的「通过」；钩子登记时默认已装
-            assert (game / ".qoder" / "settings.local.json").is_file()
             hook_cfg = json.loads((game / ".qoder" / "settings.local.json").read_text(encoding="utf-8"))
             assert {"PostToolUse", "Stop", "SessionStart"} <= set(hook_cfg["hooks"])
-            expect(page.locator("#p-sup-pill")).to_have_text("监理中", timeout=6000)
-            expect(page.locator("#auto-line")).to_contain_text("Agent 钩子已安装", timeout=6000)
-            expect(page.locator("#auto-line")).to_contain_text("文件监听中", timeout=10000)
-            expect(page.locator("#btn-hook")).to_have_text("删除 Agent 钩子", timeout=5000)
             # 页面里明说「暂停监理」与「删除 Agent 钩子」的区别
             expect(page.locator("#auto-diff")).to_contain_text("暂停监理")
             expect(page.locator("#auto-diff")).to_contain_text("删除 Agent 钩子")
