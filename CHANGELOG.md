@@ -6,7 +6,7 @@
 
 ### 变更
 
-- **Agent 钩子安装改为先勾选平台（默认只装 Qoder CN）**：看板登记、项目详情页按钮、设置页「为所有项目安装 Agent 钩子」统一弹出平台选择框（列出本机检测到的 AI 平台，默认只勾 Qoder CN，WorkBuddy / Trae / Codex 等按需勾选）；「为所有项目安装 Agent 钩子」/复制给 AI 的安装提示词也改为只装 Qoder CN。状态展示：未安装平台不再显示绿色「已安装（N/M）」，改为「部分项目已安装（N/M）」黄色徽标或「未安装」；首页顶部状态条只列已装钩子的平台。HTTP `POST /api/v1/agent-hooks` 支持 `agents` 数组。CLI `agent-hooks install` 与 MCP `supervision_agent_hooks` 的默认平台同步为只装 Qoder CN（`--agent all` / `agent:"all"` 才装全部检测到的平台），uninstall 默认仍为 all。
+- **Agent 钩子安装先勾选平台**：看板登记、项目详情页按钮、设置页「为所有项目安装 Agent 钩子」统一弹出平台选择框（列出本机检测到的 AI 平台，**默认全选**，可取消勾选不需要的平台后安装）；**通过 Agent（MCP `supervision_agent_hooks`）安装且未指定 agent 时，只安装调用方 Agent 自己所在平台的钩子**（由 MCP initialize 的 `clientInfo` 识别，识别不到回退 Qoder CN；显式传 agent 优先且出现在确认条摘要里）；CLI `agent-hooks install` 手动执行默认 `all`（本机检测到的全部平台），`--agent` 可指定单个或逗号分隔多个；uninstall 默认 `all`。状态展示：未安装平台显示灰色「未安装」，仅部分项目安装显示黄色「部分项目已安装（N/M）」，全部安装才显示绿色「已安装（全部 N 个项目）」；首页状态条只列已装钩子的平台。HTTP `POST /api/v1/agent-hooks` 支持 `agents` 数组。
 - **写操作审批改为「允许即执行」**：AI 发起的写操作在挂起时把参数一并存入审批记录；用户在看板确认条点击「允许」（或 `supervision approvals allow <id>`）后，平台当场按原参数直接执行并记录结果（`result_ok` / `result`，请求状态变为 `consumed`，参数随即清除，审批文件权限 0600）；AI 无需再带 `approval_id` 重试，下一次 `supervision_status` 等只读调用即可看到结果；旧的重试写法仍可用——已执行过的请求只读回记录的结果，不重复执行。修复「用户点了允许但 AI 已结束回合、操作静默过期未执行」的握手缺口。
 
 - **全平台文案改为正式说明书语体**：网页界面、CLI 帮助与输出、MCP 指令与工具说明、HTTP 返回文案、内置规则包 / 方法论清单文字、README 与 docs 全部改写；不改变任何功能、判断条件与数值。

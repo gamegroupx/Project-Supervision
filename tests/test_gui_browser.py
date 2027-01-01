@@ -137,13 +137,14 @@ def test_gui_real_browser_walkthrough(home, tmp_path, examples_dir, run_cli, mon
             page.check("#pick-list input[value='art.pixel-basics']")
             page.check("#pick-list input[value='common.anti-patterns']")
             page.click("#add-btn")
-            # 登记后弹平台选择：默认只勾 Qoder CN，其他检测到的平台不勾
+            # 登记后弹平台选择：本机检测到的平台默认全选；这里取消其他平台只装 Qoder CN
             expect(page.locator("#hook-pick-modal")).to_be_visible(timeout=8000)
             assert page.locator("#hook-pick-modal .hp-ag[value='qoder']").is_checked()
             for other in ("workbuddy", "trae", "codex"):
                 cb = page.locator(f"#hook-pick-modal .hp-ag[value='{other}']")
                 if cb.count():
-                    assert not cb.is_checked()
+                    assert cb.is_checked()
+                    cb.uncheck()
             page.click("#hp-ok")
             page.wait_for_url("**/project/pixel-quest", timeout=8000)
             for rel in (".codebuddy/settings.local.json", ".trae/hooks.json", ".codex/hooks.json"):

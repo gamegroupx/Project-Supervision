@@ -675,7 +675,7 @@ function uiConfirm(opts) {
     m.querySelector("#uc-cancel").focus();
   });
 }
-// 钩子平台选择：列出本机检测到的 AI 平台；安装时默认只勾 Qoder CN，其他平台可在此勾选添加。
+// 钩子平台选择：列出本机检测到的 AI 平台；用户手动安装时默认全选，可取消不需要的平台。
 // opts: {action:"install"|"uninstall", project:"<id>"|null, okText?}
 function hookAgentPicker(opts) {
   return new Promise(async (resolve) => {
@@ -699,11 +699,11 @@ function hookAgentPicker(opts) {
     if (!m) { m = document.createElement("div"); m.id = "hook-pick-modal"; m.className = "modal"; document.body.appendChild(m); }
     const title = opts.title || (install ? (opts.project ? "为 AI 安装自动检查钩子" : "为所有项目安装 Agent 钩子") : (opts.project ? "删除 Agent 钩子" : "删除已安装的 Agent 钩子"));
     const hint = opts.hint || (install
-      ? "勾选要写入钩子的平台（本机检测到的 AI 工具）；默认只勾 Qoder CN，其他平台可在此勾选。安装后 AI 每次修改文件都会自动检查。"
+      ? "已默认勾选本机检测到的全部平台；取消勾选不需要的平台后安装。安装后 AI 每次修改文件都会自动检查。"
       : "勾选要删除钩子的平台；仅删除写入的钩子配置，不影响平台其他设置。");
     const rows = agents.map(ag => {
       const on = hasOn(ag);
-      const checked = install ? (ag === "qoder" || on) : true;
+      const checked = true;
       return `<label style="display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;background:var(--surface)">
         <input type="checkbox" class="hp-ag" value="${esc(ag)}" ${checked ? "checked" : ""}>
         <span>${esc(labels[ag] || ag)}</span>
@@ -1045,7 +1045,7 @@ REGISTER_HTML = (
       <label>显示名（可选）<input type="text" id="add-name" style="width:190px" placeholder="例如：我的游戏"></label>
     </div>
     <label class="inline"><input type="checkbox" id="add-detect" checked> 自动识别素材、文档、源码文件夹；仅在项目内写入一份配置文件 .supervision/project.json</label>
-    <label class="inline"><input type="checkbox" id="add-hooks" checked> 为 AI 安装自动检查钩子（推荐）：登记完成后选择要安装的平台（默认 Qoder CN）；AI 每次修改文件后自动检查，拦截问题直接回传给 AI 修复，未修复完成前不会结束；只写入项目本地钩子配置，不修改项目其他文件</label>
+    <label class="inline"><input type="checkbox" id="add-hooks" checked> 为 AI 安装自动检查钩子（推荐）：登记完成后选择要安装的平台（本机检测到的平台默认全选，可取消勾选）；AI 每次修改文件后自动检查，拦截问题直接回传给 AI 修复，未修复完成前不会结束；只写入项目本地钩子配置，不修改项目其他文件</label>
   </section>
 
   <section>
@@ -2688,7 +2688,7 @@ SETTINGS_HTML = (
       <div class="step">
         <div class="t">步骤 2 · 将下方文本发送给 AI 助手，由其完成全部配置</div>
         <div class="meta" style="margin:0">流程说明：登记项目；主动建议应建立的监理门禁规则（每条说明检查内容与级别，区分「通用级」「项目级」，经确认后绑定）；执行检查，并以通俗语言说明问题与修复方法；最后进行「发布前验收」。全程无需点击页面或输入命令；豁免与人工确认均需先征得用户同意。每次修改文件后均须先完成检查再继续。</div>
-        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记项目 <在此粘贴项目路径>；再分析项目情况，主动建议应建立哪些监理门禁规则（通用级规则包 / 方法论，或为该项目建立项目级规则），每条说明检查内容、拦截还是提醒、属于「通用级」还是「项目级」，我确认后你再绑定；写操作会先挂起，待我在看板顶部确认条点击「允许」后由平台直接执行并记录结果，无需重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "qoder"} 为本机的 Qoder CN 安装自动监理钩子，并告知是否仍需在 /hooks 面板确认（其他 AI 平台由我在看板「设置 → 自动监理」中勾选安装）。此后每次修改文件后先调用 supervision_check 检查，存在拦截项时按每条 fix 修复至清零再继续；最后执行一次「发布前验收」，告知当前能否交付。</textarea>
+        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记项目 <在此粘贴项目路径>；再分析项目情况，主动建议应建立哪些监理门禁规则（通用级规则包 / 方法论，或为该项目建立项目级规则），每条说明检查内容、拦截还是提醒、属于「通用级」还是「项目级」，我确认后你再绑定；写操作会先挂起，待我在看板顶部确认条点击「允许」后由平台直接执行并记录结果，无需重试。再用 supervision_agent_hooks {action: "install", scope: "global"} 为当前 AI 平台安装自动监理钩子（平台自动取调用方自己），并告知是否仍需在 /hooks 面板确认（其他 AI 平台由我在看板「设置 → 自动监理」中勾选安装）。此后每次修改文件后先调用 supervision_check 检查，存在拦截项时按每条 fix 修复至清零再继续；最后执行一次「发布前验收」，告知当前能否交付。</textarea>
         <div class="row" style="margin-top:8px">
           <button id="ai-copy" class="primary">复制给 AI 助手</button>
           <span id="ai-msg"></span>
@@ -2710,7 +2710,7 @@ SETTINGS_HTML = (
     <div class="step" style="margin-top:12px">
       <div class="t">由 AI 自行安装（复制下方文本发送给 AI 助手）</div>
       <div class="meta" style="margin:0">无需点击按钮或输入命令：AI 会自行调用 <code>supervision_agent_hooks</code> 安装本机所有 Agent 的钩子，并说明剩余确认步骤。</div>
-      <textarea id="auto-prompt" rows="5" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 的 supervision_agent_hooks 为本机的 Qoder CN 安装自动监理钩子：先调用 {"action": "install", "scope": "global", "agent": "qoder"}，再调用 {"action": "status"} 核对；最后用通俗语言告知：是否安装成功、是否仍需我在 /hooks 面板确认一次信任。若 MCP 尚未配置，直接运行 supervision agent-hooks install --scope global --agent qoder。其他 AI 平台（WorkBuddy / Trae / Codex 等）由我在看板「设置 → 自动监理」中勾选平台后安装。</textarea>
+      <textarea id="auto-prompt" rows="5" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 的 supervision_agent_hooks 为当前 AI 平台安装自动监理钩子：先调用 {"action": "install", "scope": "global"}（默认只装调用你所在平台自身的钩子），再调用 {"action": "status"} 核对；最后用通俗语言告知：是否安装成功、是否仍需我在 /hooks 面板确认一次信任。若 MCP 尚未配置，直接运行 supervision agent-hooks install --scope global --agent qoder。其他 AI 平台由我在看板「设置 → 自动监理」中勾选平台后安装。</textarea>
       <div class="row" style="margin-top:6px">
         <button id="auto-copy" class="primary">复制安装提示词</button>
         <span id="auto-prompt-msg"></span>

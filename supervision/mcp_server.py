@@ -9,6 +9,7 @@ Run with `supervision mcp` (stdin/stdout); diagnostics go to stderr only.
 """
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -369,13 +370,13 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_agent_hooks",
-        "description": "自动监理钩子：安装、删除或查看钩子。安装后 AI 每次写入文件都会自动被检查，拦截项未修完时不允许结束回复。支持 Qoder CN（.qoder/settings.local.json · ~/.qoder-cn/settings.json）、Claude Code（.claude/*）、WorkBuddy·CodeBuddy（.codebuddy/settings*.json）、Trae（.trae/hooks.json · ~/.trae-cn/hooks.json）、Codex（.codex/hooks.json · ~/.codex/hooks.json）。默认只装 Qoder CN（install 时 agent 缺省 qoder）；要装其他平台或被检测到的全部平台需显式传 agent（all 或逗号列表）。返回 targets 与 next，next 列出安装后仍需用户一次性确认的条目，如 /hooks 信任、Trae 本地自动运行，需原样转告用户",
+        "description": "自动监理钩子：安装、删除或查看钩子。安装后 AI 每次写入文件都会自动被检查，拦截项未修完时不允许结束回复。支持 Qoder CN（.qoder/settings.local.json · ~/.qoder-cn/settings.json）、Claude Code（.claude/*）、WorkBuddy·CodeBuddy（.codebuddy/settings*.json）、Trae（.trae/hooks.json · ~/.trae-cn/hooks.json）、Codex（.codex/hooks.json · ~/.codex/hooks.json）。install 未指定 agent 时只安装调用方 Agent 自己所在平台（由 MCP 客户端信息识别，识别不到时回退 Qoder CN）；要装其他平台或被检测到的全部平台（all）需显式传入。返回 targets 与 next，next 列出安装后仍需用户一次性确认的条目，如 /hooks 信任、Trae 本地自动运行，需原样转告用户",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["status", "install", "uninstall"], "description": "默认 status"},
                 "project": {"type": "string", "description": "项目 id 或路径（可选；不传表示所有已登记项目）"},
-                "agent": {"type": "string", "enum": ["all", "qoder", "claude", "workbuddy", "trae", "codex"], "description": "install 默认 qoder（只装 Qoder CN）；uninstall 默认 all（删除各平台的钩子配置）。要装其他平台或被检测到的全部平台（all）需在用户确认后显式传入"},
+                "agent": {"type": "string", "enum": ["all", "qoder", "claude", "workbuddy", "trae", "codex"], "description": "install 未指定时只装调用本工具的 Agent 自己所在平台（如 Qoder CN → qoder）；uninstall 默认 all（删除各平台的钩子配置）。要装其他平台或全部检测到的平台（all）需显式传入，并经用户确认"},
                 "scope": {"type": "string", "enum": ["project", "global"], "description": "project 为项目本地配置（默认）；global 为用户级配置，对所有项目生效"},
             },
         },
@@ -504,7 +505,8 @@ def approval_summary(name, args):
         action = args.get("action") or "status"
         if action == "status":
             return None
-        agent_sel = args.get("agent") or ("qoder" if action == "install" else "all")
+        default_agent = (current_client_agent() or "qoder") if action == "install" else "all"
+        agent_sel = args.get("agent") or default_agent
         return (
             f"{'安装' if action == 'install' else '删除'} Agent 钩子配置"
             f"（scope={args.get('scope') or 'project'}，agent={agent_sel}，project={args.get('project') or '全部项目'}）"
@@ -582,7 +584,7 @@ MCP_INSTRUCTIONS = (
     "按需调用、不在每轮自动调用：supervision_brief 用于向用户或其他 Agent 汇总项目上下文（默认精简）；"
     "用户提出想做某类内容但不熟悉做法时（例如开发一款 RPG）用 supervision_guidance 读取指导型方法论，内容为做法指引而非检查规则；"
     "MCP 资源 supervision://projects/<id>/brief、supervision://rulepacks、supervision://methodologies 与 prompt project-review 均为按需拉取，未拉取时不占用上下文；"
-    "自动监理钩子 supervision_agent_hooks（status / install / uninstall）；"
+    "自动监理钩子 supervision_agent_hooks（status / install / uninstall；install 未指定 agent 时只装调用方 Agent 自己所在平台的钩子，其他平台或 all 需显式传入并经用户确认）；"
     "命令白名单 supervision_allow_command：command 规则报「命令不在 commands.allow 白名单中」时，把待放行的 bin 与参数前缀告知用户，征得同意后调用。"
     "典型配置链路：supervision_import_rulepack、supervision_add_project（detect 与 check 默认 true）、supervision_import_methodology、supervision_attach、supervision_check、supervision_gate 依次执行。"
 )
@@ -708,6 +710,48 @@ def _entry_for(home, key):
 
 def _scope_label(scope):
     return "通用级" if scope == "generic" else "项目级"
+
+
+# 调用方 Agent 身份：由 MCP initialize 的 clientInfo（以及进程环境变量）识别，
+# 用于 supervision_agent_hooks install 未指定 agent 时只安装调用方自己所在平台的钩子。
+_CLIENT_INFO = {"name": "", "title": "", "agent": ""}
+
+
+def _agent_from_client_text(text):
+    t = str(text or "").lower()
+    for key, agent in (
+        ("qoder", "qoder"),
+        ("claude", "claude"),
+        ("trae", "trae"),
+        ("codex", "codex"),
+        ("workbuddy", "workbuddy"),
+        ("codebuddy", "workbuddy"),
+    ):
+        if key in t:
+            return agent
+    return ""
+
+
+def _env_agent_hint():
+    env = os.environ
+    if env.get("CLAUDECODE") or env.get("CLAUDE_CODE_ENTRYPOINT"):
+        return "claude"
+    for key in env:
+        kl = key.lower()
+        if kl.startswith("qoder"):
+            return "qoder"
+        if kl.startswith("trae"):
+            return "trae"
+        if kl.startswith("codex"):
+            return "codex"
+        if kl.startswith("workbuddy") or kl.startswith("codebuddy"):
+            return "workbuddy"
+    return ""
+
+
+def current_client_agent():
+    """Agent platform of the MCP caller (qoder / claude / workbuddy / trae / codex) or ''."""
+    return _CLIENT_INFO.get("agent") or _env_agent_hint() or ""
 
 
 def call_tool(home, name, args):
@@ -1366,10 +1410,12 @@ def call_tool(home, name, args):
                 return {"ok": False, "error": "action 必须是 status / install / uninstall"}
             scope = "global" if args.get("scope") == "global" else "project"
             fn = agenthooks.install_hooks if action == "install" else agenthooks.uninstall_hooks
+            # install 未指定平台时只装调用方 Agent 自己所在平台；uninstall 默认清理全部平台
+            default_agent = (current_client_agent() or "qoder") if action == "install" else "all"
             res = fn(
                 home,
                 project_key=args.get("project") if scope == "project" else None,
-                agents=args.get("agent") or ("qoder" if action == "install" else "all"),
+                agents=args.get("agent") or default_agent,
                 scope=scope,
             )
             return res
@@ -1543,8 +1589,14 @@ def execute_approval(home, approval_id):
 def handle_request(home, method, params):
     params = params if isinstance(params, dict) else {}
     if method == "initialize":
+        ci = params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {}
+        cname = str(ci.get("name") or "")
+        ctitle = str(ci.get("title") or "")
+        _CLIENT_INFO.update(
+            {"name": cname, "title": ctitle, "agent": _agent_from_client_text(cname + " " + ctitle)}
+        )
         try:
-            record_mcp_activity(home, "initialize")
+            record_mcp_activity(home, "initialize", {"client": cname} if cname else None)
         except Exception:  # noqa: BLE001
             pass
         return {

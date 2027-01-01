@@ -1454,8 +1454,8 @@ def cmd_agent_hooks(args):
     if action == "status":
         res = agenthooks.hooks_status(home)
     elif action in ("install", "uninstall"):
-        # 默认 install 只装 Qoder CN；uninstall 默认 all（清掉各平台的钩子配置）
-        raw = getattr(args, "agent", None) or ("qoder" if action == "install" else "all")
+        # 手动执行：默认 all（本机检测到的全部平台）；可用 --agent 指定单个或逗号分隔多个
+        raw = getattr(args, "agent", None) or "all"
         parts = [x.strip() for x in str(raw).split(",") if x.strip()]
         valid = ("qoder", "claude", "workbuddy", "trae", "codex")
         if parts == ["all"]:
@@ -1924,7 +1924,7 @@ def build_parser():
             "--agent",
             default=None,
             metavar="qoder|claude|workbuddy|trae|codex|all",
-            help="要装到的平台：默认 install 只装 qoder（Qoder CN），uninstall 为 all；all = 本机检测到的全部平台；可逗号分隔多个，如 qoder,trae",
+            help="要装到的平台：默认 all（本机检测到的全部平台）；可指定 qoder / claude / workbuddy / trae / codex，或用逗号分隔多个（如 qoder,trae）",
         )
         p_ahc.add_argument("--scope", choices=["project", "global"], default="project", help="project=项目本地配置（默认）；global=用户级配置")
         p_ahc.add_argument("--json", action="store_true")

@@ -81,7 +81,7 @@ supervision start --demo                        # 生成示例工作区 + 启动
 ```text
 请在这台电脑上安装并启动 Project Supervision。在仓库根目录执行 pip install -e . 安装 supervision 命令；
 运行 supervision demo 生成示例工作区并启动看板（确认 http://127.0.0.1:9211/api/v1/health 返回 ok）；
-运行 supervision agent-hooks install --scope global --agent qoder 为本机的 Qoder CN 装好自动监理钩子，并告诉我是否还需要我在 /hooks 面板确认一次（其他 AI 平台由我在看板「设置 → 自动监理」中勾选安装）；
+运行 supervision agent-hooks install --scope global 给本机检测到的 AI 编程工具装好自动监理钩子，并告诉我哪些 Agent 还需要我在 /hooks 面板确认一次；
 最后告诉我看板地址和怎么对一个项目跑 check 和 gate。
 ```
 

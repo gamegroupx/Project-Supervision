@@ -271,18 +271,59 @@ def test_mcp_status_auto_checks_changed_projects(home, tmp_path):
     entries = call_tool(home, "supervision_journal", {"project": entry["id"], "limit": 10})["entries"]
     assert any("自动检查" in e["text"] for e in entries)
 
-    # MCP 里也能看/装/撤 Agent 钩子
+    # MCP 里也能看/装/撤 Agent 钩子；未指定 agent 时只装调用方 Agent 自己所在平台（由 initialize 的 clientInfo 识别）
+    from supervision import mcp_server as mcp_mod
+    from supervision.mcp_server import handle_request
+
     st = call_tool(home, "supervision_agent_hooks", {"action": "status"})
     assert st["ok"] is True and "qoder" in st["projects"][entry["id"]]
-    inst = call_tool(home, "supervision_agent_hooks", {"action": "install", "project": entry["id"]})
-    assert inst["ok"] is True and any(t["installed"] for t in inst["targets"])
-    assert (root / ".qoder" / "settings.local.json").is_file()
-    st2 = call_tool(home, "supervision_agent_hooks", {"action": "status"})
-    assert st2["projects"][entry["id"]]["qoder"]["installed"] is True
-    un = call_tool(home, "supervision_agent_hooks", {"action": "uninstall", "project": entry["id"]})
-    assert un["ok"] is True
-    st3 = call_tool(home, "supervision_agent_hooks", {"action": "status"})
-    assert st3["projects"][entry["id"]]["qoder"]["installed"] is False
+    try:
+        handle_request(home, "initialize", {"clientInfo": {"name": "qoder-cn", "version": "1.0"}})
+        inst = call_tool(home, "supervision_agent_hooks", {"action": "install", "project": entry["id"]})
+        assert inst["ok"] is True and inst["agents"] == ["qoder"]
+        assert any(t["installed"] for t in inst["targets"])
+        assert (root / ".qoder" / "settings.local.json").is_file()
+        st2 = call_tool(home, "supervision_agent_hooks", {"action": "status"})
+        assert st2["projects"][entry["id"]]["qoder"]["installed"] is True
+        un = call_tool(home, "supervision_agent_hooks", {"action": "uninstall", "project": entry["id"]})
+        assert un["ok"] is True
+        st3 = call_tool(home, "supervision_agent_hooks", {"action": "status"})
+        assert st3["projects"][entry["id"]]["qoder"]["installed"] is False
+    finally:
+        mcp_mod._CLIENT_INFO.update({"name": "", "title": "", "agent": ""})
+
+
+def test_mcp_agent_hooks_install_defaults_to_caller_platform(home, tmp_path):
+    """通过 Agent（MCP）装钩子：未指定 agent 时只装调用方自己所在平台；显式指定优先。"""
+    from supervision import mcp_server as mcp_mod
+    from supervision import service
+    from supervision.mcp_server import call_tool, handle_request
+
+    root = tmp_path / "caller-proj"
+    root.mkdir()
+    (root / "README.md").write_text("# hi\n", encoding="utf-8")
+    _created, entry = service.add_project(home, str(root))
+    try:
+        # 调用方是 Claude Code → 只装 .claude 钩子，不碰 .qoder
+        handle_request(home, "initialize", {"clientInfo": {"name": "claude-code", "version": "1.0"}})
+        r = call_tool(home, "supervision_agent_hooks", {"action": "install", "project": entry["id"]})
+        assert r["ok"] is True and r["agents"] == ["claude"]
+        assert (root / ".claude" / "settings.local.json").is_file()
+        assert not (root / ".qoder" / "settings.local.json").is_file()
+
+        # 显式指定平台优先于调用方身份
+        r2 = call_tool(
+            home, "supervision_agent_hooks", {"action": "install", "project": entry["id"], "agent": "trae"}
+        )
+        assert r2["ok"] is True and r2["agents"] == ["trae"]
+        assert (root / ".trae" / "hooks.json").is_file()
+
+        # 审批摘要里的默认值也取调用方平台
+        from supervision.mcp_server import approval_summary
+
+        assert "agent=claude" in approval_summary("supervision_agent_hooks", {"action": "install"})
+    finally:
+        mcp_mod._CLIENT_INFO.update({"name": "", "title": "", "agent": ""})
 
 
 # ---------------------------------------------------------------- watcher heartbeat + HTTP
@@ -570,11 +611,8 @@ def test_agent_self_installs_hooks_via_mcp_and_cli(home, tmp_path, monkeypatch, 
     monkeypatch.setenv("SUPERVISION_USER_HOME", str(uh2))
     code, out, _ = run_cli("agent-hooks", "install", "--scope", "global")
     assert code == 0
-    # 默认只装 Qoder CN；要装全部检测到的平台需显式 --agent all
-    assert (uh2 / ".qoder-cn" / "settings.json").is_file() and not (uh2 / ".trae-cn" / "hooks.json").is_file()
-    code, out, _ = run_cli("agent-hooks", "install", "--scope", "global", "--agent", "all")
-    assert code == 0
-    assert (uh2 / ".trae-cn" / "hooks.json").is_file()
+    # 手动 CLI：默认 all（本机检测到的全部平台）；--agent 可指定单个或逗号列表
+    assert (uh2 / ".qoder-cn" / "settings.json").is_file() and (uh2 / ".trae-cn" / "hooks.json").is_file()
     assert "Trae：设置 → Hooks" in out  # next 提示打印给用户看
     code, out, _ = run_cli("agent-hooks", "status", "--json")
     st2 = json.loads(out)
