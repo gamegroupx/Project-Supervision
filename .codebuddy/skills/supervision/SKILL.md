@@ -90,7 +90,7 @@ description: 工程监理——当用户要求为项目执行监理、运行规�
 
 ## 硬规则
 
-- 写操作审批（平台强制，面板确认）：登记 / 删除项目、绑定 / 解绑、导入 / 创建 / 组合 / 删除规则包与方法论、安装 / 卸载钩子、放行命令、豁免、签核、修改基线、重新定位、启停、demo、doctor fix、修改全局配置——调用时若未携带有效 `approval_id`，平台不执行，返回 `needs_approval: true` + `approval_id` + `approval.summary`。将「AI 请求：<summary>」告知用户，请用户在看板任意页面顶部的确认条点击「允许」或「拒绝」（未打开看板时由用户运行 `supervision approvals allow <id>`）；用户允许后，带上同一个 `approval_id` 以相同参数重试同一调用才会真正执行（一次性，15 分钟有效，参数不同作废）。不得伪造 / 复用 `approval_id`，不得将 pending 表述为已完成。只读工具（`status` / `check` / `report` / `gate` / `list` / `brief` / `guidance` / `journal` / `insights`）不需要审批。不得自行扫描磁盘，也不得将未提及的目录登记为项目。
+- 写操作审批（平台强制，面板确认）：登记 / 删除项目、绑定 / 解绑、导入 / 创建 / 组合 / 删除规则包与方法论、安装 / 卸载钩子、放行命令、豁免、签核、修改基线、重新定位、启停、demo、doctor fix、修改全局配置——调用时若未携带有效 `approval_id`，平台不执行，返回 `needs_approval: true` + `approval_id` + `approval.summary`。将「AI 请求：<summary>」告知用户，请用户在看板任意页面顶部的确认条点击「允许」或「拒绝」（未打开看板时由用户运行 `supervision approvals allow <id>`）；用户点击「允许」后，平台立即按原参数执行并记录结果，无需重试；仍带同一 `approval_id` 以相同参数重试只返回已记录的结果，不重复执行（一次性，15 分钟有效，参数不同作废）。不得伪造 / 复用 `approval_id`，不得将 pending 表述为已完成。只读工具（`status` / `check` / `report` / `gate` / `list` / `brief` / `guidance` / `journal` / `insights`）不需要审批。不得自行扫描磁盘，也不得将未提及的目录登记为项目。
 - 未豁免 block 清零前，不得声称项目「可出包 / 可发布 / 通过」；引用具体 findings 的 `rule_id` 与 `file`。
 - check 通过 ≠ gate 通过；出口结论只引用 `supervision gate` 的结果。
 - 不得以 waive 掩盖 block；豁免必须由用户确认，且带规则、glob、原因、负责人（到期日可选：不填 = 长期有效，由用户决定）。

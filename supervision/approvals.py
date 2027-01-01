@@ -1,14 +1,16 @@
 """Write-operation approvals (panel confirmation) for MCP tools.
 
-Flow:
+Flow (允许即执行):
   - MCP 写操作（登记或删除项目、绑定、导入或创建规则包与方法论、安装钩子、放行命令、豁免、签核、
     改基线、迁移、启停、demo、doctor fix、改全局配置）调用时若没带有效 approval_id：
-      → 不执行；登记一条 pending 请求（按 tool + 参数指纹绑定），返回 needs_approval + approval_id；
+      → 不执行；登记一条 pending 请求（按 tool + 参数指纹绑定，并暂存本次参数），
+        返回 needs_approval + approval_id；
       → 用户在 localhost 看板首页点「允许 / 拒绝」（或 CLI `supervision approvals allow <id>`）。
-  - 用户点「允许」后，AI 带上同一个 approval_id 以相同参数重试 → 一次性消费并执行。
-  - 拒绝 / 过期（默认 15 分钟）/ 参数不匹配 / 已用过 → 拒绝执行。
+  - 用户点「允许」后，平台按暂存参数**直接执行**并记录结果（caller 调 mcp_server.execute_approval）；
+    请求一次性消费，参数随即清除；结果保留在审批记录里，AI 重试同一调用可读回记录的结果。
+  - 拒绝 / 过期（默认 15 分钟）/ 参数不匹配 → 不执行。
 
-存储：~/.supervision/approvals.json（不保存完整参数，只保存参数指纹与摘要，避免泄漏密钥等）。
+存储：~/.supervision/approvals.json（待批请求暂存参数，处理后立即清除，仅保留指纹、摘要与结果）。
 测试可用环境变量 SUPERVISION_APPROVALS=off 关闭（默认开启）。
 """
 
@@ -98,9 +100,23 @@ def _load(home):
 
 def _save(home, store):
     try:
-        write_json_atomic(approvals_file(home), store)
+        path = approvals_file(home)
+        write_json_atomic(path, store)
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
     except OSError:
         pass
+
+
+def _clean_args(args):
+    """JSON-normalized copy of request args without approval_id (they may pass through json)."""
+    clean = {k: v for k, v in (args or {}).items() if k != "approval_id"}
+    try:
+        return json.loads(json.dumps(clean, ensure_ascii=False, default=str))
+    except (TypeError, ValueError):
+        return {k: str(v) for k, v in clean.items()}
 
 
 def _prune(requests, now):
@@ -113,6 +129,8 @@ def _prune(requests, now):
         expires = float(req.get("expires_epoch") or 0)
         if status in _ACTIVE and expires < now:
             req["status"] = "expired"
+        if status not in _ACTIVE:
+            req.pop("args", None)
         if status not in _ACTIVE and now - expires > TTL_SECONDS:
             requests.pop(req.get("id"), None)
     if len(requests) > MAX_KEEP:
@@ -145,14 +163,19 @@ def public_request(req):
         out["decided_at"] = req["decided_at"]
     if req.get("used_at"):
         out["used_at"] = req["used_at"]
+    result = req.get("result")
+    if isinstance(result, dict):
+        out["result"] = {"ok": bool(result.get("ok")), "summary": result.get("summary") or "", "at": result.get("at")}
     return out
 
 
 def check_or_request(home, tool, args, summary):
     """Handle the approval gate for one MCP write call.
 
-    Returns {"state": "ok"|"pending"|"denied"|"mismatch"|"consumed"|"expired"|"unknown", "request": req|None}.
+    Returns {"state": "ok"|"pending"|"approved"|"denied"|"mismatch"|"executed"|"consumed"|"expired"|"unknown", "request": req|None}.
     `ok` means: approved + args match + not expired → consumed now (one-time), caller should execute.
+    `executed` means: this approval was already executed by the platform when the user clicked allow;
+    the recorded result is on `request` (result / result_payload) and must not be executed again.
     """
     args = args if isinstance(args, dict) else {}
     aid = args.get("approval_id")
@@ -177,7 +200,9 @@ def check_or_request(home, tool, args, summary):
                     state = "ok"
                 elif status == "pending":
                     state = "pending"
-                elif status in ("denied", "consumed", "expired"):
+                elif status == "consumed":
+                    state = "executed" if isinstance(req.get("result"), dict) else "consumed"
+                elif status in ("denied", "expired"):
                     state = status
                 else:
                     state = "unknown"
@@ -197,6 +222,7 @@ def check_or_request(home, tool, args, summary):
             "id": req_id,
             "tool": tool,
             "args_hash": fp,
+            "args": _clean_args(args),
             "summary": str(summary or tool)[:400],
             "status": "pending",
             "created_at": _iso(now),
@@ -246,5 +272,31 @@ def decide(home, approval_id, action):
             return False, {"error": f"该请求已处理过（状态：{req.get('status')}）", "request": public_request(req)}
         req["status"] = "approved" if action == "allow" else "denied"
         req["decided_at"] = _iso(now)
+        if action != "allow":
+            req.pop("args", None)
         _save(home, store)
         return True, {"request": public_request(req)}
+
+
+def get_request(home, approval_id):
+    """Raw approval record (including stored args / result) or None."""
+    with _lock(home):
+        store = _load(home)
+        req = store["requests"].get(str(approval_id or "").strip())
+        return dict(req) if isinstance(req, dict) else None
+
+
+def mark_executed(home, approval_id, ok, summary="", result_payload=None):
+    """Record the outcome of a platform-side execution and scrub the stored args."""
+    now = time.time()
+    with _lock(home):
+        store = _load(home)
+        req = store["requests"].get(str(approval_id or "").strip())
+        if not isinstance(req, dict):
+            return
+        req["used_at"] = req.get("used_at") or _iso(now)
+        req["result"] = {"ok": bool(ok), "summary": str(summary or "")[:300], "at": _iso(now)}
+        if isinstance(result_payload, dict):
+            req["result_payload"] = result_payload
+        req.pop("args", None)
+        _save(home, store)

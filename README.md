@@ -19,7 +19,7 @@
 3. **查看现状**：`supervision_status`（或 CLI `supervision list`）；尚无项目时向用户询问待监理目录。
 4. **主动提议建立监理门禁规则**（无需等待用户提出）：对尚未绑定任何规则包 / 方法论的项目，先识别项目类型，从 [docs/rules-catalog.md](docs/rules-catalog.md) 挑选 2-3 条具体建议；每条须说明**检查内容、拦截还是提醒、属于「通用级」还是「项目级」**；经用户确认后再执行 import / create / attach。详见下文《接入后：Agent 主动提议建立监理门禁规则（通用级 / 项目级）》。
 5. **每次写入 / 修改项目文件后**：立即调用 `supervision_check`，按每条 `findings[].fix` 修复至无未豁免的拦截（block）；交付前调用 `supervision_gate`（**check 通过 ≠ gate 通过**）。
-6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项须由用户本人签核（`supervision signoff`）；**所有写操作先由平台挂起，经用户在面板点击「允许」后才执行**——首次调用不带 `approval_id`，返回 `needs_approval + approval_id`，请用户确认后携带同一 `approval_id` 重试，不得伪造或复用，也不得自行扫描磁盘或登记未经提及的目录；不得通过修改用户项目脚本来使检查通过，不得将项目专属规则声明为通用级。
+6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项须由用户本人签核（`supervision signoff`）；**所有写操作先由平台挂起，经用户在面板点击「允许」后由平台立即按原参数执行并记录结果**：首次调用不带 `approval_id`，返回 `needs_approval + approval_id`；用户允许即执行，AI 重试同一调用只读回已记录结果（不重复执行）；不得伪造或复用，也不得自行扫描磁盘或登记未经提及的目录；不得通过修改用户项目脚本来使检查通过，不得将项目专属规则声明为通用级。
 7. **需要更多细节**：下文《核心概念》《自带的通用规则与方法论》《接入后：Agent 主动提议建立监理门禁规则》《接入自有方法论》 · [自带通用规则总览](docs/rules-catalog.md) · [接入自有方法论与规则包](docs/authoring-methodology.md) · [MCP 接入](docs/mcp.md) · [操作手册](docs/OPERATIONS.md) · [Rulepack 规范](docs/rulepack-spec.md) · [配置](docs/CONFIGURE.md) · [架构](docs/ARCHITECTURE.md)。
 
 ---
@@ -55,7 +55,7 @@ Project Supervision 补充的正是这一层：**写入时自动检查；按修�
 - **规则包自证**：导入时自动试跑内附的 fixtures（good 全部通过、bad 至少一条失败），通过才标记「已验证」（verified）；未附带 fixtures 的规则包降级为提醒。
 - **自带通用规则目录（自动生成）**：[docs/rules-catalog.md](docs/rules-catalog.md) 列出全部自带规则包（5 个 · 23 条规则）、方法论（4 个 · 门禁 / 红线 / 检查程序）与 11 个内置原子的每条细节、级别、修复建议和选用建议；由 `scripts/gen_rules_catalog.py` 从清单生成，CI 校验同步；**全部显式 `scope: "generic"`、不含任何项目信息**。
 - **接入后主动提议建立门禁（说明通用级 / 项目级）**：MCP `initialize.instructions`、`supervision` Skill、设置页「复制给 AI 助手」话术均要求 AI 接入后先查看项目，**主动建议 2-3 条监理门禁规则**（自带通用规则包 / 方法论，或为该项目建设项目级规则包），每条说明属于**「通用级」还是「项目级」**，经用户确认后再导入 / 绑定。
-- **写操作面板审批（强制闸门）**：AI 通过 MCP 发起的**所有写操作**（登记项目、删除登记、绑定、导入 / 创建 / 组合 / 取消绑定规则包与方法论、安装钩子、放行命令、豁免、签核、修改基线、重新定位、启停等）平台先挂起不执行，返回 `needs_approval + approval_id`；**看板任意页面顶部弹出确认条**（写明 AI 请求内容）——用户点击「允许」后，AI 携带一次性 `approval_id` 重试才执行；拒绝、过期（15 分钟）或参数不一致均不执行。只读工具（status / check / report / gate / 列表 / brief / guidance）不受影响。未打开看板时可用 `supervision approvals list|allow <id>|deny <id>`。
+- **写操作面板审批（强制闸门）**：AI 通过 MCP 发起的**所有写操作**（登记项目、删除登记、绑定、导入 / 创建 / 组合 / 取消绑定规则包与方法论、安装钩子、放行命令、豁免、签核、修改基线、重新定位、启停等）平台先挂起不执行，返回 `needs_approval + approval_id`；**看板任意页面顶部弹出确认条**（写明 AI 请求内容）——用户点击「允许」后，平台按暂存的原参数立即执行并记录结果（AI 无需重试）；拒绝、过期（15 分钟）或参数不一致均不执行。只读工具（status / check / report / gate / 列表 / brief / guidance）不受影响。未打开看板时可用 `supervision approvals list|allow <id>|deny <id>`。
 - **规则即数据**：Rulepack v0（JSON + `schemas/rulepack.schema.json`）；11 个内置原子（`naming` `forbidden_regex` `exists` `file_size` `png_size` `png_palette` `glob_count` `json_schema` `manifest_refs` `text_contains` `asset_refs`）+ `command`（白名单 + 超时 + 输出截断；可直接读取外部检查工具的标准报告格式 SARIF，无需编写适配）/ `script`（规则包自带脚本，需信任）/ `llm`（可选，仅建议，默认关闭）/ `prompt`（**提示词规则**：不属于检查，是写给 AI 的指引；仅在规则包需要与 AI 交互时声明，否则没有该项；需要时随简报提供给 Agent）。
 - **方法论导入**：解析 Skill 目录 / `methodology.json` / Markdown 表格（`G-*` 门禁、`R*` 红线）/ `scripts/` 检查程序 / 规则文件，生成规则包与审计清单。
 - **本地网页工作台**（localhost，5 页）：我的项目（顶部 Agent 连接状态条 + 项目卡片：最新结论 / 可交付 / 检查次数 / 发现问题 / 已解决）· 项目详情（监理进度与自动可交付判定 / 当前问题 / 自动监理控制台（实时）· 检查内容与规则 / 历史报告 / 监理日志）· 登记新项目 · 监理库（规则包 / 方法论两级 tab）· 设置。中文界面，规则详情以通俗表述解释每条规则。
@@ -145,7 +145,7 @@ supervision methodology apply steel-frame --project <项目路径>   # 写入检
 2. **主动给出建议**（2-3 条，不宜一次安装过多）：按项目类型从 [docs/rules-catalog.md](docs/rules-catalog.md) 的「怎么选」选取——任意软件默认 `common.anti-patterns` + `prd.docs` 或方法论 `steel-frame`；游戏项目用 `art.pixel-basics` / `art.export-budget` + `game-engineering-methodology`；RPG 设计缺少经验时用指导型 `rpg-design`（可配 `rpg.design-baseline`）；仅检查该项目自身的文档 / 脚本 / 命令时，新建项目级规则包。
 3. **每条建议必须包含 4 项**：名称 · 检查内容 · 级别（拦截 / 提醒 / 人工确认）· **层级：通用级还是项目级**（及理由）。用户确认前不得调用 `add_project` / `import` / `create` / `attach`——登记新项目同样需经用户明确同意，不得将未经提及的目录一并登记。
 4. **执行时在调用中声明层级**：通用级 `scope: "generic"`（缺省）；项目级 `scope: "project"` + `project: "<项目 id>"`。工具返回中的 `scope_label` 即「通用级」/「项目级」，回复用户时直接复述。
-   **写操作由平台挂起，需用户在面板确认**：AI 的登记 / 绑定 / 导入创建 / 安装钩子 / 豁免签核 / 修改基线 / 删除等调用返回 `needs_approval + approval_id`，**看板任意页面顶部弹出确认条**（写明「AI 请求修改监理配置（尚未执行）」及摘要），用户点击「允许」后 AI 携带 `approval_id` 重试才真正执行；拒绝、15 分钟过期或参数不一致均不执行。未打开看板时可在终端执行 `supervision approvals allow <id>` / `deny <id>`。
+   **写操作由平台挂起，需用户在面板确认**：AI 的登记 / 绑定 / 导入创建 / 安装钩子 / 豁免签核 / 修改基线 / 删除等调用返回 `needs_approval + approval_id`，**看板任意页面顶部弹出确认条**（写明「AI 请求修改监理配置（待批准，点击允许后立即执行）」及摘要），用户点击「允许」后平台立即按原参数执行并记录结果；拒绝、15 分钟过期或参数不一致均不执行。未打开看板时可在终端执行 `supervision approvals allow <id>` / `deny <id>`。
 5. **绑定与检查后仍复述层级**：此后凡提及规则包 / 方法论，均附带「通用级 / 项目级」。
 
 | | 通用级 `scope: "generic"` | 项目级 `scope: "project"` + `project: "<项目 id>"` |

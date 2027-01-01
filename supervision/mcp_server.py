@@ -447,9 +447,10 @@ APPROVAL_TOOL_NAMES = {
 }
 
 _APPROVAL_SUFFIX = (
-    "写操作需审批：平台先挂起该调用，须用户在看板首页点击「允许」后才执行。"
-    "先不带 approval_id 调用，取得 needs_approval 与 approval_id；"
-    "用户确认后带上同一 approval_id 以相同参数重试。"
+    "写操作需审批：平台先挂起该调用并返回 needs_approval 与 approval_id；"
+    "用户在看板首页点击「允许」（或运行 supervision approvals allow <id>）后，"
+    "平台按本次参数直接执行并记录结果，无需再次调用本工具；"
+    "如仍带上同一 approval_id 以相同参数重试，仅返回已记录的执行结果，不重复执行。"
 )
 
 
@@ -542,7 +543,7 @@ for _tool in TOOL_DEFS:
         _props = _schema.setdefault("properties", {})
         _props["approval_id"] = {
             "type": "string",
-            "description": "写操作审批 id：先不带该参数调用，平台不执行并返回 needs_approval 与 approval_id；用户在看板点击「允许」后，带上该 id 以相同参数重试，每个 id 仅可消费一次",
+            "description": "写操作审批 id：写操作先不带该参数调用，平台挂起并返回 needs_approval 与 approval_id；用户允许后由平台直接执行（无需重试）。若仍带同一 id 以相同参数重试，只返回已记录的结果，不重复执行，每个 id 仅消费一次",
         }
         _tool["description"] = _tool["description"] + _APPROVAL_SUFFIX
 
@@ -562,7 +563,7 @@ MCP_INSTRUCTIONS = (
     "5b) 新建或导入规则包、方法论时，需自行判断层级并在调用参数中声明。仅供单个项目使用的检查（该项目自身的文档、脚本、命令）传 scope:\"project\" 与 project:\"<项目id>\"；项目级只属于该项目，其它项目不能绑定、不能引用其规则。跨项目可复用的通用规则（命名、禁用词、体积、文档链接等）传 scope:\"generic\"，缺省即通用级。supervision_rulepack_create、supervision_import_rulepack、supervision_import_methodology 均接受 scope 与 project 参数，也可写入 manifest 的 scope/project 字段。"
     "5c) 接通后的主动引导：先调用 supervision_status 确认项目情况。对已登记但未绑定任何规则包或方法论的项目，以及用户要求为某项目启用监理的情况，主动向用户提议建立监理门禁规则。按项目类型给出 2-3 条具体建议，可选范围为通用规则包（common.anti-patterns / prd.docs / art.pixel-basics 等）、整套方法论（steel-frame / game-engineering-methodology）、或为该项目新建项目级规则包，清单与选用依据见仓库 docs/rules-catalog.md 与 README。每条建议说明检查内容、级别为拦截或提醒，并说明层级为通用级（任何项目可绑）或项目级（只属于项目 <id>）。先征询用户意见，同意后执行 import/create/attach；单次建议不超过 2-3 条。"
     "5d) 向用户提及规则包或方法论时，必须同时说明其层级，例如「《common.anti-patterns》是通用级」「《my-app.checks》是项目级，只属于 my-app」。工具返回值中的 scope_label 字段即「通用级」或「项目级」，可直接复述。"
-    "5e) 写操作审批（平台强制，看板确认）：所有写操作工具（登记或删除项目、绑定、导入或创建或组合或删除规则包与方法论、安装或删除钩子、放行命令、豁免、签核、修改基线、重定位、启停、demo、doctor fix、修改全局配置）在未携带有效 approval_id 时不会执行，平台返回 needs_approval=true、approval_id 与 approval（含 summary）。将该请求摘要（格式：AI 请求：<summary>）告知用户，请用户在看板首页（http://127.0.0.1:9211/）的确认条选择「允许」或「拒绝」；未打开看板时可请用户运行 supervision approvals allow <id>。用户允许后，带上同一 approval_id 以相同参数重试该调用，每个 approval_id 一次性消费。不得伪造或复用 approval_id，不得把 pending 状态描述为已完成。只读工具（status、check、report、gate、各 list、brief、guidance、journal、insights）不需审批。不得自行扫描磁盘，也不得将用户未提及的目录登记为项目。"
+    "5e) 写操作审批（平台强制，看板确认）：所有写操作工具（登记或删除项目、绑定、导入或创建或组合或删除规则包与方法论、安装或删除钩子、放行命令、豁免、签核、修改基线、重定位、启停、demo、doctor fix、修改全局配置）在未携带有效 approval_id 时不会执行，平台返回 needs_approval=true、approval_id 与 approval（含 summary）。将该请求摘要（格式：AI 请求：<summary>）告知用户，请用户在看板首页（http://127.0.0.1:9211/）的确认条选择「允许」或「拒绝」；未打开看板时可请用户运行 supervision approvals allow <id>。用户允许后，平台立即按原参数执行该操作并记录结果：无需再次调用本工具，可调用 supervision_status 等只读工具确认结果；若仍带同一 approval_id 以相同参数重试，返回已记录的结果而不重复执行（每个 approval_id 一次性消费）。用户尚未允许前不得把该操作描述为已完成或成功。不得伪造或复用 approval_id。只读工具（status、check、report、gate、各 list、brief、guidance、journal、insights）不需审批。不得自行扫描磁盘，也不得将用户未提及的目录登记为项目。"
     "5f) 更新已有的规则包或方法论（id 表示身份，version 表示版本；不新建 id、不先删除）：先调用 supervision_rulepack_list 或 supervision_methodology_list 确认现有 id 与 version。修改已有内容时保持 id 不变并升 version（semver），更新内容与 fixtures，再调用 supervision_import_rulepack、supervision_rulepack_create 或 supervision_import_methodology；同一 id 重新导入会替换该 id 的旧安装副本并重新校验，已绑定的项目无需解绑，下次 check 自动使用新版，不要先执行 remove（remove 会连带解绑）。方法论的检查程序脚本已 apply 进项目：apply 只补缺失文件，新增脚本需再次 apply；修改已有脚本内容需显式更新项目内该脚本，平台不覆盖。仅在全新一套内容时使用新 id；同一 id 不保留旧版并存。"
     "6) 多通道（default 与方法论模板）项目按 lane 逐通道输出报告，报告含 lane 字段。"
     "7) 平台全部操作均可在对话中完成，用户只需说明目标，无需操作页面或命令行："
@@ -727,9 +728,36 @@ def call_tool(home, name, args):
                         payload["error"] = "写操作需用户在看板点击「允许」后才执行，本次未执行"
                         payload["next"] = (
                             "请用户在看板首页 http://127.0.0.1:9211/ 的确认条选择「允许」或「拒绝」，"
-                            "或在终端运行 supervision approvals allow <approval_id>；"
-                            "用户允许后，带上同一 approval_id 以相同参数重新调用本工具。"
+                            "或在终端运行 supervision approvals allow <approval_id>。"
+                            "用户选择「允许」后平台会按本次参数直接执行并记录结果，无需再次调用本工具；"
+                            "之后可调用 supervision_status 查看结果。"
                         )
+                    elif state == "executed":
+                        res = req.get("result") if isinstance(req, dict) else None
+                        res = res if isinstance(res, dict) else {}
+                        stored = req.get("result_payload") if isinstance(req, dict) else None
+                        note = "该审批已由平台在用户允许时执行完成，以下为记录的结果，不重复执行；如需新操作请重新发起请求"
+                        if isinstance(stored, dict):
+                            done = dict(stored)
+                            done.update(
+                                {
+                                    "ok": bool(res.get("ok")),
+                                    "already_executed": True,
+                                    "executed": True,
+                                    "approval": approvals.public_request(req),
+                                    "note": note,
+                                }
+                            )
+                            return done
+                        return {
+                            "ok": bool(res.get("ok")),
+                            "needs_approval": False,
+                            "executed": True,
+                            "already_executed": True,
+                            "error": note,
+                            "result": {"ok": bool(res.get("ok")), "summary": res.get("summary") or ""},
+                            "approval": approvals.public_request(req),
+                        }
                     elif state == "denied":
                         payload["error"] = "用户在看板拒绝了该操作，本次未执行"
                     elif state == "mismatch":
@@ -1433,6 +1461,82 @@ def call_tool(home, name, args):
         return {"ok": False, "error": str(e)}
     except Exception as e:  # noqa: BLE001 — MCP tools must never crash the server
         return {"ok": False, "error": f"内部错误：{type(e).__name__}: {e}"}
+
+
+
+def _result_summary(payload):
+    """Short human-readable summary of an executed write result (kept in the approval record)."""
+    if not isinstance(payload, dict):
+        return ""
+    if payload.get("ok") is False:
+        return str(payload.get("error") or payload.get("check_error") or "执行未成功")[:200]
+    bits = []
+    proj = payload.get("project")
+    pid = proj.get("id") if isinstance(proj, dict) else (proj if isinstance(proj, str) else None)
+    if pid:
+        bits.append(f"项目 {pid}")
+    if payload.get("created") is True:
+        bits.append("新建")
+    if payload.get("removed_state") is True or payload.get("removed") is True:
+        bits.append("已删除登记")
+    for key, label in (("rulepacks", "绑定规则包"), ("methodologies", "绑定方法论")):
+        val = payload.get(key)
+        if isinstance(val, list) and val:
+            names = [str(x.get("id") or x.get("name")) if isinstance(x, dict) else str(x) for x in val[:4]]
+            bits.append(f"{label} " + "、".join(names))
+    if isinstance(payload.get("name"), str) and payload["name"]:
+        bits.append(str(payload["name"])[:60])
+    return ("执行成功" + ("：" + "，".join(bits) if bits else ""))[:200]
+
+
+def execute_approval(home, approval_id):
+    """User allowed a pending request: execute the recorded call now with the stored args.
+
+    Returns (ok, payload). Idempotent: an already-executed approval returns its recorded
+    result and never runs twice. Only requests in `approved` state are executed.
+    """
+    aid = str(approval_id or "").strip()
+    req = approvals.get_request(home, aid)
+    if not isinstance(req, dict):
+        return False, {"ok": False, "error": "审批请求不存在或已过期"}
+    status = req.get("status")
+    if status == "consumed" and isinstance(req.get("result"), dict):
+        res = req.get("result") or {}
+        ok = bool(res.get("ok"))
+        out = {"ok": ok, "already_executed": True, "executed": True, "approval": approvals.public_request(req)}
+        stored = req.get("result_payload")
+        if isinstance(stored, dict):
+            merged = dict(stored)
+            merged.update(out)
+            return ok, merged
+        out["summary"] = res.get("summary") or ""
+        return ok, out
+    if status != "approved":
+        reason = {
+            "pending": "该请求尚未批准",
+            "denied": "用户已拒绝该操作",
+            "expired": "该审批已过期",
+            "consumed": "该审批已执行过",
+        }.get(status, "该请求当前不可执行")
+        return False, {"ok": False, "error": reason, "approval": approvals.public_request(req)}
+    args = req.get("args")
+    if not isinstance(args, dict):
+        return False, {"ok": False, "error": "审批记录缺少请求参数（可能由旧版本创建），请重新发起该操作"}
+    call_args = dict(args)
+    call_args["approval_id"] = aid
+    payload = call_tool(home, req.get("tool"), call_args)
+    ok = bool(isinstance(payload, dict) and payload.get("ok"))
+    stored = None
+    if isinstance(payload, dict):
+        try:
+            if len(json.dumps(payload, ensure_ascii=False, default=str)) <= 24000:
+                stored = payload
+        except (TypeError, ValueError):
+            stored = None
+        if stored is None:
+            stored = {"ok": ok, "error": payload.get("error"), "summary": _result_summary(payload)}
+    approvals.mark_executed(home, aid, ok, _result_summary(payload), stored)
+    return ok, payload
 
 
 def handle_request(home, method, params):

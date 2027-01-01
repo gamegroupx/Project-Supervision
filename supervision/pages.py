@@ -493,9 +493,12 @@ async function loadApprovals() {
   }
   const d = await api("GET", "/api/v1/approvals");
   const rows = (d && d.approvals) || [];
-  if (!rows.length) { el.innerHTML = ""; return; }
+  if (!rows.length) {
+    el.innerHTML = APR_MSG ? `<div class="hint ${APR_MSG.cls}" style="margin:0 0 8px">${esc(APR_MSG.text)}</div>` : "";
+    return;
+  }
   el.innerHTML = rows.map(a => `<div class="hint warn" data-apr="${esc(a.id)}" style="margin:0 0 8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 18px rgba(0,0,0,.12)">
-    <div style="flex:1;min-width:260px"><b>AI 请求修改监理配置（尚未执行）</b>
+    <div style="flex:1;min-width:260px"><b>AI 请求修改监理配置（待批准，点击允许后立即执行）</b>
       <div style="margin-top:3px">${esc(a.summary || a.tool)}</div>
       <div class="meta" style="margin:3px 0 0">${esc(a.tool)} · ${esc(a.id)} · 约 ${Math.max(1, Math.round((a.seconds_left || 0) / 60))} 分钟内有效，逾期自动失效</div></div>
     <div style="display:flex;gap:6px;flex-shrink:0">
@@ -506,9 +509,27 @@ async function loadApprovals() {
   el.querySelectorAll(".apr-allow").forEach(b => b.onclick = () => decideApproval(b.dataset.id, "allow"));
   el.querySelectorAll(".apr-deny").forEach(b => b.onclick = () => decideApproval(b.dataset.id, "deny"));
 }
+let APR_MSG = null;
+function aprFlash(cls, text) {
+  APR_MSG = { cls, text };
+  setTimeout(() => { APR_MSG = null; loadApprovals(); }, 8000);
+}
 async function decideApproval(id, action) {
-  await api("POST", "/api/v1/approvals/" + encodeURIComponent(id), { action });
+  const res = await api("POST", "/api/v1/approvals/" + encodeURIComponent(id), { action });
+  if (!res || !res.ok) {
+    aprFlash("bad", "处理失败：" + ((res && res.error) || "未知错误"));
+    await loadApprovals();
+    return;
+  }
+  if (action === "allow") {
+    const r = res.result || {};
+    if (res.result_ok) aprFlash("ok", "已允许并执行：" + (r.name || r.project || "操作已完成") + "（AI 下次查询状态即可看到结果）");
+    else aprFlash("bad", "已允许，但执行未成功：" + (r.error || "未知原因"));
+  } else {
+    aprFlash("info", "已拒绝该请求，不会执行。");
+  }
   await loadApprovals();
+  if (action === "allow" && typeof load === "function") { try { load(); } catch (e) {} }
 }
 setTimeout(loadApprovals, 300);
 setInterval(() => { if (!document.hidden) loadApprovals(); }, 2500);
@@ -2598,7 +2619,7 @@ SETTINGS_HTML = (
       <div class="step">
         <div class="t">步骤 2 · 将下方文本发送给 AI 助手，由其完成全部配置</div>
         <div class="meta" style="margin:0">流程说明：登记项目；主动建议应建立的监理门禁规则（每条说明检查内容与级别，区分「通用级」「项目级」，经确认后绑定）；执行检查，并以通俗语言说明问题与修复方法；最后进行「发布前验收」。全程无需点击页面或输入命令；豁免与人工确认均需先征得用户同意。每次修改文件后均须先完成检查再继续。</div>
-        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记项目 <在此粘贴项目路径>；再分析项目情况，主动建议应建立哪些监理门禁规则（通用级规则包 / 方法论，或为该项目建立项目级规则），每条说明检查内容、拦截还是提醒、属于「通用级」还是「项目级」，我确认后你再绑定；你的写操作会先挂起，待我在看板顶部确认条点击「允许」后再重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 为本机所有 AI 编程工具安装自动监理钩子，并告知哪些仍需在 /hooks 面板确认。此后每次修改文件后先调用 supervision_check 检查，存在拦截项时按每条 fix 修复至清零再继续；最后执行一次「发布前验收」，告知当前能否交付。</textarea>
+        <textarea id="ai-prompt" rows="6" readonly spellcheck="false" style="margin-top:6px">请用 Project Supervision 给这个项目做监理：先登记项目 <在此粘贴项目路径>；再分析项目情况，主动建议应建立哪些监理门禁规则（通用级规则包 / 方法论，或为该项目建立项目级规则），每条说明检查内容、拦截还是提醒、属于「通用级」还是「项目级」，我确认后你再绑定；写操作会先挂起，待我在看板顶部确认条点击「允许」后由平台直接执行并记录结果，无需重试。再用 supervision_agent_hooks {action: "install", scope: "global", agent: "all"} 为本机所有 AI 编程工具安装自动监理钩子，并告知哪些仍需在 /hooks 面板确认。此后每次修改文件后先调用 supervision_check 检查，存在拦截项时按每条 fix 修复至清零再继续；最后执行一次「发布前验收」，告知当前能否交付。</textarea>
         <div class="row" style="margin-top:8px">
           <button id="ai-copy" class="primary">复制给 AI 助手</button>
           <span id="ai-msg"></span>

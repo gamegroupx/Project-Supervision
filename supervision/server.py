@@ -641,10 +641,23 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:3] == ["api", "v1", "approvals"]:
                 from . import approvals
 
-                ok, payload = approvals.decide(self.server.home, parts[3], str(body.get("action") or ""))
+                action = str(body.get("action") or "")
+                ok, payload = approvals.decide(self.server.home, parts[3], action)
                 if not ok:
                     return self._json(400 if "不存在" in str(payload.get("error")) else 409, {"ok": False, **payload})
-                return self._json(200, {"ok": True, **payload})
+                resp = {"ok": True, **payload}
+                if action == "allow":
+                    # 允许即执行：由平台按请求时的参数直接执行，AI 无需再带 approval_id 重试
+                    from .mcp_server import execute_approval
+
+                    exec_ok, result = execute_approval(self.server.home, parts[3])
+                    resp["executed"] = True
+                    resp["result_ok"] = bool(exec_ok)
+                    resp["result"] = result
+                    fresh = approvals.get_request(self.server.home, parts[3])
+                    if isinstance(fresh, dict):
+                        resp["request"] = approvals.public_request(fresh)
+                return self._json(200, resp)
             if path == "/api/v1/demo":
                 return self._handle_demo()
             if path == "/api/v1/config":

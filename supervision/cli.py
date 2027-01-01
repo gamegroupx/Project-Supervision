@@ -464,15 +464,32 @@ def cmd_approvals_list(args):
 def cmd_approvals_decide(args):
     from . import approvals
 
+    home = get_home()
     action = "allow" if getattr(args, "approvals_command", "") == "allow" else "deny"
-    ok, payload = approvals.decide(get_home(), args.id, action)
+    ok, payload = approvals.decide(home, args.id, action)
+    exec_ok = None
+    result = None
+    if ok and action == "allow":
+        # 允许即执行：由平台按请求时的参数直接执行，AI 无需再带 approval_id 重试
+        from .mcp_server import execute_approval
+
+        exec_ok, result = execute_approval(home, args.id)
     if getattr(args, "json", False):
-        _emit_json({"ok": ok, **payload})
+        out = {"ok": ok, **payload}
+        if ok and action == "allow":
+            out["executed"] = True
+            out["result_ok"] = bool(exec_ok)
+            out["result"] = result
+        _emit_json(out)
     elif ok:
         req = payload.get("request") or {}
         _out(f"已{'允许' if action == 'allow' else '拒绝'}：{req.get('id')}（{req.get('summary')}）")
         if action == "allow":
-            _out("AI 需携带同一 approval_id 以相同参数重试调用，操作才会实际执行。")
+            if exec_ok:
+                _out("已按请求执行完成，结果已记录；AI 可通过 supervision_status 查看结果。")
+            else:
+                err = result.get("error") if isinstance(result, dict) else ""
+                _out(f"已允许，但执行未成功：{err or '未知原因'}")
     else:
         _out(f"✗ {payload.get('error')}")
     return 0 if ok else 2
@@ -2011,7 +2028,7 @@ def build_parser():
     p_ap_l = apr_sub.add_parser("list", help="列出待批准的写操作（默认）")
     p_ap_l.add_argument("--json", action="store_true")
     p_ap_l.set_defaults(func=cmd_approvals_list)
-    p_ap_a = apr_sub.add_parser("allow", help="允许某条写操作（AI 带上 approval_id 重试后才真正执行）")
+    p_ap_a = apr_sub.add_parser("allow", help="允许并立即执行某条写操作（平台按请求参数直接执行并记录结果）")
     p_ap_a.add_argument("id")
     p_ap_a.add_argument("--json", action="store_true")
     p_ap_a.set_defaults(func=cmd_approvals_decide)

@@ -1,4 +1,4 @@
-"""写操作审批（面板确认）：MCP 写工具未确认前挂起；面板允许后凭 approval_id 一次性执行；拒绝 / 错配 / 过期不执行。"""
+"""写操作审批（面板确认）：MCP 写工具未确认前挂起；用户允许后平台按原参数直接执行（允许即执行）并记录结果；拒绝 / 错配 / 过期不执行。"""
 
 import json
 import threading
@@ -55,7 +55,7 @@ def _registry_ids(home):
     return [p["id"] for p in json.loads(f.read_text(encoding="utf-8")).get("projects", [])]
 
 
-def test_write_tool_parked_until_panel_allows_then_executes_once(approvals_on, server, tmp_path):
+def test_pending_is_stored_then_panel_allow_executes_immediately(approvals_on, server, tmp_path):
     home = approvals_on
     game = tmp_path / "game"
     game.mkdir()
@@ -67,6 +67,10 @@ def test_write_tool_parked_until_panel_allows_then_executes_once(approvals_on, s
     assert aid.startswith("apr_")
     assert _registry_ids(home) == []  # 未确认：没有执行
 
+    # 请求参数暂存在审批记录里（允许后由平台直接执行）
+    store = json.loads((home / "approvals.json").read_text(encoding="utf-8"))
+    assert store["requests"][aid]["args"] == {"path": str(game)}
+
     # 同一调用再次不带 approval_id → 复用同一条 pending（不刷屏）
     r2 = call_tool(home, "supervision_add_project", {"path": str(game)})
     assert r2["approval_id"] == aid
@@ -77,18 +81,46 @@ def test_write_tool_parked_until_panel_allows_then_executes_once(approvals_on, s
     assert row["tool"] == "supervision_add_project" and str(game) in row["summary"]
     assert row["status"] == "pending"
 
+    # 用户在面板点「允许」→ 平台当场按原参数执行，AI 无需重试
     code, body = _http(server, "POST", f"/api/v1/approvals/{aid}", {"action": "allow"})
-    assert code == 200 and body["ok"] is True and body["request"]["status"] == "approved"
+    assert code == 200 and body["ok"] is True
+    assert body["result_ok"] is True and body["request"]["status"] == "consumed"
+    assert _registry_ids(home) == ["game"]
+
+    # 已执行后参数被清除、结果保留；待批准列表清空
+    store = json.loads((home / "approvals.json").read_text(encoding="utf-8"))
+    assert "args" not in store["requests"][aid]
+    assert store["requests"][aid]["result"]["ok"] is True
     code, body = _http(server, "GET", "/api/v1/approvals")
     assert body["approvals"] == []
 
+    # AI 仍带同一 approval_id 重试 → 返回已记录的结果，不重复执行
     r3 = call_tool(home, "supervision_add_project", {"path": str(game), "approval_id": aid})
-    assert r3["ok"] is True, r3
+    assert r3["ok"] is True and r3.get("already_executed") is True
     assert _registry_ids(home) == ["game"]
 
-    # 一次性：同一个 approval_id 不能再用
-    r4 = call_tool(home, "supervision_add_project", {"path": str(game), "approval_id": aid})
-    assert r4["ok"] is False and "已使用" in r4["error"]
+    # 同一 id 换参数 → 不匹配，不执行
+    other = tmp_path / "other"
+    other.mkdir()
+    r4 = call_tool(home, "supervision_add_project", {"path": str(other), "approval_id": aid})
+    assert r4["ok"] is False and "不匹配" in r4["error"] and _registry_ids(home) == ["game"]
+
+
+def test_failed_execution_is_recorded_and_not_rerun(approvals_on, server):
+    home = approvals_on
+    r = call_tool(home, "supervision_attach", {"project": "ghost", "rulepacks": ["x.pack"]})
+    aid = r["approval_id"]
+
+    code, body = _http(server, "POST", f"/api/v1/approvals/{aid}", {"action": "allow"})
+    assert code == 200 and body["ok"] is True
+    assert body["result_ok"] is False
+    assert body["request"]["status"] == "consumed" and body["request"]["result"]["ok"] is False
+    assert "未找到项目" in (body["result"] or {}).get("error", "")
+
+    # 重试只读回失败结果，不会再次执行
+    r2 = call_tool(home, "supervision_attach", {"project": "ghost", "rulepacks": ["x.pack"], "approval_id": aid})
+    assert r2["ok"] is False and r2.get("already_executed") is True
+    assert "未找到项目" in r2["error"]
 
 
 def test_panel_deny_and_argument_mismatch_block_execution(approvals_on, tmp_path):
@@ -105,7 +137,7 @@ def test_panel_deny_and_argument_mismatch_block_execution(approvals_on, tmp_path
     r2 = call_tool(home, "supervision_add_project", {"path": str(a), "approval_id": aid})
     assert r2["ok"] is False and "拒绝" in r2["error"] and _registry_ids(home) == []
 
-    # 允许的是 b；拿同一个 id 去登记 c → 不匹配不执行；换成 b 才执行
+    # 允许的是 b（仅状态变更、未走自动执行）；拿同一个 id 去登记 c → 不匹配不执行；换成 b 才执行
     r3 = call_tool(home, "supervision_add_project", {"path": str(b)})
     aid3 = r3["approval_id"]
     ok, _ = approvals.decide(home, aid3, "allow")
@@ -189,7 +221,7 @@ def test_approval_summary_conditional_and_tool_schema():
     assert 'id="approval-bar"' in INDEX_HTML and "/api/v1/approvals" in INDEX_HTML
 
 
-def test_cli_approvals_list_allow_and_expiry(approvals_on, tmp_path, run_cli):
+def test_cli_approvals_list_allow_executes_and_expiry(approvals_on, tmp_path, run_cli):
     home = approvals_on
     g1 = tmp_path / "g1"
     g1.mkdir()
@@ -201,10 +233,12 @@ def test_cli_approvals_list_allow_and_expiry(approvals_on, tmp_path, run_cli):
     data = json.loads(out)
     assert data["count"] == 1 and data["approvals"][0]["id"] == aid
 
+    # CLI 允许同样「允许即执行」
     code, out, _ = run_cli("approvals", "allow", aid)
-    assert code == 0 and "已允许" in out
+    assert code == 0 and "已允许" in out and "已按请求执行完成" in out
+    assert _registry_ids(home) == ["g1"]
     r2 = call_tool(home, "supervision_add_project", {"path": str(g1), "approval_id": aid})
-    assert r2["ok"] is True
+    assert r2["ok"] is True and r2.get("already_executed") is True
 
     # 过期：把 pending 的过期时间改到过去 → 带 id 调用报过期；不带 id 会重新发起
     g2 = tmp_path / "g2"
