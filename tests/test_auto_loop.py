@@ -570,7 +570,11 @@ def test_agent_self_installs_hooks_via_mcp_and_cli(home, tmp_path, monkeypatch, 
     monkeypatch.setenv("SUPERVISION_USER_HOME", str(uh2))
     code, out, _ = run_cli("agent-hooks", "install", "--scope", "global")
     assert code == 0
-    assert (uh2 / ".qoder-cn" / "settings.json").is_file() and (uh2 / ".trae-cn" / "hooks.json").is_file()
+    # 默认只装 Qoder CN；要装全部检测到的平台需显式 --agent all
+    assert (uh2 / ".qoder-cn" / "settings.json").is_file() and not (uh2 / ".trae-cn" / "hooks.json").is_file()
+    code, out, _ = run_cli("agent-hooks", "install", "--scope", "global", "--agent", "all")
+    assert code == 0
+    assert (uh2 / ".trae-cn" / "hooks.json").is_file()
     assert "Trae：设置 → Hooks" in out  # next 提示打印给用户看
     code, out, _ = run_cli("agent-hooks", "status", "--json")
     st2 = json.loads(out)

@@ -369,13 +369,13 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_agent_hooks",
-        "description": "自动监理钩子：安装、删除或查看钩子。安装后 AI 每次写入文件都会自动被检查，拦截项未修完时不允许结束回复。支持 Qoder CN（.qoder/settings.local.json · ~/.qoder-cn/settings.json）、Claude Code（.claude/*）、WorkBuddy·CodeBuddy（.codebuddy/settings*.json）、Trae（.trae/hooks.json · ~/.trae-cn/hooks.json）、Codex（.codex/hooks.json · ~/.codex/hooks.json）；默认按本机在用的 Agent 自动识别。返回 targets 与 next，next 列出安装后仍需用户一次性确认的条目，如 /hooks 信任、Trae 本地自动运行，需原样转告用户",
+        "description": "自动监理钩子：安装、删除或查看钩子。安装后 AI 每次写入文件都会自动被检查，拦截项未修完时不允许结束回复。支持 Qoder CN（.qoder/settings.local.json · ~/.qoder-cn/settings.json）、Claude Code（.claude/*）、WorkBuddy·CodeBuddy（.codebuddy/settings*.json）、Trae（.trae/hooks.json · ~/.trae-cn/hooks.json）、Codex（.codex/hooks.json · ~/.codex/hooks.json）。默认只装 Qoder CN（install 时 agent 缺省 qoder）；要装其他平台或被检测到的全部平台需显式传 agent（all 或逗号列表）。返回 targets 与 next，next 列出安装后仍需用户一次性确认的条目，如 /hooks 信任、Trae 本地自动运行，需原样转告用户",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["status", "install", "uninstall"], "description": "默认 status"},
                 "project": {"type": "string", "description": "项目 id 或路径（可选；不传表示所有已登记项目）"},
-                "agent": {"type": "string", "enum": ["all", "qoder", "claude", "workbuddy", "trae", "codex"], "description": "默认 all，按本机在用的 Agent 自动识别"},
+                "agent": {"type": "string", "enum": ["all", "qoder", "claude", "workbuddy", "trae", "codex"], "description": "install 默认 qoder（只装 Qoder CN）；uninstall 默认 all（删除各平台的钩子配置）。要装其他平台或被检测到的全部平台（all）需在用户确认后显式传入"},
                 "scope": {"type": "string", "enum": ["project", "global"], "description": "project 为项目本地配置（默认）；global 为用户级配置，对所有项目生效"},
             },
         },
@@ -504,9 +504,10 @@ def approval_summary(name, args):
         action = args.get("action") or "status"
         if action == "status":
             return None
+        agent_sel = args.get("agent") or ("qoder" if action == "install" else "all")
         return (
             f"{'安装' if action == 'install' else '删除'} Agent 钩子配置"
-            f"（scope={args.get('scope') or 'project'}，agent={args.get('agent') or 'all'}，project={args.get('project') or '全部项目'}）"
+            f"（scope={args.get('scope') or 'project'}，agent={agent_sel}，project={args.get('project') or '全部项目'}）"
         )
     if name == "supervision_allow_command":
         prefix = " ".join(str(x) for x in (args.get("args_prefix") or []))
@@ -1368,7 +1369,7 @@ def call_tool(home, name, args):
             res = fn(
                 home,
                 project_key=args.get("project") if scope == "project" else None,
-                agents=args.get("agent") or "all",
+                agents=args.get("agent") or ("qoder" if action == "install" else "all"),
                 scope=scope,
             )
             return res

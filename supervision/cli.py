@@ -1453,14 +1453,22 @@ def cmd_agent_hooks(args):
     action = args.agent_hooks_command
     if action == "status":
         res = agenthooks.hooks_status(home)
-    elif action == "install":
-        res = agenthooks.install_hooks(
-            home, project_key=args.project, agents=args.agent, scope=args.scope
-        )
-    elif action == "uninstall":
-        res = agenthooks.uninstall_hooks(
-            home, project_key=args.project, agents=args.agent, scope=args.scope
-        )
+    elif action in ("install", "uninstall"):
+        # 默认 install 只装 Qoder CN；uninstall 默认 all（清掉各平台的钩子配置）
+        raw = getattr(args, "agent", None) or ("qoder" if action == "install" else "all")
+        parts = [x.strip() for x in str(raw).split(",") if x.strip()]
+        valid = ("qoder", "claude", "workbuddy", "trae", "codex")
+        if parts == ["all"]:
+            agents = "all"
+        else:
+            bad = [x for x in parts if x not in valid]
+            if bad or not parts:
+                raise ConfigError(
+                    f"--agent 取值无效：{'、'.join(bad) or raw}（可选 all / qoder / claude / workbuddy / trae / codex，可逗号分隔多个）"
+                )
+            agents = parts
+        fn = agenthooks.install_hooks if action == "install" else agenthooks.uninstall_hooks
+        res = fn(home, project_key=args.project, agents=agents, scope=args.scope)
     else:
         raise ConfigError(f"未知 agent-hooks 子命令：{action}")
     if args.json:
@@ -1914,9 +1922,9 @@ def build_parser():
         p_ahc.add_argument("--project", help="项目 id 或路径（默认所有已登记项目；scope=global 时忽略）")
         p_ahc.add_argument(
             "--agent",
-            choices=["all", "qoder", "claude", "workbuddy", "trae", "codex"],
-            default="all",
-            help="默认 all（自动识别本机在用的 Agent：Qoder CN / Claude Code / WorkBuddy·CodeBuddy / Trae / Codex）",
+            default=None,
+            metavar="qoder|claude|workbuddy|trae|codex|all",
+            help="要装到的平台：默认 install 只装 qoder（Qoder CN），uninstall 为 all；all = 本机检测到的全部平台；可逗号分隔多个，如 qoder,trae",
         )
         p_ahc.add_argument("--scope", choices=["project", "global"], default="project", help="project=项目本地配置（默认）；global=用户级配置")
         p_ahc.add_argument("--json", action="store_true")
