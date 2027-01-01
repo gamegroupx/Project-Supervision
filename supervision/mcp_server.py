@@ -79,7 +79,7 @@ TOOL_DEFS = [
     },
     {
         "name": "supervision_add_project",
-        "description": "登记一个本地项目目录：可自动探测并写入 .supervision/project.json、绑定规则包并立即执行首次检查；纯对话配置平台的第一步",
+        "description": "登记一个本地项目目录：可自动探测并写入 .supervision/project.json、绑定规则包并立即执行首次检查；默认并为本项目安装调用方 Agent 自己所在平台的自动监理钩子（hooks:false 可关闭）。纯对话配置平台的第一步",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -93,6 +93,7 @@ TOOL_DEFS = [
                 },
                 "detect": {"type": "boolean", "description": "配置缺失时自动探测并生成 .supervision/project.json（默认 true）"},
                 "check": {"type": "boolean", "description": "登记后立即执行首次检查（默认 true）"},
+                "hooks": {"type": "boolean", "description": "登记后为本项目安装自动监理钩子（默认 true：只装调用方 Agent 自己所在平台）"},
             },
             "required": ["path"],
         },
@@ -466,7 +467,10 @@ def approval_summary(name, args):
             bits.append(f"显示名={args.get('name')}")
         if args.get("rulepacks"):
             bits.append("绑定规则包=" + ", ".join(str(x) for x in (args.get("rulepacks") or [])))
-        return "登记项目：" + "；".join(b for b in bits if b)
+        summary = "登记项目：" + "；".join(b for b in bits if b)
+        if args.get("hooks", True) is not False:
+            summary += f"；并安装自动检查钩子（{current_client_agent() or 'qoder'}）"
+        return summary
     if name == "supervision_remove_project":
         return f"删除项目登记：{args.get('project')}"
     if name == "supervision_attach":
@@ -586,7 +590,7 @@ MCP_INSTRUCTIONS = (
     "MCP 资源 supervision://projects/<id>/brief、supervision://rulepacks、supervision://methodologies 与 prompt project-review 均为按需拉取，未拉取时不占用上下文；"
     "自动监理钩子 supervision_agent_hooks（status / install / uninstall；install 未指定 agent 时只装调用方 Agent 自己所在平台的钩子，其他平台或 all 需显式传入并经用户确认）；"
     "命令白名单 supervision_allow_command：command 规则报「命令不在 commands.allow 白名单中」时，把待放行的 bin 与参数前缀告知用户，征得同意后调用。"
-    "典型配置链路：supervision_import_rulepack、supervision_add_project（detect 与 check 默认 true）、supervision_import_methodology、supervision_attach、supervision_check、supervision_gate 依次执行。"
+    "典型配置链路：supervision_import_rulepack、supervision_add_project（detect、check、hooks 默认 true；hooks 只装调用方 Agent 自己所在平台，可在返回的 hooks 字段核对）、supervision_import_methodology、supervision_attach、supervision_check、supervision_gate 依次执行。"
 )
 
 
@@ -976,6 +980,23 @@ def call_tool(home, name, args):
                     ]
                 except ConfigError as e:
                     payload["check_error"] = str(e)
+            if args.get("hooks", True) is not False:
+                # 登记即联动装钩子：MCP 登记默认只装调用方 Agent 自己所在平台（clientInfo 识别）
+                from . import agenthooks
+
+                hook_agent = current_client_agent() or "qoder"
+                try:
+                    hres = agenthooks.install_hooks(
+                        home, project_key=entry["id"], agents=[hook_agent], scope="project"
+                    )
+                    installed = [t.get("path") for t in hres.get("targets", []) if t.get("installed")]
+                    payload["hooks"] = {
+                        "agent": hook_agent,
+                        "installed": installed,
+                        "next": hres.get("next") or [],
+                    }
+                except Exception as e:  # noqa: BLE001 — hooks are best-effort
+                    payload["hooks"] = {"agent": hook_agent, "error": str(e)}
             return payload
 
         if name == "supervision_import_rulepack":

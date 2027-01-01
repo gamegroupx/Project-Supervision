@@ -322,6 +322,23 @@ def test_mcp_agent_hooks_install_defaults_to_caller_platform(home, tmp_path):
         from supervision.mcp_server import approval_summary
 
         assert "agent=claude" in approval_summary("supervision_agent_hooks", {"action": "install"})
+        assert "安装自动检查钩子（claude）" in approval_summary("supervision_add_project", {"path": "/x/y"})
+
+        # 通过 MCP 登记项目：默认一并安装调用方自己所在平台的钩子（hooks:false 可关闭）
+        proj2 = tmp_path / "caller-proj2"
+        proj2.mkdir()
+        (proj2 / "README.md").write_text("# hi\n", encoding="utf-8")
+        created = call_tool(home, "supervision_add_project", {"path": str(proj2)})
+        assert created["ok"] is True and created["hooks"]["agent"] == "claude"
+        assert (proj2 / ".claude" / "settings.local.json").is_file()
+        assert not (proj2 / ".qoder").exists()
+
+        proj3 = tmp_path / "caller-proj3"
+        proj3.mkdir()
+        (proj3 / "README.md").write_text("# hi\n", encoding="utf-8")
+        r3 = call_tool(home, "supervision_add_project", {"path": str(proj3), "hooks": False})
+        assert r3["ok"] is True and "hooks" not in r3
+        assert not (proj3 / ".claude").exists() and not (proj3 / ".qoder").exists()
     finally:
         mcp_mod._CLIENT_INFO.update({"name": "", "title": "", "agent": ""})
 

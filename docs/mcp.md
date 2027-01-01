@@ -73,7 +73,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 | `supervision_rulepack_list` | — | 已安装规则包（`id / version / verified / rule_count / scope`（通用级或项目级）`/ project`（归属项目）`/ hash`） |
 | `supervision_methodology_list` | — | 已导入方法论模板（`gate_count / redline_count / program_count / rulepacks / scope / project`） |
 | `supervision_methodology_apply` | `methodology`、`project` | 将方法论模板接入项目：拷贝程序脚本（仅缺失时）、绑定规则包、写 `commands.allow`、写审计清单（返回 `actions`） |
-| `supervision_add_project` | `path`、`name?`、`id?`、`rulepacks?`、`detect?`（默认 true）、`check?`（默认 true） | 登记项目：配置缺失时自动探测并写入 `.supervision/project.json`；绑定规则包后执行首次检查 → `created / project / detected / config_written / exit_code / check[{lane,status,summary}]` |
+| `supervision_add_project` | `path`、`name?`、`id?`、`rulepacks?`、`detect?`（默认 true）、`check?`（默认 true）、`hooks?`（默认 true：只装调用方 Agent 自己所在平台） | 登记项目：配置缺失时自动探测并写入 `.supervision/project.json`；绑定规则包后执行首次检查；默认并为本项目安装调用方 Agent 自己所在平台的自动监理钩子（确认条摘要会注明平台）→ `created / project / detected / config_written / exit_code / check[{lane,status,summary}] / hooks{agent,installed,next}` |
 | `supervision_import_rulepack` | `path`（目录或 zip）、`trust_script?`、`scope?`（`generic` 通用级 / `project` 项目级）、`project?`（scope=project 的归属项目 id） | 校验 → 试跑 fixtures → 安装：`pack`（带 `scope / project`）`/ fixtures / warnings`。层级由 AI 判断：只供某个项目使用的检查 → 项目级；跨项目可复用的通用规则 → 通用级（缺省）；未提供 `scope`/`project` 时沿用规则包清单自身的声明 |
 | `supervision_import_methodology` | `path`（目录 / zip / md）、`with_llm_review?`、`trust_script?`、`scope?`、`project?`（同 import_rulepack，层级由 AI 判断；生成规则包跟随同一层级） | 导入方法论为模板：`methodology`（带 `scope / project`）`/ checklist / warnings` |
 | `supervision_attach` | `project`、`rulepacks?`、`methodologies?`、`remove_rulepacks?`、`remove_methodologies?` | 绑定 / 解绑规则包，或绑定 / 解绑方法论模板（配置即加载：模板成为独立通道并接入检查程序）→ 当前 `rulepacks / methodologies`。项目级（只属于某个项目）的规则包 / 方法论不能绑定到其他项目（返回 ok:false，错误信息含「项目级」） |
@@ -99,7 +99,7 @@ python -m supervision mcp-config --out ./mcp-supervision.json   # 写入文件
 | `supervision_brief` | `project`、`full?` | 可选、按需：一页项目监理简报（状态 / 检查内容 / 当前问题与修复建议 / 上次验收）；默认最多 12 条问题（`full:true` 全部）。仅在需要向用户汇报或将项目上下文交给其他 Agent 时调用——不会自动注入上下文 |
 | `supervision_guidance` | `query?`（主题词）、`id?`（方法论 id）、`file?`、`full?`、`offset?`、`max_chars?` | 可选、按需：指导型方法论（「怎么做」的指南，不是检查）——`query` 按主题检索（如 RPG）返回目录与文档清单；`id` 取正文（默认截 6000 字；大文档用 `offset` 翻页，返回 `total_chars` / `next_offset`；`file` 看单篇、`full` 看全） |
 
-> 自动监理语义（2026-12-29 起）：`supervision_status` 对「文件在上次检查后发生变更」的项目先自动补检（`autocheck.json` 记录 stat 指纹，`auto_checked` 返回补检项目）；Agent 钩子（`supervision_agent_hooks`）使 AI 写入后自动被检查，不依赖用户操作页面；`supervision_add_project` 的返回不带钩子信息（由 Agent 按 instructions 第 0 条或 Skill 要求调用 `supervision_agent_hooks {action:"install"}`；网页登记与 `quickstart` 默认已安装钩子）。
+> 自动监理语义（2026-12-29 起）：`supervision_status` 对「文件在上次检查后发生变更」的项目先自动补检（`autocheck.json` 记录 stat 指纹，`auto_checked` 返回补检项目）；Agent 钩子（`supervision_agent_hooks`）使 AI 写入后自动被检查，不依赖用户操作页面；`supervision_add_project` 默认联动安装调用方 Agent 自己所在平台的钩子（返回 `hooks` 字段；`hooks:false` 关闭）；网页登记完成后弹平台选择框（检测到的平台默认全选，可取消）；`quickstart` 默认安装钩子。
 >
 > 删除语义（2026-12-29 起）：删除规则包 / 方法论 / 策略指彻底删除，并自动从所有项目解绑（响应带 `unbound_from`）；被组合规则包复用的规则包不能直接删除（`DELETE /api/v1/rulepacks/<id>` 返回 409，需先删除或修改组合包）；网页的「交付前把关」对应 `gate` 的 `stage=release`（CLI / MCP 仍支持 pack/release/export 三阶段）。
 

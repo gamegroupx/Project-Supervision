@@ -125,7 +125,7 @@ supervision methodology apply steel-frame --project <项目路径>   # 写入检
 
 ## 对自有项目执行监理
 
-1. **登记项目**：看板点击「＋ 登记新项目」，选择文件夹并勾选要绑定的规则包 / 方法论（可留空），系统自动生成 `.supervision/project.json`、执行首次检查并默认安装自动监理钩子；或执行 `supervision quickstart /path/to/project --examples`。也可通过 MCP / Skill 由 AI 完成登记、绑定与检查。
+1. **登记项目**：看板点击「＋ 登记新项目」，选择文件夹并勾选要绑定的规则包 / 方法论（可留空），系统自动生成 `.supervision/project.json`、执行首次检查，并默认安装自动监理钩子（登记完成后弹框选择平台，本机检测到的平台默认全选、可自行勾选）；或执行 `supervision quickstart /path/to/project --examples`。也可通过 MCP / Skill 由 AI 完成登记、绑定与检查（AI 发起的登记默认只安装调用方 Agent 自己所在平台的钩子）。
 2. **自动检查，按「怎么改」修复**：AI 每次修改文件后自动执行检查（钩子 / 文件监听 / MCP 状态补检）；拦截项未清零时，钩子会阻止 AI 结束回复。看板与项目详情实时显示当前问题、检查次数、已解决数。
 3. **自动结论与出口**：页面自动显示「可交付」或「不可交付」及原因，无需手动触发；对接自动化出口（pre-push 钩子 / CI / Agent 交付前）使用 `supervision gate --project <id> --stage pack|release|export --verify-only`（退出码 0 放行 / 1 拒绝）。**检查通过不等于可以交付**。
 

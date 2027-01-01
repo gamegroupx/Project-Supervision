@@ -57,7 +57,7 @@ def test_newbie_pages_have_guided_entries():
                   "监理中", 'id="live-ind"', 'id="env-banner"', "AI 助手对话（MCP）", "① 自动监理钩子", "② AI 助手对话（MCP）",
                   "已配置，近期无调用", "未配置"):
         assert token in INDEX_HTML, token
-    for token in ('id="pick-btn"', 'id="fs-modal"', 'id="fs-list"', 'id="pick-list"', 'id="add-path"', "选择文件夹", "自动检查钩子"):
+    for token in ('id="pick-btn"', 'id="fs-modal"', 'id="fs-list"', 'id="pick-list"', 'id="add-path"', "选择文件夹", 'id="add-hooks"', "自动检查钩子"):
         assert token in REGISTER_HTML, token
     for token in ('id="progress-sec"', 'id="p-verdict"', 'id="p-deliver"', 'id="p-funnel"', 'id="p-funnel-note"',
                   "监理进度", "与首页卡片为同一组累计数据", "自动更新", "指标说明", "文件修改后自动检查",
