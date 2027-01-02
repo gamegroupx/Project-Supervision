@@ -29,6 +29,7 @@ STYLE = """
 }
 * { box-sizing:border-box; }
 [hidden] { display:none !important; }
+#approval-bar.has-apr { background:rgba(245,246,248,.94); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); border-radius:0 0 14px 14px; }
 html { -webkit-text-size-adjust:100%; }
 body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; font-size:var(--fs-body); line-height:1.65; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
 ::selection { background:rgba(59,91,219,.18); }
@@ -493,6 +494,8 @@ async function loadApprovals() {
   }
   const d = await api("GET", "/api/v1/approvals");
   const rows = (d && d.approvals) || [];
+  el.classList.toggle("has-apr", Boolean(rows.length || APR_MSG));
+  el.hidden = !(rows.length || APR_MSG);
   if (!rows.length) {
     el.innerHTML = APR_MSG ? `<div class="hint ${APR_MSG.cls}" style="margin:0 0 8px">${esc(APR_MSG.text)}</div>` : "";
     return;
@@ -782,8 +785,6 @@ INDEX_HTML = (
     <span id="agent-strip-items" class="agent-strip-items"><span class="meta" style="margin:0">正在检查</span></span>
     <span class="agent-strip-more">查看详情</span>
   </div>
-
-  <div id="approval-bar"></div>
 
   <div id="env-banner"></div>
   <div id="guide"></div>

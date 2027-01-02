@@ -218,7 +218,9 @@ def test_approval_summary_conditional_and_tool_schema():
         if tool["name"] in APPROVAL_TOOL_NAMES:
             assert "approval_id" in tool["inputSchema"]["properties"], tool["name"]
             assert "允许" in tool["description"], tool["name"]
-    assert 'id="approval-bar"' in INDEX_HTML and "/api/v1/approvals" in INDEX_HTML
+    # 审批条由公共 JS 动态创建为吸顶条（所有页面一致，含首页；不依赖页面内占位）
+    assert 'el.id = "approval-bar"' in INDEX_HTML and "position:sticky;top:0;z-index:70" in INDEX_HTML
+    assert "/api/v1/approvals" in INDEX_HTML
 
 
 def test_cli_approvals_list_allow_executes_and_expiry(approvals_on, tmp_path, run_cli):
