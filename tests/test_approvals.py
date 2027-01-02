@@ -202,6 +202,43 @@ def test_readonly_tools_ungated_and_attach_needs_approval(approvals_on, tmp_path
     assert reg["projects"][0]["rulepacks"] == ["gate.pack"]
 
 
+def test_legacy_request_without_args_is_flagged_and_cannot_auto_execute(approvals_on, server):
+    """旧版本 MCP 连接创建的审批记录不含参数：列表标注 legacy，允许后不假装已执行。"""
+    home = approvals_on
+    now = time.time()
+    legacy = {
+        "schema": "approvals/v0",
+        "requests": {
+            "apr_legacy00000000": {
+                "id": "apr_legacy00000000",
+                "tool": "supervision_add_project",
+                "args_hash": "deadbeef",
+                "summary": "登记项目：legacy",
+                "status": "pending",
+                "created_at": "2027-01-01T00:00:00Z",
+                "created_epoch": now,
+                "expires_at": "2027-01-01T00:15:00Z",
+                "expires_epoch": now + 900,
+            }
+        },
+    }
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "approvals.json").write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
+
+    code, body = _http(server, "GET", "/api/v1/approvals")
+    row = next(a for a in body["approvals"] if a["id"] == "apr_legacy00000000")
+    assert row.get("legacy") is True
+
+    code, body = _http(server, "POST", "/api/v1/approvals/apr_legacy00000000", {"action": "allow"})
+    assert code == 200 and body["ok"] is True and body["result_ok"] is False
+    assert "旧版本" in (body["result"] or {}).get("error", "")
+
+    # 保持 approved（旧客户端若带 approval_id 重试仍可完成），不会被标记为已执行
+    store = json.loads((home / "approvals.json").read_text(encoding="utf-8"))
+    rec = store["requests"]["apr_legacy00000000"]
+    assert rec["status"] == "approved" and "result" not in rec
+
+
 def test_approval_summary_conditional_and_tool_schema():
     assert approval_summary("supervision_baseline", {"project": "p", "action": "show"}) is None
     assert "存量基线" in approval_summary("supervision_baseline", {"project": "p", "action": "update"})

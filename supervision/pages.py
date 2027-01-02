@@ -503,7 +503,8 @@ async function loadApprovals() {
   el.innerHTML = rows.map(a => `<div class="hint warn" data-apr="${esc(a.id)}" style="margin:0 0 8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 18px rgba(0,0,0,.12)">
     <div style="flex:1;min-width:260px"><b>AI 请求修改监理配置（待批准，点击允许后立即执行）</b>
       <div style="margin-top:3px">${esc(a.summary || a.tool)}</div>
-      <div class="meta" style="margin:3px 0 0">${esc(a.tool)} · ${esc(a.id)} · 约 ${Math.max(1, Math.round((a.seconds_left || 0) / 60))} 分钟内有效，逾期自动失效</div></div>
+      <div class="meta" style="margin:3px 0 0">${esc(a.tool)} · ${esc(a.id)} · 约 ${Math.max(1, Math.round((a.seconds_left || 0) / 60))} 分钟内有效，逾期自动失效</div>
+      ${a.legacy ? '<div class="meta" style="margin:3px 0 0">该请求由旧版本 AI 连接创建：点击「允许」后需在对应 AI 对话中回复“继续”让它重试；也可拒绝后让 AI 在新会话里重新发起</div>' : ''}</div>
     <div style="display:flex;gap:6px;flex-shrink:0">
       <button class="primary apr-allow" data-id="${esc(a.id)}">允许</button>
       <button class="apr-deny" data-id="${esc(a.id)}">拒绝</button>

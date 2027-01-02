@@ -163,6 +163,9 @@ def public_request(req):
         out["decided_at"] = req["decided_at"]
     if req.get("used_at"):
         out["used_at"] = req["used_at"]
+    if req.get("status") == "pending" and not isinstance(req.get("args"), dict):
+        # 旧版本 MCP 连接创建的请求：平台没有暂存参数，允许后无法代为执行
+        out["legacy"] = True
     result = req.get("result")
     if isinstance(result, dict):
         out["result"] = {"ok": bool(result.get("ok")), "summary": result.get("summary") or "", "at": result.get("at")}

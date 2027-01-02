@@ -1589,7 +1589,11 @@ def execute_approval(home, approval_id):
         return False, {"ok": False, "error": reason, "approval": approvals.public_request(req)}
     args = req.get("args")
     if not isinstance(args, dict):
-        return False, {"ok": False, "error": "审批记录缺少请求参数（可能由旧版本创建），请重新发起该操作"}
+        return False, {
+            "ok": False,
+            "legacy": True,
+            "error": "该请求由旧版本 AI 连接创建，平台无法代为执行；请在对应的 AI 对话中回复“继续”让它重试，或拒绝后在新的 AI 会话中重新发起该操作",
+        }
     call_args = dict(args)
     call_args["approval_id"] = aid
     payload = call_tool(home, req.get("tool"), call_args)
