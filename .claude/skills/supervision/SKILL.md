@@ -14,7 +14,7 @@ description: 工程监理——当用户要求为项目执行监理、运行规�
   1. Agent 钩子（最强）：`supervision_agent_hooks {action: "install", project}` / CLI `supervision agent-hooks install [--project <id>] [--scope global] [--agent all|qoder|claude|workbuddy|trae|codex]`。安装后：每次 Write/Edit 自动运行 `supervision hook post-edit`（存在拦截时退出码 2，回传问题与修复建议）；`Stop` 钩子在拦截未清零或改动未检查时不允许结束回复；`SessionStart` 会提示本会话受监理。支持 5 类 Agent（按本机已安装的 Agent 自动识别）：Qoder CN（`.qoder/settings.local.json` · `~/.qoder-cn/settings.json`）、Claude Code（`.claude/*`）、WorkBuddy / CodeBuddy（`.codebuddy/settings.local.json` · `~/.codebuddy/settings.json`）、Trae（`.trae/hooks.json` · `~/.trae-cn/hooks.json`）、Codex（`.codex/hooks.json` · `~/.codex/hooks.json`）。需提醒用户：WorkBuddy Code CLI 与 Codex 需在 `/hooks` 面板信任一次新钩子；Trae 需在 设置 → Hooks 将运行方式设为「本地自动运行」。用户经网页登记或 `supervision quickstart` 时默认已安装；未安装时一并安装。
   2. 看板 / 守护进程心跳：`supervision start`（或 `supervision daemon install`）每 2 秒监听文件，修改后约 4 秒内自动检查、SSE 推送看板、写监理日志「自动检查」。
   3. MCP 自动刷新：`supervision_status` 发现项目有改动时先自动补检再返回（`auto_checked` 列出补检项目）；`supervision_check` 始终可用。
-- 用户提出「把自动监理装上」，或粘贴设置页的「复制安装提示词」：Agent 可直接完成安装，用户无需操作页面或执行命令——调用 `supervision_agent_hooks {action: "install", scope: "global", agent: "all"}`（一次性为本机所有 Agent 安装全局钩子；未配置 MCP 时运行 `supervision agent-hooks install --scope global`）→ 再执行 `supervision_agent_hooks {action: "status"}` 核对 → 将返回的 `targets` / `next`（尚需用户一次性确认的步骤：WorkBuddy、Codex 的 `/hooks` 信任一次，Trae 设为「本地自动运行」）以简明语言告知用户。项目级同理：`{action: "install", scope: "project", project: "<id>"}`。
+- 用户提出「把自动监理装上」，或粘贴设置页的「复制安装提示词」：Agent 可直接完成安装，用户无需操作页面或执行命令——调用 `supervision_agent_hooks {action: "install", scope: "global"}`（未指定 agent 时只为本机调用方 Agent 自己所在平台安装全局钩子；要装其他平台或全部检测到的平台需显式传 `agent` 并在用户确认条中确认；未配置 MCP 时运行 `supervision agent-hooks install --scope global`）→ 再执行 `supervision_agent_hooks {action: "status"}` 核对 → 将返回的 `targets` / `next`（尚需用户一次性确认的步骤：WorkBuddy、Codex 的 `/hooks` 信任一次，Trae 设为「本地自动运行」）以简明语言告知用户。项目级同理：`{action: "install", scope: "project", project: "<id>"}`。
 - 不应等待用户催促检查；用户只看结果、确认或放行（页面已无手动「手动检查 / 手动验收」按钮：检查全自动执行，可交付自动判定）。
 - 用户在看板点击「督促 AI 修复」的条目：`supervision_status` 的项目行 / `supervision_check` 返回中带 `pending_nudges` 时（含 `rule / file / message / fix`），必须按每条 `fix` 立即修复并调用 `supervision_check`，直至 `pending_nudges` 清空（对应 finding 消失后平台自动消除）；装有 Agent 钩子时 `Stop` 钩子同样会拦截，不得忽略督促项。用户在看板对某条问题点击「删除」表示彻底不显示（记录中可恢复），不改变规则与代码。
 
@@ -48,8 +48,8 @@ description: 工程监理——当用户要求为项目执行监理、运行规�
 ## 纯对话配置（用户无需操作页面，全部配置由 Agent 完成）
 
 1. `supervision_import_rulepack {path: "<规则包目录或 zip 的绝对路径>"}`（导入规则包）
-2. `supervision_add_project {path: "<项目目录绝对路径>", name?: "...", rulepacks: ["..."]}`：`detect` 默认 true（缺失时自动探测写入 `.supervision/project.json`），`check` 默认 true（立即首次检查并返回每个通道的 status/summary）
-3. `supervision_agent_hooks {action: "install", project: "<id>"}`（安装自动监理钩子：AI 写入后自动检查、拦截未修完不允许停止）
+2. `supervision_add_project {path: "<项目目录绝对路径>", name?: "...", rulepacks: ["..."]}`：`detect` 默认 true（缺失时自动探测写入 `.supervision/project.json`），`check` 默认 true（立即首次检查并返回每个通道的 status/summary），`hooks` 默认 true（一并为本项目安装调用方 Agent 自己所在平台的自动监理钩子；`hooks:false` 关闭）
+3. `supervision_agent_hooks {action: "install", project: "<id>"}`（安装自动监理钩子：AI 写入后自动检查、拦截未修完不允许停止；未指定 agent 时只装调用方自己所在平台，装其他平台需显式传 `agent`，走确认条）
 4. `supervision_import_methodology {path}`（导入 = 产出规则 + 自动打成一个规则包；在「规则包」里带「来自方法论」标）→ `supervision_attach {project, methodologies: ["..."]}`（= 将其规则包绑定到项目 + 接入检查程序）
 5. `supervision_check {project}` → `supervision_gate {project, stage: "pack"|"release"|"export"}`
 6. 修改 `.supervision/project.json` 等文件前，先告知用户将写入哪些文件；`supervision_waive` / `supervision_signoff` 必须先获得用户明确同意。

@@ -6,6 +6,7 @@
 
 ### 变更
 
+- **README 增补 Agent 规范**：新增《硬规则速查》（check→fix→gate、pending_nudges 优先、写操作审批、豁免/签核、层级声明、id/version 更新、钩子默认等 10 条）与《Agent 钩子：作用与安装规范》（钩子与看板监听的差异、五种安装入口的默认范围对照表：看板手动全选可取消、MCP 登记/装钩子只装调用方平台、CLI 默认 all、quickstart；取消与换平台）；SKILL 与 OPERATIONS 中「AI 自行安装」措辞同步为调用方平台默认。
 - **Agent 钩子安装先勾选平台**：看板登记、项目详情页按钮、设置页「为所有项目安装 Agent 钩子」统一弹出平台选择框（列出本机检测到的 AI 平台，**默认全选**，可取消勾选不需要的平台后安装）；**通过 Agent（MCP `supervision_agent_hooks`）安装且未指定 agent 时，只安装调用方 Agent 自己所在平台的钩子**（由 MCP initialize 的 `clientInfo` 识别，识别不到回退 Qoder CN；显式传 agent 优先且出现在确认条摘要里）；CLI `agent-hooks install` 手动执行默认 `all`（本机检测到的全部平台），`--agent` 可指定单个或逗号分隔多个；uninstall 默认 `all`。状态展示：未安装平台显示灰色「未安装」，仅部分项目安装显示黄色「部分项目已安装（N/M）」，全部安装才显示绿色「已安装（全部 N 个项目）」；首页状态条只列已装钩子的平台。HTTP `POST /api/v1/agent-hooks` 支持 `agents` 数组。**登记联动装钩子**：网页登记页默认勾选「为 AI 安装自动检查钩子」，登记完成后弹平台选择框（检测到的平台默认全选、可自行勾选）；MCP `supervision_add_project` 默认只安装调用方 Agent 自己所在平台的钩子（`hooks:false` 可关闭，确认条摘要注明平台）；已有钩子可随时在项目详情页 / 设置页取消或加装其他平台。
 - **写操作审批改为「允许即执行」**：AI 发起的写操作在挂起时把参数一并存入审批记录；用户在看板确认条点击「允许」（或 `supervision approvals allow <id>`）后，平台当场按原参数直接执行并记录结果（`result_ok` / `result`，请求状态变为 `consumed`，参数随即清除，审批文件权限 0600）；AI 无需再带 `approval_id` 重试，下一次 `supervision_status` 等只读调用即可看到结果；旧的重试写法仍可用——已执行过的请求只读回记录的结果，不重复执行。修复「用户点了允许但 AI 已结束回合、操作静默过期未执行」的握手缺口。
 

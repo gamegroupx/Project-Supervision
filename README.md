@@ -20,7 +20,20 @@
 4. **主动提议建立监理门禁规则**（无需等待用户提出）：对尚未绑定任何规则包 / 方法论的项目，先识别项目类型，从 [docs/rules-catalog.md](docs/rules-catalog.md) 挑选 2-3 条具体建议；每条须说明**检查内容、拦截还是提醒、属于「通用级」还是「项目级」**；经用户确认后再执行 import / create / attach。详见下文《接入后：Agent 主动提议建立监理门禁规则（通用级 / 项目级）》。
 5. **每次写入 / 修改项目文件后**：立即调用 `supervision_check`，按每条 `findings[].fix` 修复至无未豁免的拦截（block）；交付前调用 `supervision_gate`（**check 通过 ≠ gate 通过**）。
 6. **硬规则**：未豁免 block 清零前不得声称可出包 / 可发布；`review` 项须由用户本人签核（`supervision signoff`）；**所有写操作先由平台挂起，经用户在面板点击「允许」后由平台立即按原参数执行并记录结果**：首次调用不带 `approval_id`，返回 `needs_approval + approval_id`；用户允许即执行，AI 重试同一调用只读回已记录结果（不重复执行）；不得伪造或复用，也不得自行扫描磁盘或登记未经提及的目录；不得通过修改用户项目脚本来使检查通过，不得将项目专属规则声明为通用级。
-7. **需要更多细节**：下文《核心概念》《自带的通用规则与方法论》《接入后：Agent 主动提议建立监理门禁规则》《接入自有方法论》 · [自带通用规则总览](docs/rules-catalog.md) · [接入自有方法论与规则包](docs/authoring-methodology.md) · [MCP 接入](docs/mcp.md) · [操作手册](docs/OPERATIONS.md) · [Rulepack 规范](docs/rulepack-spec.md) · [配置](docs/CONFIGURE.md) · [架构](docs/ARCHITECTURE.md)。
+7. **需要更多细节**：下文《核心概念》《自带的通用规则与方法论》《接入后：Agent 主动提议建立监理门禁规则》《接入自有方法论》《Agent 钩子：作用与安装规范》 · [自带通用规则总览](docs/rules-catalog.md) · [接入自有方法论与规则包](docs/authoring-methodology.md) · [MCP 接入](docs/mcp.md) · [操作手册](docs/OPERATIONS.md) · [Rulepack 规范](docs/rulepack-spec.md) · [配置](docs/CONFIGURE.md) · [架构](docs/ARCHITECTURE.md)。
+
+**硬规则速查（违反即视为违规操作）**
+
+- 每次写入 / 修改项目文件后必须立即 `supervision_check`，按 `findings[].fix` 修复到无未豁免 block；不得把「已修改」当「已通过」，不得声称已通过或可交付。
+- `check` 通过不等于 `gate` 通过；能否出包 / 发布只引用 `supervision_gate` 的 `ok` 与退出码。
+- `supervision_status` / `supervision_check` 返回 `pending_nudges`（用户在看板点了「督促 AI 修复」）时，必须优先按每条 `fix` 修复并重新 `supervision_check`，直到清空。
+- 所有 MCP 写操作先挂起：把「AI 请求：<summary>」告知用户，请其在看板任意页面顶部的确认条点「允许」；不得伪造 / 复用 `approval_id`，不得把挂起说成已完成。
+- 不得用 `waive` 掩盖 block；豁免、`signoff` 必须由用户本人确认；人工确认（review）项不得代签。
+- 未经用户确认不得登记目录、导入 / 创建 / 绑定规则包或方法论；不得自行扫描磁盘。
+- 提及规则包 / 方法论必须说明「通用级」或「项目级」；不得把项目专属规则声明为通用级。
+- 更新已有规则包 / 方法论：保持 id 不变、升 version 重新导入，**不要先 remove**；`apply` 只补缺失文件，不覆盖已改脚本。
+- 不得通过修改用户项目脚本 / 文档、删除规则或降低级别使检查通过。
+- 钩子安装默认只装调用方 Agent 自己所在平台（`hooks:false` 可关闭）；要装其他平台 / `all` 必须显式指定并经用户确认（见《Agent 钩子：作用与安装规范》）。
 
 ---
 
@@ -45,7 +58,7 @@ Project Supervision 补充的正是这一层：**写入时自动检查；按修�
 
 ## 特性
 
-- **自动监理（无需手动触发）**：Agent 钩子（AI 每次写完文件自动检查；存在「拦截」时以退出码 2 将问题与修复建议回传给 AI；拦截未清零不结束回复）· 看板 / 守护进程监听文件（修改后数秒内自动复查）· MCP 状态自动补检。支持 Qoder CN / Claude Code / WorkBuddy / CodeBuddy / Trae / Codex，自动识别本机已安装项。
+- **自动监理（无需手动触发）**：Agent 钩子（AI 每次写完文件自动检查；存在「拦截」时以退出码 2 将问题与修复建议回传给 AI；拦截未清零不结束回复）· 看板 / 守护进程监听文件（修改后数秒内自动复查）· MCP 状态自动补检。支持 Qoder CN / Claude Code / WorkBuddy / CodeBuddy / Trae / Codex，自动识别本机已安装项；安装默认范围：看板手动安装为检测到的全部平台（弹框默认全选、可取消），Agent 经 MCP 只装调用方自己所在平台（详见下文《Agent 钩子：作用与安装规范》）。
 - **三个处理级别、通俗表述**：拦截（必须修复）/ 提醒 / 人工确认（需本人确认）；每条问题均附「怎么改」，并可直接在问题卡片上操作：**豁免**（可设期限或长期，记录中可恢复检查）· **删除**（从问题列表删除该条检查，不计入豁免，记录中可恢复）· **督促 AI 修复**（登记督促项：AI 下次查状态 / 检查时返回 `pending_nudges`，Agent 钩子同样拦截直至修复完成）；人工确认项由用户本人签核。
 - **自动化机制：检查与交付结论**：无需手动触发检查或验收——检查由 Agent 钩子、看板文件监听与 MCP 状态补检自动产生；页面自动给出「可交付」或「不可交付」及原因（条件为最新检查覆盖当前代码、block 清零、要求人工确认的已签核）；同一套判定保留为 `supervision gate`，供 pre-push 钩子 / CI / Agent 交付前调用（退出码 0/1）。仅当自动监理未运行时，详情页才显示备用「重新检查」。用户仅负责决策：面板审批 AI 写操作、人工确认、豁免、暂停、取消绑定、删除登记。
 - **指导型方法论（提供做法指南，不属于门禁）**：当用户提出「想做一个 RPG 但缺少经验」这类需求时，AI 调用 `supervision_guidance {query: "RPG"}`（或 CLI `supervision guide RPG`）按主题获取指南，据此逐步引导用户完成；按需取用，不占用上下文。自带示例 `rpg-design`（覆盖世界观 / 地图 / 角色 / 数值等主题）。检查与拦截仍由规则包负责：配套的可选**底线规则包 `rpg.design-baseline`** 仅将 5 份核心设计文档列为提醒（warn，不拦截发布），文档缺失时会被点名提示，补齐后即通过。
@@ -134,6 +147,22 @@ supervision methodology apply steel-frame --project <项目路径>   # 写入检
 - **Agent Skill**：仓库内置 `supervision` Skill 的 4 个入口：`.agents/skills/supervision/`（Codex）· `.claude/skills/supervision/`（Claude Code）· `.codebuddy/skills/supervision/`（CodeBuddy）· `.workbuddy/skills/supervision/`（WorkBuddy）——内容同一份，源文件为 `skills/supervision/SKILL.md`，`python3 scripts/sync_agent_skills.py --check` 校验一致。将仓库根目录提供给 AI 工具即可自动发现。
 - **MCP**：设置页「AI 助手接入」两步复制（MCP 配置 + 一句话提示词）；仓库根自带 `.mcp.json`；`supervision mcp-config` 输出其它客户端格式。31 个工具覆盖平台全部功能（项目 / 规则包 / 方法论 / 绑定 / 检查 / 发布前验收 / 豁免签核 / 钩子 / 日志等），详见 [docs/mcp.md](docs/mcp.md)。
 - 钩子与 MCP 的自动通道、各 Agent 的确认事项（WorkBuddy / Codex 的 `/hooks` 信任、Trae 的本地自动运行）见 [docs/OPERATIONS.md](docs/OPERATIONS.md)。
+
+### Agent 钩子：作用与安装规范
+
+钩子把检查接入 AI 的工作循环：AI 每次写入 / 修改文件后立即检查，有拦截项时把问题与修复方法回传给 AI；`Stop` 钩子拦住未修完就想结束的回复。**没有钩子时看板文件监听仍会自动检查并显示问题**，但结果不会回传 AI，也不会拦住 AI 停止——差异只在「发现问题后谁来修」。
+
+| 场景 | 默认安装范围 | 说明 |
+| --- | --- | --- |
+| 看板手动安装（登记页勾选「为 AI 安装自动检查钩子」、项目详情页按钮、设置页「为所有项目安装 Agent 钩子」） | **本机检测到的全部平台**（弹框默认全选，可自行取消勾选） | 登记页默认勾选该选项：登记完成后弹出平台选择框，按所选平台写入 |
+| Agent 经 MCP 登记项目 `supervision_add_project` | **只装调用方 Agent 自己所在平台** | 由 MCP `initialize` 的 `clientInfo` 识别（Qoder CN → `.qoder`、Claude Code → `.claude`、Trae → `.trae`、Codex → `.codex`、WorkBuddy / CodeBuddy → `.codebuddy`），识别不到回退 Qoder CN；`hooks:false` 关闭；确认条摘要注明平台；返回 `hooks{agent,installed,next}` |
+| Agent 调 `supervision_agent_hooks {action:"install"}` | 未指定 `agent` 时同上，只装调用方平台 | 显式传 `agent: "trae"`（其他平台）或 `"all"` 才装别的，走审批确认条；`uninstall` 默认 `all`（清理各平台钩子配置） |
+| CLI `supervision agent-hooks install`（手动） | `all`（本机检测到的全部平台） | `--agent trae` 单个，`--agent qoder,trae` 逗号多个 |
+| `supervision quickstart` | 默认安装 | `--no-hooks` 跳过 |
+
+- 已有钩子可随时更换或取消：项目详情页「删除 Agent 钩子」/ 设置页「删除已安装的钩子」弹框只列出已装钩子的平台，勾选后删除；同一弹框可加装其他检测到的平台。
+- WorkBuddy / Codex 首次需在其 `/hooks` 面板信任一次；Trae 需在「设置 → Hooks」选「本地自动运行」（工具返回的 `next` 会列出这些待确认项）。
+- 钩子只写项目本地的钩子配置文件（`.qoder/`、`.claude/`、`.codebuddy/`、`.trae/`、`.codex/` 下的 settings / hooks 文件），不修改项目其他文件。
 
 ## 接入后：Agent 主动提议建立监理门禁规则（通用级 / 项目级）
 
